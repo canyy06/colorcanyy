@@ -7,13 +7,13 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | Konu | Durum |
 |---|---|
 | Faz 0 (analiz) | Tamamlandı ve onaylandı (2026-12-18) |
-| Faz 1 | Onaylandı, tamamını Enes yapacak. Başlamadı: Android Studio bekleniyor |
+| Faz 1 | Onaylandı, tamamını Enes yapıyor. Başladı (2026-12-18), plan Bölüm 10'da |
 | İş bölümü (Faz 1'den sonra) | Enes: motor ve köprü (Rust). Mert: arayüz (Kotlin/Compose). Ayrıntı `COLORCANYY.md` Bölüm 7'de |
 | NDK | 28.2.13676358, iki bilgisayarda da bu sürüm kurulu olmalı (Enes: kurulu, Mert: kurulu). Faz 1'de Gradle `ndkVersion` ile sabitlenecek |
 
 **Enes'in bilgisayarı:** Rust 1.100.1, Android hedefleri, NDK 28.2.13676358, `cargo-ndk`, `cargo-deny` ve `cargo-about` kurulu; `ANDROID_HOME` ve `ANDROID_NDK_HOME` ayarlı.
-SDK platformu `android-37.0`, build-tools 37.0.0 ve `platform-tools` 37.0.4 de kurulu. Visual Studio Build Tools ve Android Studio henüz kurulu
-değil, Windows yönetici izni bekliyorlar. Gradle'ın ihtiyacı olan Java 17+ Android Studio ile gelecek. Build Tools gelene kadar derlemeler `cargo +stable-x86_64-pc-windows-gnu` ile yapılıyor.
+SDK platformu `android-37.0`, build-tools 37.0.0 ve `platform-tools` 37.0.4 de kurulu. Gradle, Eclipse Temurin JDK 21 ile komut satırından
+çalışıyor (`JAVA_HOME` ayarlı); Android Studio şart değil. Visual Studio Build Tools kurulu olmadığı için derlemeler `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu` ile yapılıyor.
 
 **Mert'in bilgisayarı:** Rust 1.100.1 (MSVC; Visual Studio Build Tools kurulu), Android hedefleri, NDK 28.2.13676358 (yanında 30.0.16248370),
 `cargo-ndk` 4.1.2, `cargo-deny` 0.22.3, `cargo-about` 0.9.3, SDK platformu `android-37.0`, Build Tools 37.0.0 ve Android Studio'nun JDK 21'i
@@ -260,3 +260,73 @@ fi
 "$bin" git --pre-commit --staged --redact --no-banner --verbose ||
     { echo "pre-commit: gitleaks found a possible secret in the staged changes, commit stopped" >&2; exit 1; }
 ```
+
+## 10. Faz 1 planı (2026-12-18)
+
+**Amaç:** Motorun sürümünü Rust'tan okuyup gösteren, `./gradlew installDebug` ile telefona kurulan uygulama iskeleti.
+
+**Yapı:** `apps/colorcanyy-ffi` motoru UniFFI ile dışarı açar. Gradle, `.so` dosyasını `cargo ndk` ile derler, Kotlin bağlamalarını bu
+`.so`'dan üretir, sonra uygulamayı derler. Üretilen dosyalar commit'lenmez. Kurallar `COLORCANYY.md` Bölüm 2, 5, 6 ve 7'dedir.
+
+### Planda verilen kararlar
+
+| Konu | Karar | Neden |
+|---|---|---|
+| `.so` ve bağlamaların yeri | `android/app/build/` altı, varyant başına ayrı. `src/main/jniLibs/` önerisinden farklı | Debug ve release farklı Rust profiliyle derleniyor; ortak klasörde biri diğerinin üzerine yazardı |
+| Rust profili | Debug: `release`. Release: mevcut `dist` (thin LTO, `codegen-units = 1`, `panic = unwind`) | Kök `Cargo.toml` değişmiyor. Sembolleri Android Gradle Plugin atıyor |
+| Bağlama üreticisi | Ayrı küçük crate: `apps/colorcanyy-bindgen` | Köprü crate'inin içinde olsaydı motor bir de Windows için derlenirdi |
+| Derleyici seçimi | Repoda ayar yok; gereken bilgisayarda `RUSTUP_TOOLCHAIN` ortam değişkeni | Enes'te MSVC yok, Mert'te olabilir |
+| `Editor.close()` | Yazılmayacak | UniFFI her nesneye kendi `close()` fonksiyonunu üretiyor, adlar çakışır |
+| `allowBackup` | `false` | Fotoğraflar telefondan çıkmaz. Kütüphane yedeği Faz 7'de yeniden sorulacak |
+
+### Gözden kaçabilecek durumlar
+
+1. Ekran dönünce ya da uygulama yeniden açılınca `Editor.open` aynı süreçte ikinci kez çağrılır: çalışmalı. (G1)
+2. İzin listesinde olmayan komut, özellikle indirme komutları: `InvalidRequest`. (G1)
+3. Bozuk JSON ya da nesne olmayan parametre: `InvalidRequest`, çökme yok. (G1)
+4. Göreli veya boş klasör yolu: `InvalidRequest`, hiçbir yere dosya yazılmaz. (G1)
+5. Bir Kotlin kütüphanesi birleştirilmiş manifest'e izin ekler: derleme denetimi kalır. (G4)
+
+### Görevler
+
+**G1. Köprü crate'i** (`apps/colorcanyy-ffi`: `Cargo.toml`, `uniffi.toml`, `src/lib.rs`, `src/commands.rs`; test önce)
+
+- [ ] `engine_version() -> String`. Test: motorun kendi sürümüyle aynı.
+- [ ] `EditorError { InvalidRequest, NotSaved, Internal }`. Diğer türler gerektiği fazda eklenir.
+- [ ] `Editor::open(files_dir: String, memory_budget_bytes: u64) -> Result<Arc<Editor>, EditorError>`. Kütüphane `<files_dir>/library`
+  altında. Testler: boş kütüphane açılır; kapatılıp yeniden açılır; göreli yol reddedilir.
+- [ ] `Editor::execute(command: String, params_json: String) -> Result<String, EditorError>`. Testler: izinli komut çalışır; indirme
+  komutları ve bilinmeyen komut reddedilir; bozuk JSON reddedilir; listedeki her komut motorda gerçekten var.
+- [ ] `bench` özelliği (yalnızca debug derlemede): `bench_image(width: u32, height: u32) -> PixelImage { width, height, rgba }`.
+
+**G2. Repo denetimleri** (`xtask/src/layers.rs`, `xtask/src/roots.rs`, `deny.toml`, `NOTICE`, `CLAUDE.md`, `.gitignore`)
+
+- [ ] Önce `cargo xtask layers` ve `roots` yeni crate yüzünden kalır, sonra iki kayıtla geçer. Değişen upstream dosyalara fork notu.
+- [ ] `cargo deny` köprü crate'i üzerinden çalışır; `uniffi` istisnaları artık kullanılır.
+
+**G3. Gradle projesi** (`android/`: wrapper, `libs.versions.toml`, `app/build.gradle.kts`)
+
+- [ ] Varyant başına görevler: `cargoNdk<Varyant>`, ardından `uniffiBindings<Varyant>`. ABI varsayılanı `arm64-v8a` ve `x86_64`;
+  `-Pcolorcanyy.abis=arm64-v8a` ile daraltılır. `ndkVersion = "28.2.13676358"`.
+- [ ] Bölüm 7'deki sürümler birlikte derlenir. `./gradlew assembleDebug` geçer.
+
+**G4. İzin testi**
+
+- [ ] `verify<Varyant>Permissions` görevi birleştirilmiş manifest'i okur ve izin listesinde olmayan her izinde kalır. `check` ve `assemble`
+  bunu çalıştırır. Kanıt: manifest'e geçici olarak `INTERNET` eklenince kalır, geri alınınca geçer.
+
+**G5. Tema ve ekranlar** (`android/app/src/main`)
+
+- [ ] Koyu füme palet, açık tema, tipografi, boşluklar; Kütüphane / Düzenle / Ayarlar gezinmesi; metinler `strings.xml`'de.
+- [ ] Ayarlar ekranı motor sürümünü `engineVersion()` ile gösterir. Yer tutucu ikon kendi çizimimiz, `assets/ATTRIBUTION.md`'de kayıtlı.
+
+**G6. Telefonda** (`android/app/src/androidTest`)
+
+- [ ] Köprü testi: sürüm okunur, `Editor` açılır, izinli komut çalışır, indirme komutu `InvalidRequest` verir.
+- [ ] Aktarım ölçümü: 1920×1080 (1080p, yani 2,07 MP) ve 1080×2400 (2,59 MP, tam telefon ekranı). Rust'tan `ByteArray`'e ve oradan
+  `Bitmap`'e ayrı ayrı, medyan. 15 ms'den uzunsa yöntem önerilir, uygulanmaz.
+
+**G7. Kapanış**
+
+- [ ] Release `.so` boyutu ölçülür. Gradle dependency verification açılır.
+- [ ] `cargo check --workspace`, `cargo xtask layers`, `cargo deny check`, köprü testleri. Durum güncellenir, rapor yazılır, **durulur**.
