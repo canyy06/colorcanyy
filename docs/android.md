@@ -6,9 +6,10 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 
 | Konu | Durum |
 |---|---|
-| Faz 0 (analiz) | Tamamlandı (2026-12-18, Enes'in bilgisayarında). Onay bekliyor |
-| Faz 1 | Başlamadı, Faz 0 raporunun onayını bekliyor |
-| İş bölümü (Faz 1'den sonra) | Karar bekliyor. Mert'in önerisi: motor ve köprü (Rust) Enes, arayüz (Kotlin/Compose) Mert |
+| Faz 0 (analiz) | Tamamlandı ve onaylandı (2026-12-18) |
+| Faz 1 | Onaylandı, tamamını Enes yapacak. Başlamadı: Android Studio, SDK platformu ve `platform-tools` bekleniyor |
+| İş bölümü (Faz 1'den sonra) | Enes: motor ve köprü (Rust). Mert: arayüz (Kotlin/Compose). Ayrıntı `COLORCANYY.md` Bölüm 7'de |
+| NDK | 28.2.13676358, iki bilgisayarda da bu sürüm kurulu olmalı (Enes: kurulu, Mert: kuracak). Faz 1'de Gradle `ndkVersion` ile sabitlenecek |
 
 **Enes'in bilgisayarı:** Rust 1.100.1, Android hedefleri, NDK 28.2.13676358, `cargo-ndk`, `cargo-deny` ve `cargo-about` kurulu; `ANDROID_HOME` ve `ANDROID_NDK_HOME` ayarlı.
 Visual Studio Build Tools ve Android Studio henüz kurulu değil, Windows yönetici izni bekliyorlar. Android SDK platformu ve
@@ -29,7 +30,8 @@ Ağ kararının Faz 1'deki karşılığı:
 - INTERNET testi yalnızca kaynak manifest'e değil, **birleştirilmiş** manifest'e bakmalı: bir Kotlin kütüphanesi de izin ekleyebilir.
 - Köprü, motor komutlarını yalnızca bir **izin listesinden** geçirir (Bölüm 6).
 
-**Hâlâ açık:** iş bölümü ve `serde_json` yükseltmesi (Bölüm 8).
+Aynı gün onaylanan diğer kararlar: `serde_json` yükseltmesi ve kabul edilen güvenlik kayıtları (Bölüm 8), Faz 1'in ek istekleri
+(`COLORCANYY.md` Bölüm 4).
 
 ## 2. Motor Android'de derleniyor mu?
 
@@ -62,7 +64,7 @@ Ağ kararının Faz 1'deki karşılığı:
 |---|---|---|
 | Bellek bütçesi telefonda çok büyük: `target_os = "android"` için RAM okunamıyor, bütçe 1,5 GiB varsayılıyor | `crates/engine/src/memory.rs`, `default_budget`, `total_ram` | Açılışta Kotlin `ActivityManager` değerini verir, köprü `Session::set_memory_budget` çağırır |
 | Standart görüntülerde piksel sınırı 2^30 (yaklaşık 1 gigapiksel) | `crates/codecs/src/lib.rs`, `DecodeOptions` | Köprü, dosyayı açmadan önce `probe_bytes` ile boyutu okuyup kendi sınırını uygular |
-| Ayar klasörü `XDG_CONFIG_HOME` veya `HOME` değişkeninden bulunuyor | `crates/engine/src/config.rs`, `config_dir` | Açılışta `set_profile_root(<filesDir>)` çağrılır |
+| Ayar klasörü `XDG_CONFIG_HOME` veya `HOME` değişkeninden bulunuyor | `crates/engine/src/config.rs`, `config_dir` | Açılışta `set_profile_root(<filesDir>)` çağrılır. Aynı süreçte ikinci çağrı hata döndürür; köprü bunu ölümcül saymamalı |
 | `Session::new()` sabit bir saat kullanıyor | `crates/engine/src/lib.rs` | `with_system_clock()` zorunlu; saat dilimi telefonda doğrulanacak |
 | Motor fotoğrafı dosya yolundan okuyor, Photo Picker ise `content://` URI veriyor | `catalog::Source::File` | Fotoğraf uygulamanın özel depolamasına kopyalanır, katalog kopyayı gösterir |
 | Katalog yeni dosyaları hard link ile yerleştirmeyi deniyor | `crates/catalog/src/safe_file.rs` | Hard link olmayan diskler için yedek yol var; telefonda test edilecek |
@@ -95,7 +97,7 @@ Her işlem `Session::execute(id, params)` ile çalışan bir komuttur. Önizleme
 | Renk | `wb.temp`, `wb.tint`, `color.vibrance`, `color.saturation`, `mixer.<renk>.<hue, sat, lum>`, `grading.*`, `develop.wbPick`, `develop.treatment` |
 | Efekt | `effects.texture`, `effects.clarity`, `effects.dehaze`, `vignette.*`, `grain.*` |
 | Detay | `detail.sharpenAmount`, `detail.sharpenRadius`, `detail.sharpenDetail`, `detail.sharpenMasking`, `detail.nrLuminance`, `detail.nrDetail`, `detail.nrContrast`, `detail.nrColor`, `detail.nrColorDetail`, `detail.nrColorSmoothness` |
-| Kırpma | `crop.set`, `crop.angle`, `crop.aspect`, `crop.autoStraighten`, `crop.reset`, `photo.rotateLeft`, `photo.rotateRight`, `photo.flipHorizontal`, `photo.flipVertical` |
+| Kırpma | `crop.set`, `crop.straighten`, `crop.aspect`, `crop.autoStraighten`, `crop.reset`, `photo.rotateLeft`, `photo.rotateRight`, `photo.flipHorizontal`, `photo.flipVertical` |
 | Presetler | `preset.apply` (amount 0–200), `preset.create`, `preset.favorite`, `preset.import`; küçük resim için `preset_composed` ve `variant_job` |
 | Maskeler | `mask.add`, `mask.addComponent` (add, subtract, intersect), `mask.brushStroke`, `mask.adjust`, `mask.update`, `mask.delete` |
 | Rötuş | `spot.add` (remove, heal, clone, fill), `spot.update`, `spot.refreshSource`, `spot.delete`, `redeye.add`, `redeye.delete` |
@@ -105,7 +107,9 @@ Her işlem `Session::execute(id, params)` ile çalışan bir komuttur. Önizleme
 
 Notlar:
 
-- 41 hazır preset `crates/engine/src/presets.rs` içindedir (`builtin`), `crates/develop` içinde değil.
+- `light.*`, `curve.*`, `wb.*`, `color.*`, `mixer.*`, `grading.*`, `effects.*`, `vignette.*`, `grain.*`, `detail.*` ve `crop.angle` komut değil,
+  `develop.set` ile ayarlanan kontrol kimlikleridir. Köprünün izin listesine yalnızca komutlar girer.
+- 41 hazır preset `crates/engine/src/presets.rs` içindedir (`builtin`) ve 10 kategoriye ayrılır.
 - 3:4 ve 9:16 oranlarının hazır adı yok; `crop.aspect` komutuna `[3, 4]` ve `orientation: "given"` verilir.
 - Gökyüzü ve konu maskesinin SAM'siz klasik yolu `crates/pipeline/src/masks.rs` içindedir. Kalitesi Faz 6'da test edilecek.
 - `spot.findBlemishes` indirilen bir yüz modeli istiyor; v1'de kullanılmayacak.
@@ -197,24 +201,29 @@ Denetim `lightcraft-engine` için, repo kökündeki `deny.toml` ve Android hedef
 |---|---|
 | Kaynaklar (yalnızca crates.io ve `storytold`) | Geçti |
 | Lisanslar | Geçti. İstisnalar kaldırılınca yalnızca `option-ext`, `webpki-roots` ve `jpeg-encoder` kalıyor. `uniffi` istisnaları crate henüz ağaçta olmadığı için "not encountered" uyarısı veriyor |
-| Güvenlik kayıtları (RustSec) | Kaldı: 12 kayıt, hepsi Android derlemesine giren paketlerde |
+| Güvenlik kayıtları (RustSec) | Geçti: `serde_json` yükseltildi, kalan 9 kayıt gerekçesiyle kabul edildi |
 
-| Paket | Kayıtlar | Bizim için anlamı |
+**Düzeltilen:** `serde_json` 1.0.154 → 1.0.157 (RUSTSEC-2026-0649, -0650, -0659). `Cargo.lock`'ta
+başka paket değişmedi. -0649 ve -0650 yalnızca `serde_json`'ın `raw_value` özelliği açıkken geçerli. Workspace'te bu özelliği yalnızca
+`lightcraft-mcp` açıyor; motorun Android derlemesinde kapalı. Yani Faz 0 raporundaki "kötü niyetli bir preset uygulamayı çökertebilir"
+ifadesi Android için yanlıştı. Yükseltme, `lightcraft-mcp` içeren derlemeleri korumak ve denetimi temiz tutmak için yapıldı.
+
+**Bilinen ve kabul edilen** (`deny.toml` içinde `ignore`, Faz 9'da yeniden değerlendirilecek):
+
+| Paket | Kayıtlar | Gerekçe |
 |---|---|---|
-| `serde_json` 1.0.154 | RUSTSEC-2026-0649, -0650, -0659 | **Önemli.** -0650: güvenilmeyen JSON yığını taşırabiliyor. İçe aktarılan `.lcpreset` dosyaları `serde_json::from_str` ile okunuyor (`crates/engine/src/presets.rs`, `parse_preset_file`). 1.0.157 üçünü de düzeltiyor |
-| `rustls-webpki` 0.102.8 | RUSTSEC-2026-0049, -0098, -0099, -0104, -0382 | Yalnızca `lightcraft-fetch` üzerinden, yani ağ kodu. `INTERNET` izni olmadan çalışmaz |
-| `rsa` 0.9.10 | RUSTSEC-2023-0071 | Yalnızca `lightcraft-fetch` üzerinden |
-| `curve25519-dalek` 4.1.3 | RUSTSEC-2026-0620 | Yalnızca `lightcraft-fetch` üzerinden; AVX-512'ye özgü |
-| `crypto-bigint` 0.5.5 | RUSTSEC-2026-0387 | Yalnızca `lightcraft-fetch` üzerinden |
-| `chrono` 0.4.45 | RUSTSEC-2026-0543 | Bakımı bırakılmış, güvenli yükseltmesi yok. Motor genelinde kullanılıyor |
+| `rustls-webpki` 0.102.8 | RUSTSEC-2026-0049, -0098, -0099, -0104, -0382 | Yalnızca `lightcraft-fetch` üzerinden gelen ağ kodu; INTERNET izni yok |
+| `rsa` 0.9.10 | RUSTSEC-2023-0071 | Aynı |
+| `curve25519-dalek` 4.1.3 | RUSTSEC-2026-0620 | Aynı |
+| `crypto-bigint` 0.5.5 | RUSTSEC-2026-0387 | Aynı |
+| `chrono` 0.4.45 | RUSTSEC-2026-0543 | Bakımı bırakılmış, güvenli sürüm yok. Motor genelinde kullanılıyor |
 
-`serde_core` 1.0.229 ayrıca crates.io'dan geri çekilmiş (yanked).
-
-Öneri: `serde_json` Faz 2'den önce `Cargo.lock` üzerinden 1.0.157 veya üstüne yükseltilsin. `Cargo.lock` upstream dosyasıdır; değişiklik
-masaüstü derlemesini de etkiler, bu yüzden ayrı bir commit ve `cargo check --workspace` ister.
+`cargo deny` ayrıca crates.io'dan geri çekilmiş (yanked) paketler için uyarı veriyor; bunlar denetimi düşürmüyor. `serde_core` 1.0.229 bunlardan
+biri, ama `serde_json` yükseltmesi onun değişmesini gerektirmedi.
 
 ## 9. Yapılmayan denetimler
 
-- `cargo check --workspace` ve testler çalıştırılmadı. Faz 0'da Rust kodu, `Cargo.toml` veya `Cargo.lock` değişmedi.
+- `serde_json` yükseltmesinden sonra `cargo check --workspace --locked` ve preset testleri geçti (158 test; 1 performans ölçümü atlandı).
+  Testlerin geri kalanı çalıştırılmadı.
 - Kotlin kütüphanelerinin dolaylı bağımlılık lisansları taranmadı.
 - Hiçbir şey telefonda veya emülatörde denenmedi. Motorun orada çalıştığı henüz kanıtlanmadı.

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # cargo-deny policy for the ColorCanyy Android build (COLORCANYY.md section 5). Run it from the repository root:
-#   cargo deny --manifest-path crates/engine/Cargo.toml --locked --config deny.toml check licenses sources advisories
+#   cargo deny --manifest-path crates/engine/Cargo.toml --locked --config deny.toml check
 [graph]
 targets = ["aarch64-linux-android", "x86_64-linux-android"]
 
@@ -33,6 +33,21 @@ exceptions = [
     { crate = "option-ext", allow = ["MPL-2.0"] },
     { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
     { crate = "jpeg-encoder", allow = ["IJG"] },
+]
+
+[advisories]
+# Known and accepted on 2026-12-18, so that a new advisory turns the check red. An ignore covers the advisory for every
+# crate: before adding one, ask (COLORCANYY.md section 6) and confirm with `cargo tree -i` how it gets into the Android build.
+ignore = [
+    { id = "RUSTSEC-2023-0071", reason = "rsa: Network code only (lightcraft-fetch); the app has no INTERNET permission. Review again in phase 9." },
+    { id = "RUSTSEC-2026-0049", reason = "rustls-webpki 0.102: Network code only (lightcraft-fetch); the app has no INTERNET permission. Review again in phase 9." },
+    { id = "RUSTSEC-2026-0098", reason = "rustls-webpki 0.102: Network code only (lightcraft-fetch); the app has no INTERNET permission. Review again in phase 9." },
+    { id = "RUSTSEC-2026-0099", reason = "rustls-webpki 0.102: Network code only (lightcraft-fetch); the app has no INTERNET permission. Review again in phase 9." },
+    { id = "RUSTSEC-2026-0104", reason = "rustls-webpki 0.102: Network code only (lightcraft-fetch); the app has no INTERNET permission. Review again in phase 9." },
+    { id = "RUSTSEC-2026-0382", reason = "rustls-webpki 0.102: Network code only (lightcraft-fetch); the app has no INTERNET permission. Review again in phase 9." },
+    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint: Network code only (lightcraft-fetch); the app has no INTERNET permission. Review again in phase 9." },
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek: Network code only (lightcraft-fetch); the app has no INTERNET permission. Review again in phase 9." },
+    { id = "RUSTSEC-2026-0543", reason = "chrono: unmaintained, no safe upgrade available. Review again in phase 9." },
 ]
 
 [bans]

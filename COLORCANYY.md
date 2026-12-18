@@ -37,6 +37,7 @@ Bu dosya, bu fork'ta çalışan her Claude Code oturumunun kılavuzudur. Her otu
   - `apps/colorcanyy-ffi/`: Rust, `cdylib`, UniFFI arayüzü. Workspace üyesi.
   - `android/`: Gradle projesi (Kotlin/Compose). `apps/*` altına koyma; Cargo `apps/*` glob'u Cargo.toml'u olmayan klasörde hata verir.
   - `.so` dosyaları `cargo-ndk` ile `android/app/src/main/jniLibs/` altına derlensin; Gradle'da bunu tetikleyen bir görev olsun.
+  - **NDK sürümü sabit: 28.2.13676358.** Gradle'da `ndkVersion` ile yazılır; iki bilgisayarda da bu sürüm kurulu olur.
 - **Motor özellikleri:** `lightcraft-engine` varsayılan özelliklerle (yani `sam`, `denoise`, `rawnind-model` kapalı) kullanılacak.
   `lightcraft-codecs` için `heif` kapalı.
 - **Görüntü akışı:** Rust, önizlemeyi ekran çözünürlüğünde RGBA8 olarak üretir; Kotlin bunu `Bitmap`'e kopyalayıp Compose'da gösterir.
@@ -57,7 +58,8 @@ Hepsi motorda mevcut. İş, bunların mobil arayüzünü yapmak.
 1. **Aç / göster / kaydet:** Android Photo Picker ile aç (izin istemeden). JPEG, PNG, DNG ve motorun desteklediği diğer RAW ve
    görüntü formatları (HEIC hariç, bkz. Bölüm 5). Dışa aktarma: JPEG/PNG/WebP, boyut ve kalite seçimi, konum bilgisini kaldırma
    (varsayılan açık), MediaStore ile galeriye kaydetme, Android paylaş menüsü (FileProvider).
-2. **Presetler:** `crates/develop`'taki 41 hazır preset kategorileriyle (B&W, Color, Film, Landscape, Portrait, Style).
+2. **Presetler:** `crates/engine/src/presets.rs` içindeki 41 hazır preset kategorileriyle (B&W, Color, Film, Food,
+   Landscape, Portrait, Seasons, Style, Urban, Vintage).
    Fotoğrafın altında kategori sekmeleri ve yatay kayan küçük resim şeridi; her küçük resim o presetin bu fotoğraftaki önizlemesi
    (düşük çözünürlük, arka planda, önbellekli). Seçili preset için Amount slider'ı (%0–200). Kullanıcı kendi presetini kaydedebilir,
    favoriye ekleyebilir, `.lcpreset` ve XMP preset dosyalarını dosya seçiciyle içe aktarabilir.
@@ -96,8 +98,17 @@ yaz ve onayımı bekle. Her fazda `docs/android.md` içindeki **Durum** bölüm�
 - **Faz 1 – İskelet ve tasarım sistemi:** `android/` Gradle projesi, `apps/colorcanyy-ffi` crate'i, UniFFI bağlamaları,
   cargo-ndk derleme görevi. Rust'tan gelen motor sürümünü gösteren bir ekran. Compose teması (koyu füme palet, tipografi, boşluklar)
   ve gezinme iskeleti (Kütüphane / Düzenle / Ayarlar). Yer tutucu ikon (kendi tasarımımız). `./gradlew installDebug` ile kurulsun.
+  Faz 1'in tamamını Enes yapar. Ek istekler (2026-12-18):
+  - Köprüden 1080p ve yaklaşık 2 MP'lik RGBA görüntü aktarımının süresini telefonda ölç, rapora yaz. Yaklaşık 15 ms'den uzun sürerse
+    başka bir aktarım yöntemi öner ama uygulamadan dur.
+  - Release `.so` boyutunu ölç (LTO ve sembol temizliğiyle, `panic=unwind` korunarak).
+  - INTERNET izni testi birleştirilmiş manifest'e baksın.
+  - `CLAUDE.md`'ye ve değişen `xtask` dosyalarına "bu fork'ta değiştirildi" notunu ekle.
+  - Faz sonunda `cargo check --workspace`, `cargo xtask layers` ve `cargo deny check` sonuçlarını rapora yaz. `apps/colorcanyy-ffi`
+    oluşunca `cargo deny` o crate üzerinden çalıştırılır; yoksa `uniffi` denetlenmez.
 - **Faz 2 – Aç, göster, kaydet:** Özellik 1. Bellek sınırları (4–6 GB RAM'li orta seviye telefon), büyük RAW'da çökme yok,
-  hata olursa kullanıcıya anlaşılır mesaj.
+  hata olursa kullanıcıya anlaşılır mesaj. Kütüphaneden silinen fotoğrafın uygulama klasöründeki kopyası da silinir. Android
+  `onTrimMemory` gönderdiğinde önizleme ve küçük resim önbellekleri boşaltılır.
 - **Faz 3 – Temel ayarlar:** Özellik 4, 5, 6, 7 ve 11. Akıcılık burada test edilir; önizleme gecikmesini ölç ve raporla.
 - **Faz 4 – Kırpma:** Özellik 3.
 - **Faz 5 – Presetler:** Özellik 2.
@@ -171,8 +182,10 @@ yaz ve onayımı bekle. Her fazda `docs/android.md` içindeki **Durum** bölüm�
     görseller) `exported=true` olsun. Dışarıdan gelen her intent ve URI doğrulansın; yalnızca beklenen MIME türleri kabul edilsin.
 12. `FileProvider` yalnızca paylaşım için ayrılmış tek bir önbellek klasörünü açsın, `exported=false`, `grantUriPermissions=true`.
 13. WebView kullanılmayacak.
-14. Bağımlılık güvenliği: `cargo deny check advisories` (RustSec) her fazın sonunda çalıştırılsın. Kotlin bağımlılıklarının sürümleri
-    sabitlensin (version catalog), Gradle dependency verification açılsın. GitHub'da Dependabot ve secret scanning'i açmamı hatırlat.
+14. Bağımlılık güvenliği: `cargo deny check` (RustSec dahil) her fazın sonunda, `deny.toml`'un başında yazan tam komutla çalıştırılsın:
+    Android derlemesini denetler, masaüstü uygulamasını değil. Bilinen ve kabul edilen kayıtlar gerekçesiyle `deny.toml`'dadır, Faz 9'da
+    yeniden değerlendirilir. Yeni bir kayıt çıkarsa listeye ekleme, dur ve sor. Kotlin bağımlılıklarının sürümleri sabitlensin
+    (version catalog), Gradle dependency verification açılsın. GitHub'da Dependabot ve secret scanning'i açmamı hatırlat.
 15. Release derlemede R8 açık olsun; UniFFI ve JNA için gerekli ProGuard kuralları eklensin ve release APK telefonda test edilsin.
 16. Faz 9'da tüm bu maddeleri tek tek kontrol eden bir güvenlik özeti çıkar ve `docs/android.md`'ye yaz.
 
@@ -182,9 +195,12 @@ yaz ve onayımı bekle. Her fazda `docs/android.md` içindeki **Durum** bölüm�
 - `android` dalı projenin ana dalıdır. Faz 0 ve Faz 1 doğrudan `android` dalında yapılabilir. Faz 1 bittikten sonra kimse doğrudan
   `android`'e commit atmaz: her iş kendi dalında yapılır (`mert/<konu>` veya `enes/<konu>`, ör. `enes/faz3-ayarlar`) ve GitHub'da
   `android`'e Pull Request ile girer. PR'ı diğer ekip üyesi inceler.
-- İş bölümü (Faz 1'den sonra): bir kişi motor ve köprü tarafını (Rust, `apps/colorcanyy-ffi`, önizleme, dışa aktarma, performans,
-  maske/rötuşun motor kısmı), diğeri arayüz tarafını (Kotlin/Compose ekranları, kırpma, preset şeridi, kütüphane, ayarlar) üstlenir.
-  Kimin neyi aldığı `docs/android.md`'deki **Durum** bölümüne yazılır.
+- İş bölümü (Faz 1'den sonra; Faz 1'in tamamını Enes yapar):
+  - **Enes Küçükşahin (enes2q):** motor ve köprü (Rust): `apps/colorcanyy-ffi`, önizleme, dışa aktarma, performans, bellek bütçesi,
+    maske ve rötuşun motor tarafı.
+  - **Mert Can Yıldırım (canyy06):** arayüz (Kotlin/Compose): ekranlar, tema ayrıntıları, kırpma, preset şeridi, kütüphane, ayarlar,
+    lisanslar ekranı.
+  - Değişirse burası ve `docs/android.md`'deki **Durum** bölümü birlikte güncellenir.
 - Her oturumun başında `git fetch` yap ve `android` dalındaki yenilikleri kendi dalına al; eski kodun üstüne çalışma.
 - Diğer kişinin alanındaki dosyaları (ör. arayüz tarafındaysan Rust köprüsünü) değiştirmen gerekirse önce sor ve PR açıklamasında belirt.
 - Ortak dosyalarda (tema, `docs/android.md`, `COLORCANYY.md`, Gradle ve Cargo yapılandırması) çakışma riskine dikkat et: küçük ve
