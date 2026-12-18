@@ -19,6 +19,7 @@ Visual Studio Build Tools ve Android Studio henüz kurulu değil, Windows yönet
 `cargo-ndk` 4.1.2, `cargo-deny` 0.22.3, `cargo-about` 0.9.3, SDK platformu `android-37.0`, Build Tools 37.0.0 ve Android Studio'nun JDK 21'i
 kurulu; `ANDROID_HOME`, `ANDROID_NDK_HOME` ve `JAVA_HOME` ayarlı. `cargo ndk -t arm64-v8a -P 26 check --locked -p lightcraft-engine` hatasız
 bitti (2026-12-18). Not: sdkmanager'da API 37'nin paket adı `platforms;android-37.0`; `cargo-about` 0.9.3 ancak `--features cli` ile kurulur.
+gitleaks 8.30.1 ve yerel pre-commit hook'u kurulu (Bölüm 10).
 
 ## 1. Kararlar (2026-12-18, Mert Can ve Enes)
 
@@ -232,3 +233,30 @@ biri, ama `serde_json` yükseltmesi onun değişmesini gerektirmedi.
   Testlerin geri kalanı çalıştırılmadı.
 - Kotlin kütüphanelerinin dolaylı bağımlılık lisansları taranmadı.
 - Hiçbir şey telefonda veya emülatörde denenmedi. Motorun orada çalıştığı henüz kanıtlanmadı.
+
+## 10. Sır denetimi: yerel pre-commit hook'u
+
+Her bilgisayarda commit'ten önce stage'lenmiş değişiklikler gitleaks ile taranır (`COLORCANYY.md` Bölüm 6 madde 2). Hook yalnızca o
+bilgisayardadır, repoya girmez. Sır bulunursa ya da gitleaks bulunamazsa commit durur. `--no-verify` kullanılmaz.
+
+1. `winget install --id Gitleaks.Gitleaks` (MIT lisanslı). winget programı kendi paket klasörüne kurup PATH'e ekler; açık kabuklar
+   yeni PATH'i ancak yeniden başlayınca görür. Hook bu yüzden winget klasörlerine de bakar.
+2. Aşağıdaki içeriği `.git/hooks/pre-commit` olarak, LF satır sonuyla kaydet.
+3. Dene: rastgele bir sahte anahtar (ör. `ghp_` ve 36 harf/rakam) yazılmış bir dosyayı stage'le; `git commit` durmalı. Sonra
+   `git restore --staged <dosya>` ile çıkar ve dosyayı sil.
+
+```sh
+#!/bin/sh
+# Local hook (not committed): stops the commit if gitleaks finds a secret in the staged changes,
+# or if gitleaks cannot be found. A shell opened before `winget install` lacks the new PATH, so look in winget's folders too.
+bin=$(command -v gitleaks 2>/dev/null)
+if [ -z "$bin" ] && [ -n "$LOCALAPPDATA" ]; then
+    lad=$(cygpath -u "$LOCALAPPDATA" 2>/dev/null || printf '%s' "$LOCALAPPDATA")
+    for c in "$lad/Microsoft/WinGet/Links/gitleaks.exe" "$lad"/Microsoft/WinGet/Packages/Gitleaks.Gitleaks_*/gitleaks.exe; do
+        [ -x "$c" ] && bin=$c && break
+    done
+fi
+[ -n "$bin" ] || { echo "pre-commit: gitleaks not found, commit stopped (winget install --id Gitleaks.Gitleaks)" >&2; exit 1; }
+"$bin" git --pre-commit --staged --redact --no-banner --verbose ||
+    { echo "pre-commit: gitleaks found a possible secret in the staged changes, commit stopped" >&2; exit 1; }
+```
