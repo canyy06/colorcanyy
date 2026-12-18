@@ -9,11 +9,16 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | Faz 0 (analiz) | Tamamlandı ve onaylandı (2026-12-18) |
 | Faz 1 | Onaylandı, tamamını Enes yapacak. Başlamadı: Android Studio, SDK platformu ve `platform-tools` bekleniyor |
 | İş bölümü (Faz 1'den sonra) | Enes: motor ve köprü (Rust). Mert: arayüz (Kotlin/Compose). Ayrıntı `COLORCANYY.md` Bölüm 7'de |
-| NDK | 28.2.13676358, iki bilgisayarda da bu sürüm kurulu olmalı (Enes: kurulu, Mert: kuracak). Faz 1'de Gradle `ndkVersion` ile sabitlenecek |
+| NDK | 28.2.13676358, iki bilgisayarda da bu sürüm kurulu olmalı (Enes: kurulu, Mert: kurulu). Faz 1'de Gradle `ndkVersion` ile sabitlenecek |
 
 **Enes'in bilgisayarı:** Rust 1.100.1, Android hedefleri, NDK 28.2.13676358, `cargo-ndk`, `cargo-deny` ve `cargo-about` kurulu; `ANDROID_HOME` ve `ANDROID_NDK_HOME` ayarlı.
 Visual Studio Build Tools ve Android Studio henüz kurulu değil, Windows yönetici izni bekliyorlar. Android SDK platformu ve
 `platform-tools` da eksik. Build Tools gelene kadar derlemeler `cargo +stable-x86_64-pc-windows-gnu` ile yapılıyor.
+
+**Mert'in bilgisayarı:** Rust 1.100.1 (MSVC; Visual Studio Build Tools kurulu), Android hedefleri, NDK 28.2.13676358 (yanında 30.0.16248370),
+`cargo-ndk` 4.1.2, `cargo-deny` 0.22.3, `cargo-about` 0.9.3, SDK platformu `android-37.0`, Build Tools 37.0.0 ve Android Studio'nun JDK 21'i
+kurulu; `ANDROID_HOME`, `ANDROID_NDK_HOME` ve `JAVA_HOME` ayarlı. `cargo ndk -t arm64-v8a -P 26 check --locked -p lightcraft-engine` hatasız
+bitti (2026-12-18). Not: sdkmanager'da API 37'nin paket adı `platforms;android-37.0`; `cargo-about` 0.9.3 ancak `--features cli` ile kurulur.
 
 ## 1. Kararlar (2026-12-18, Mert Can ve Enes)
 
