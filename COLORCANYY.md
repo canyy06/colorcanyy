@@ -126,6 +126,13 @@ yaz ve onayımı bekle. Her fazda `docs/android.md` içindeki **Durum** bölüm�
    dcraw kodunu okuma ya da kopyalama (clean-room).
 7. `cargo-deny` ile Rust lisans kontrolü: izin verilenler MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0,
    OFL-1.1, CC0-1.0; GPL ailesi yasak. Her fazın sonunda çalıştır, sonucu rapora yaz.
+   **Crate bazında istisnalar** (2026-12-18, Mert Can ve Enes; `deny.toml` içinde). Genel izin değildir: bu lisanslardan biriyle başka
+   bir crate gelirse dur ve sor.
+   - `uniffi` ve `uniffi_*` (MPL-2.0): Crate dosyaları ve UniFFI'nin ürettiği bağlama dosyaları elle değiştirilmeyecek, gerekirse
+     yeniden üretilecek. Lisanslar ekranında kaynak linkiyle listelenecek.
+   - `option-ext` (MPL-2.0) ve `webpki-roots` (CDLA-Permissive-2.0).
+   - `jpeg-encoder` (IJG): "This software is based in part on the work of the Independent JPEG Group." cümlesi `NOTICE`'ta kalacak ve
+     lisanslar ekranına eklenecek.
 8. `cargo-about` ile Rust bağımlılıklarının lisans listesini, AboutLibraries ile Kotlin bağımlılıklarının listesini üret. İkisi birlikte
    uygulamadaki "Açık kaynak lisansları" ekranında görünsün. Inter ve diğer OFL fontların lisans metinleri dahil.
 9. Yeni eklenen her asset (ikon, font, görsel) `assets/ATTRIBUTION.md`'ye eklensin.
@@ -142,6 +149,10 @@ yaz ve onayımı bekle. Her fazda `docs/android.md` içindeki **Durum** bölüm�
 
 **Kullanıcı gizliliği**
 4. **INTERNET izni yok.** Analitik, reklam, crash raporlama SDK'sı (Firebase, Crashlytics vb.) eklenmeyecek.
+   Motordaki ağ kodu (`lightcraft-fetch`) için karar (2026-12-18, Mert Can ve Enes): motor değiştirilmeyecek, kod kalacak. Şartlar:
+   - Manifest'te INTERNET izni olmadığını kontrol eden otomatik bir test eklenecek.
+   - Köprü katmanından `lightcraft-fetch`'e giden hiçbir yol açılmayacak.
+   - Karar Faz 9'da APK boyutu ve güvenlik özetiyle birlikte yeniden değerlendirilecek.
 5. **En az izin:** Fotoğraf açmak için Photo Picker (READ_MEDIA_IMAGES gibi geniş medya izinleri yok). Galeriye kaydetme API 29+ için
    izinsiz MediaStore ile; API 26–28 için yalnızca `WRITE_EXTERNAL_STORAGE` ve `android:maxSdkVersion="28"`. Kamera, konum, rehber,
    mikrofon izni yok. Manifest'e eklenen her izni rapora yaz.

@@ -1,0 +1,217 @@
+# ColorCanyy Android: analiz, plan ve durum
+
+Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCANYY.md` içindedir.
+
+## Durum
+
+| Konu | Durum |
+|---|---|
+| Faz 0 (analiz) | Sürüyor, Enes'in bilgisayarında (2026-12-18) |
+| Faz 1 | Başlamadı, Faz 0 raporunun onayını bekliyor |
+| İş bölümü (Faz 1'den sonra) | Karar bekliyor. Mert'in önerisi: motor ve köprü (Rust) Enes, arayüz (Kotlin/Compose) Mert |
+
+**Enes'in bilgisayarı:** Rust 1.100.1, Android hedefleri ve NDK 28.2.13676358 kurulu; `ANDROID_HOME` ve `ANDROID_NDK_HOME` ayarlı.
+Visual Studio Build Tools ve Android Studio henüz kurulu değil, Windows yönetici izni bekliyorlar. Android SDK platformu ve
+`platform-tools` da eksik. Build Tools gelene kadar derlemeler `cargo +stable-x86_64-pc-windows-gnu` ile yapılıyor.
+
+## 1. Kararlar (2026-12-18, Mert Can ve Enes)
+
+Kuralların kendisi `COLORCANYY.md` Bölüm 5 madde 7 ve Bölüm 6 madde 4'tedir.
+
+| Konu | Karar |
+|---|---|
+| `uniffi` crate'leri (`MPL-2.0`) | Kabul, `deny.toml` içinde crate bazında istisna |
+| `option-ext` (`MPL-2.0`; `craft-control` → `dirs` üzerinden), `webpki-roots` (`CDLA-Permissive-2.0`; `lightcraft-fetch` üzerinden), `jpeg-encoder` (`IJG`) | Kabul, crate bazında istisna |
+| Motordaki ağ kodu (`lightcraft-fetch`) | Motor değişmeyecek, kod kalacak. Faz 9'da yeniden değerlendirilecek |
+
+Ağ kararının Faz 1'deki karşılığı:
+
+- INTERNET testi yalnızca kaynak manifest'e değil, **birleştirilmiş** manifest'e bakmalı: bir Kotlin kütüphanesi de izin ekleyebilir.
+- Köprü, motor komutlarını yalnızca bir **izin listesinden** geçirir (Bölüm 6).
+
+**Hâlâ açık:** iş bölümü ve `serde_json` yükseltmesi (Bölüm 8).
+
+## 2. Motor Android'de derleniyor mu?
+
+**Evet, tür denetimi seviyesinde.** `cargo check --locked -p lightcraft-engine --target aarch64-linux-android` hatasız bitti
+(2026-12-18, Rust 1.100.1, varsayılan özellikler, motor kodunda değişiklik yok). Aynı deneme emülatör hedefi
+`x86_64-linux-android` için de hatasız bitti.
+
+- `cargo check` bağlama (link) yapmaz. Gerçek bir `.so` üretimi NDK ile ayrıca denenecek.
+- NDK kurulduktan sonra `cargo ndk -t arm64-v8a -P 26 check --locked -p lightcraft-engine` de hatasız bitti (NDK 28.2.13676358).
+- Motor, Android'de `lightcraft-sysmem` bağımlılığının kullanılmadığı uyarısını veriyor. Bu, Bölüm 3'teki bellek bütçesi riskini
+  doğruluyor: telefonun RAM miktarı okunmuyor.
+- `craft-fonts` gömülmediği için motorun çizdiği Çince ve Japonca metinler (ör. filigran) boş kutu çıkar. v1'i etkilemez.
+
+### Bağımlılık taraması
+
+`cargo tree -p lightcraft-engine --target aarch64-linux-android -e normal,build`: 339 paket.
+
+| Beklenen engel | Bulgu |
+|---|---|
+| C bağımlılıkları | Ağaçta `cc`, `cmake`, `bindgen`, `ring`, `aws-lc-sys` yok. `rav1e` (AVIF) var |
+| `rfd`, `egui`, `winit` | Motorun Android ağacında yok |
+| GPU | `wgpu` 30 ve `ash` (Vulkan) ağaçta |
+
+## 3. Android'e özgü riskler
+
+| Risk | Kaynak | Yapılacak |
+|---|---|---|
+| Bellek bütçesi telefonda çok büyük: `target_os = "android"` için RAM okunamıyor, bütçe 1,5 GiB varsayılıyor | `crates/engine/src/memory.rs`, `default_budget`, `total_ram` | Açılışta Kotlin `ActivityManager` değerini verir, köprü `Session::set_memory_budget` çağırır |
+| Standart görüntülerde piksel sınırı 2^30 (yaklaşık 1 gigapiksel) | `crates/codecs/src/lib.rs`, `DecodeOptions` | Köprü, dosyayı açmadan önce `probe_bytes` ile boyutu okuyup kendi sınırını uygular |
+| Ayar klasörü `XDG_CONFIG_HOME` veya `HOME` değişkeninden bulunuyor | `crates/engine/src/config.rs`, `config_dir` | Açılışta `set_profile_root(<filesDir>)` çağrılır |
+| `Session::new()` sabit bir saat kullanıyor | `crates/engine/src/lib.rs` | `with_system_clock()` zorunlu; saat dilimi telefonda doğrulanacak |
+| Motor fotoğrafı dosya yolundan okuyor, Photo Picker ise `content://` URI veriyor | `catalog::Source::File` | Fotoğraf uygulamanın özel depolamasına kopyalanır, katalog kopyayı gösterir |
+| Katalog yeni dosyaları hard link ile yerleştirmeyi deniyor | `crates/catalog/src/safe_file.rs` | Hard link olmayan diskler için yedek yol var; telefonda test edilecek |
+| Panic yakalama `catch_unwind` ile çalışıyor | `crates/engine/src/guard.rs` | Android derlemesinde `panic = "abort"` kullanılmayacak |
+
+## 4. GPU kararı
+
+**Öneri: önce CPU, GPU Faz 3'te ölçüldükten sonra.**
+
+- CPU boru hattı motorun referansıdır; GPU onun kopyasıdır ve hata olursa CPU'ya düşer (`docs/gpu-pipeline.md`).
+- GPU yolu shader aşaması başına en az 10 storage buffer istiyor (`crates/gpu/src/ctx.rs`). Bunu karşılamayan telefonlar CPU'da kalır.
+- Sürücü içindeki bir çökme yakalanamaz. Motorun çökme işareti (`backend::set_init_marker`) Android'de de kurulmalı.
+- Motorun kendi ölçümü masaüstünde (14 çekirdekli makine, 1920×1280) pozlama sürüklemesini CPU'da 22–42 ms, GPU'da 3,9 ms gösteriyor. Telefon
+  CPU'su daha yavaş olacağı için önizleme boyutu ve `draft` kalitesi belirleyici.
+- Henüz hiçbir telefonda ölçüm yok. Karar Faz 3'teki gecikme ölçümüyle kesinleşir.
+
+## 5. v1 özellikleri için motor API'leri
+
+Her işlem `Session::execute(id, params)` ile çalışan bir komuttur. Önizleme ve dışa aktarma ayrı işlerdir.
+
+| Özellik | Motor API'si |
+|---|---|
+| Kütüphaneyi aç | `Session::new().with_fs().with_system_clock()`, `open_library(dir, false)` |
+| Fotoğraf ekle | `files::probe_bytes`, `library.import` |
+| Önizleme | `loupe_job`, `render_job` (önce/sonra için `before`), `region_job` (yakınlaştırma), `RenderJob::run`, `Session::accept` |
+| Hızlı slider | `develop.beginInteraction`, `develop.set`, `develop.endInteraction`; `RenderJob::draft`, `with_stages` |
+| Slider tanımları | `develop.controls`, `lightcraft_develop::controls` (kimlik, aralık, varsayılan, adım) |
+| Işık | `light.exposure`, `light.contrast`, `light.highlights`, `light.shadows`, `light.whites`, `light.blacks` |
+| Ton eğrisi | `curve.highlights`, `curve.lights`, `curve.darks`, `curve.shadows`; `develop.curve` (master, red, green, blue) |
+| Renk | `wb.temp`, `wb.tint`, `color.vibrance`, `color.saturation`, `mixer.<renk>.<hue, sat, lum>`, `grading.*`, `develop.wbPick`, `develop.treatment` |
+| Efekt | `effects.texture`, `effects.clarity`, `effects.dehaze`, `vignette.*`, `grain.*` |
+| Detay | `detail.sharpenAmount`, `detail.sharpenRadius`, `detail.sharpenDetail`, `detail.sharpenMasking`, `detail.nrLuminance`, `detail.nrDetail`, `detail.nrContrast`, `detail.nrColor`, `detail.nrColorDetail`, `detail.nrColorSmoothness` |
+| Kırpma | `crop.set`, `crop.angle`, `crop.aspect`, `crop.autoStraighten`, `crop.reset`, `photo.rotateLeft`, `photo.rotateRight`, `photo.flipHorizontal`, `photo.flipVertical` |
+| Presetler | `preset.apply` (amount 0–200), `preset.create`, `preset.favorite`, `preset.import`; küçük resim için `preset_composed` ve `variant_job` |
+| Maskeler | `mask.add`, `mask.addComponent` (add, subtract, intersect), `mask.brushStroke`, `mask.adjust`, `mask.update`, `mask.delete` |
+| Rötuş | `spot.add` (remove, heal, clone, fill), `spot.update`, `spot.refreshSource`, `spot.delete`, `redeye.add`, `redeye.delete` |
+| Kütüphane | `album.create`, `album.addPhotos`, `album.removePhotos`, `photo.flag`, `library.filter`, `library.sort` |
+| Genel | `edit.undo`, `edit.redo`, `history.list`, `history.restore`, `develop.copy`, `develop.paste`, `develop.resetControl`, `develop.reset` |
+| Dışa aktarma | `export::export_photo` (bayt döndürür), `ExportOptions` |
+
+Notlar:
+
+- 41 hazır preset `crates/engine/src/presets.rs` içindedir (`builtin`), `crates/develop` içinde değil.
+- 3:4 ve 9:16 oranlarının hazır adı yok; `crop.aspect` komutuna `[3, 4]` ve `orientation: "given"` verilir.
+- Gökyüzü ve konu maskesinin SAM'siz klasik yolu `crates/pipeline/src/masks.rs` içindedir. Kalitesi Faz 6'da test edilecek.
+- `spot.findBlemishes` indirilen bir yüz modeli istiyor; v1'de kullanılmayacak.
+- `ExportOptions::remove_location` her dışa aktarmada köprü tarafından açıkça ayarlanacak, varsayılanı açık olacak.
+- Parlaklık için ayrı motor ayarı yok. Ton eğrisine eşleme Faz 3'te tasarlanacak.
+
+## 6. Önerilen UniFFI arayüzü
+
+Crate: `apps/colorcanyy-ffi` (`cdylib`). Komutlar için bir `execute` var; sık kullanılan ve büyük veri taşıyan işler ayrı fonksiyon.
+
+`execute` **yalnızca izin listesindeki komutları** kabul eder, gerisine `InvalidRequest` döner. Liste Rust tarafında sabittir ve Bölüm 5'teki
+komutlardan oluşur. Böylece `lens.downloadDatabase` ve `metadata.downloadPlaceNames` gibi indirme komutlarına köprüden ulaşılamaz. Model
+indirmeleri, harita servisi ve `with_lens_auto_download` da köprüde kullanılmayacak. Listeyi bir Rust testi koruyacak.
+
+```text
+fn engine_version() -> String
+
+object Editor
+  open(files_dir, cache_dir, memory_budget_bytes) -> Editor   throws EditorError
+  execute(command, params_json) -> String                     throws EditorError
+  controls() -> [ControlInfo]
+  import_photo(path) -> PhotoInfo                              throws EditorError
+  photos(query) -> [PhotoInfo]
+  request_preview(PreviewRequest, PreviewListener)             // son istek kazanır
+  thumbnail(photo_id, long_edge) -> PixelImage                 throws EditorError
+  presets() -> [PresetInfo]
+  preset_thumbnail(photo_id, preset_id, long_edge) -> PixelImage  throws EditorError
+  export(photo_id, ExportSettings) -> ExportedFile             throws EditorError
+  close()                                                      throws EditorError
+
+callback PreviewListener
+  on_ready(request_id, PixelImage)
+  on_error(request_id, EditorError)
+
+record PixelImage      { width, height, rgba: bytes }
+record PreviewRequest  { request_id, photo_id, max_width, max_height, before, draft, apply_crop }
+record ControlInfo     { id, min, max, default, step, decimals }
+record PhotoInfo       { id, file_name, width, height, is_raw, favorite, edited }
+record PresetInfo      { id, name, group, favorite, builtin }
+record ExportSettings  { format, quality, long_edge?, remove_location, remove_camera_info }
+record ExportedFile    { file_name, mime_type, bytes }
+
+error EditorError { Unsupported, TooLarge, Corrupt, OutOfMemory, NotSaved, InvalidRequest, Internal }
+```
+
+Yeni crate reponun kendi denetimlerine takılır, Faz 1'de iki upstream dosyası değişmeli:
+
+- `xtask/src/layers.rs`: crate `TABLE` listesine eklenmeli, yoksa `cargo xtask layers` hata verir.
+- `xtask/src/roots.rs`: her crate `#![forbid(unsafe_code)]` taşımak zorunda. UniFFI'nin ürettiği kod `unsafe` içerdiği için crate
+  `UNSAFE_EXCEPTION` listesine girmeli. Elle yazılan `unsafe` olmayacak; unwrap, expect ve panic yasağı aynen geçerli kalacak.
+
+İş parçacıkları: `Session` bir kilidin arkasında durur. `RenderJob` kilit altında hazırlanır, kilit dışında tek bir önizleme
+thread'inde çalışır, sonucu `accept` ile geri verilir. Yeni istek gelince bekleyen eski istek atılır.
+
+Motorun hata metinleri İngilizce ve "LightCraft" adını içerebiliyor. Kullanıcıya gösterilmez; Kotlin, `EditorError` türüne göre
+kendi `strings.xml` metnini seçer.
+
+## 7. Sürümler (2026-12-18'de resmi depolardan okundu)
+
+| Bileşen | Sürüm |
+|---|---|
+| minSdk / targetSdk / compileSdk | 26 / 36 / 37 |
+| Build Tools / NDK | 37.0.0 / 28.2.13676358 |
+| Gradle / Android Gradle Plugin | 9.9.4 / 9.5.3 |
+| Kotlin | 2.5.0 |
+| Compose BOM / Material 3 | 2026.12.00 / 1.5.0 |
+| Navigation Compose | 2.10.2 |
+| Lifecycle ViewModel Compose | 2.11.1 |
+| Activity Compose | 1.13.0 |
+| Coroutines | 1.11.0 |
+| DataStore | 1.3.0 |
+| Core KTX | 1.20.0 |
+| JNA | 5.19.1 |
+| AboutLibraries | 15.3.0 |
+| Coil (gerekirse) | 3.7.0 |
+| UniFFI / cargo-ndk | 0.33.0 / 4.1.2 |
+
+- **targetSdk 36:** Google Play, 31 Ağustos 2026'dan beri yeni uygulamalar ve güncellemeler için API 36 veya üstünü istiyor
+  ([kaynak](https://developer.android.com/google/play/requirements/target-sdk)).
+- **Lisanslar:** Tablodaki AndroidX, Compose, Coroutines, AboutLibraries ve Coil paketlerinin POM dosyaları Apache-2.0 diyor. JNA
+  `LGPL-2.1-or-later` veya `Apache-2.0`; Apache-2.0 seçeneği kullanılacak. Dolaylı bağımlılıklar henüz taranmadı.
+- Bu sürümlerin birlikte derlendiği henüz doğrulanmadı. Faz 1'in ilk işi.
+
+## 8. Lisans ve güvenlik denetimi (`cargo-deny` 0.22.3, 2026-12-18)
+
+Denetim `lightcraft-engine` için, repo kökündeki `deny.toml` ve Android hedefleriyle çalıştırıldı. Komut dosyanın başında yazıyor.
+
+| Denetim | Sonuç |
+|---|---|
+| Kaynaklar (yalnızca crates.io ve `storytold`) | Geçti |
+| Lisanslar | Geçti. İstisnalar kaldırılınca yalnızca `option-ext`, `webpki-roots` ve `jpeg-encoder` kalıyor. `uniffi` istisnaları crate henüz ağaçta olmadığı için "not encountered" uyarısı veriyor |
+| Güvenlik kayıtları (RustSec) | Kaldı: 12 kayıt, hepsi Android derlemesine giren paketlerde |
+
+| Paket | Kayıtlar | Bizim için anlamı |
+|---|---|---|
+| `serde_json` 1.0.154 | RUSTSEC-2026-0649, -0650, -0659 | **Önemli.** -0650: güvenilmeyen JSON yığını taşırabiliyor. İçe aktarılan `.lcpreset` dosyaları `serde_json::from_str` ile okunuyor (`crates/engine/src/presets.rs`, `parse_preset_file`). 1.0.157 üçünü de düzeltiyor |
+| `rustls-webpki` 0.102.8 | RUSTSEC-2026-0049, -0098, -0099, -0104, -0382 | Yalnızca `lightcraft-fetch` üzerinden, yani ağ kodu. `INTERNET` izni olmadan çalışmaz |
+| `rsa` 0.9.10 | RUSTSEC-2023-0071 | Yalnızca `lightcraft-fetch` üzerinden |
+| `curve25519-dalek` 4.1.3 | RUSTSEC-2026-0620 | Yalnızca `lightcraft-fetch` üzerinden; AVX-512'ye özgü |
+| `crypto-bigint` 0.5.5 | RUSTSEC-2026-0387 | Yalnızca `lightcraft-fetch` üzerinden |
+| `chrono` 0.4.45 | RUSTSEC-2026-0543 | Bakımı bırakılmış, güvenli yükseltmesi yok. Motor genelinde kullanılıyor |
+
+`serde_core` 1.0.229 ayrıca crates.io'dan geri çekilmiş (yanked).
+
+Öneri: `serde_json` Faz 2'den önce `Cargo.lock` üzerinden 1.0.157 veya üstüne yükseltilsin. `Cargo.lock` upstream dosyasıdır; değişiklik
+masaüstü derlemesini de etkiler, bu yüzden ayrı bir commit ve `cargo check --workspace` ister.
+
+## 9. Yapılmayan denetimler
+
+- `cargo check --workspace` ve testler çalıştırılmadı. Faz 0'da Rust kodu, `Cargo.toml` veya `Cargo.lock` değişmedi.
+- Kotlin kütüphanelerinin dolaylı bağımlılık lisansları taranmadı.
+- Hiçbir şey telefonda veya emülatörde denenmedi.
