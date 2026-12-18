@@ -6,11 +6,11 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 
 | Konu | Durum |
 |---|---|
-| Faz 0 (analiz) | Sürüyor, Enes'in bilgisayarında (2026-12-18) |
+| Faz 0 (analiz) | Tamamlandı (2026-12-18, Enes'in bilgisayarında). Onay bekliyor |
 | Faz 1 | Başlamadı, Faz 0 raporunun onayını bekliyor |
 | İş bölümü (Faz 1'den sonra) | Karar bekliyor. Mert'in önerisi: motor ve köprü (Rust) Enes, arayüz (Kotlin/Compose) Mert |
 
-**Enes'in bilgisayarı:** Rust 1.100.1, Android hedefleri ve NDK 28.2.13676358 kurulu; `ANDROID_HOME` ve `ANDROID_NDK_HOME` ayarlı.
+**Enes'in bilgisayarı:** Rust 1.100.1, Android hedefleri, NDK 28.2.13676358, `cargo-ndk`, `cargo-deny` ve `cargo-about` kurulu; `ANDROID_HOME` ve `ANDROID_NDK_HOME` ayarlı.
 Visual Studio Build Tools ve Android Studio henüz kurulu değil, Windows yönetici izni bekliyorlar. Android SDK platformu ve
 `platform-tools` da eksik. Build Tools gelene kadar derlemeler `cargo +stable-x86_64-pc-windows-gnu` ile yapılıyor.
 
@@ -33,12 +33,15 @@ Ağ kararının Faz 1'deki karşılığı:
 
 ## 2. Motor Android'de derleniyor mu?
 
-**Evet, tür denetimi seviyesinde.** `cargo check --locked -p lightcraft-engine --target aarch64-linux-android` hatasız bitti
+**Evet. Derleniyor ve arm64 için `.so` olarak bağlanıyor.** `cargo check --locked -p lightcraft-engine --target aarch64-linux-android` hatasız bitti
 (2026-12-18, Rust 1.100.1, varsayılan özellikler, motor kodunda değişiklik yok). Aynı deneme emülatör hedefi
 `x86_64-linux-android` için de hatasız bitti.
 
-- `cargo check` bağlama (link) yapmaz. Gerçek bir `.so` üretimi NDK ile ayrıca denenecek.
 - NDK kurulduktan sonra `cargo ndk -t arm64-v8a -P 26 check --locked -p lightcraft-engine` de hatasız bitti (NDK 28.2.13676358).
+- **Bağlama:** Repo dışındaki geçici bir `cdylib`, kütüphane açma, komut, önizleme ve dışa aktarma yollarını çağırdı ve `--no-undefined` ile
+  hatasız bağlandı. `.so` yalnızca `libc`, `libm` ve `libdl` istiyor; bölümleri 16 KB sayfa boyutuna hizalı.
+- **Boyut:** Bu deneme derlemesi (dev profili, sembolleri atılmış) yaklaşık 56 MB. Release, LTO ve R8 ile boyut ölçülmedi; Faz 1'de ölçülmeli.
+- `x86_64` hedefi yalnızca tür denetiminden geçti, bağlanmadı.
 - Motor, Android'de `lightcraft-sysmem` bağımlılığının kullanılmadığı uyarısını veriyor. Bu, Bölüm 3'teki bellek bütçesi riskini
   doğruluyor: telefonun RAM miktarı okunmuyor.
 - `craft-fonts` gömülmediği için motorun çizdiği Çince ve Japonca metinler (ör. filigran) boş kutu çıkar. v1'i etkilemez.
@@ -214,4 +217,4 @@ masaüstü derlemesini de etkiler, bu yüzden ayrı bir commit ve `cargo check -
 
 - `cargo check --workspace` ve testler çalıştırılmadı. Faz 0'da Rust kodu, `Cargo.toml` veya `Cargo.lock` değişmedi.
 - Kotlin kütüphanelerinin dolaylı bağımlılık lisansları taranmadı.
-- Hiçbir şey telefonda veya emülatörde denenmedi.
+- Hiçbir şey telefonda veya emülatörde denenmedi. Motorun orada çalıştığı henüz kanıtlanmadı.
