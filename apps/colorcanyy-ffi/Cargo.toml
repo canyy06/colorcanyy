@@ -1,0 +1,26 @@
+[package]
+name = "colorcanyy-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+# Older standard libraries cannot lock files on Android, so a library could be opened twice and lose edits.
+rust-version = "1.98"
+publish = false
+description = "The LightCraft engine as a UniFFI library for the ColorCanyy Android app"
+
+[lints]
+workspace = true
+
+[lib]
+name = "colorcanyy"
+crate-type = ["cdylib"]
+
+[features]
+# The bridge transfer measurement (debug builds of the app only).
+bench = []
+
+[dependencies]
+lightcraft-engine = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uniffi = "0.33.0"

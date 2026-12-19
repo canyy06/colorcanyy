@@ -3,6 +3,8 @@
 //! The rule engine works on a small, metadata-independent model so it can be
 //! unit-tested; `from_metadata` builds that model from `cargo metadata`.
 
+// Modified in the ColorCanyy fork: the Android crates are registered in TABLE.
+
 use super::{layers, metadata};
 use serde_json::Value;
 
@@ -68,6 +70,8 @@ pub const TABLE: &[(&str, Class)] = &[
     ("lightcraft", Class::Exempt),
     ("cli", Class::Exempt),
     ("web", Class::Exempt),
+    ("colorcanyy-ffi", Class::Exempt),
+    ("colorcanyy-bindgen", Class::Exempt),
     ("xtask", Class::Exempt),
 ];
 

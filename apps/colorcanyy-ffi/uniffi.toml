@@ -1,0 +1,5 @@
+[bindings.kotlin]
+package_name = "com.mertcan.colorcanyy.engine"
+android = true
+# Without this the bindings call Reference.reachabilityFence, which Android 8 (API 26 and 27) does not have.
+java_8_compatible = true
