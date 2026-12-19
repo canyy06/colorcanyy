@@ -7,7 +7,7 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | Konu | Durum |
 |---|---|
 | Faz 0 (analiz) | Tamamlandı ve onaylandı (2026-12-18) |
-| Faz 1 | Onaylandı, tamamını Enes yapıyor. Kod, derleme ve telefon testleri bitti (2026-12-20). Açık: Gradle dependency verification, onay bekleniyor. Plan Bölüm 11'de |
+| Faz 1 | Onaylandı, tamamını Enes yapıyor. Faz 1 bitti (2026-12-20): kod, derleme, telefon testleri ve Gradle dependency verification tamam. Push onayı bekleniyor, Faz 2 iş bölümü konuşulacak. Plan Bölüm 11'de |
 | İş bölümü (Faz 1'den sonra) | Enes: motor ve köprü (Rust). Mert: arayüz (Kotlin/Compose). Ayrıntı `COLORCANYY.md` Bölüm 7'de |
 | NDK | 28.2.13676358, iki bilgisayarda da bu sürüm kurulu olmalı (Enes: kurulu, Mert: kurulu). Faz 1'de Gradle `ndkVersion` ile sabitlenecek |
 
@@ -328,7 +328,7 @@ fi
 
 **G7. Kapanış**
 
-- [ ] Release `.so` boyutu ölçülür. Gradle dependency verification açılır.
+- [x] Release `.so` boyutu ölçülür. Gradle dependency verification açılır.
 - [x] `cargo check --workspace`, `cargo xtask layers`, `cargo deny check`, köprü testleri. Durum güncellenir, rapor yazılır, **durulur**.
 
 ### Faz 1 sonrası kararlar (2026-12-20, Mert Can ve Enes)
