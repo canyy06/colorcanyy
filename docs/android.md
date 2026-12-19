@@ -7,7 +7,7 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | Konu | Durum |
 |---|---|
 | Faz 0 (analiz) | Tamamlandı ve onaylandı (2026-12-18) |
-| Faz 1 | Onaylandı, tamamını Enes yapıyor. Kod ve derleme bitti (2026-12-20), telefon adımları (G6) bekliyor. Plan Bölüm 11'de |
+| Faz 1 | Onaylandı, tamamını Enes yapıyor. Kod, derleme ve telefon testleri bitti (2026-12-20). Açık: Gradle dependency verification, onay bekleniyor. Plan Bölüm 11'de |
 | İş bölümü (Faz 1'den sonra) | Enes: motor ve köprü (Rust). Mert: arayüz (Kotlin/Compose). Ayrıntı `COLORCANYY.md` Bölüm 7'de |
 | NDK | 28.2.13676358, iki bilgisayarda da bu sürüm kurulu olmalı (Enes: kurulu, Mert: kurulu). Faz 1'de Gradle `ndkVersion` ile sabitlenecek |
 
@@ -321,9 +321,10 @@ fi
 
 **G6. Telefonda** (`android/app/src/androidTest`)
 
-- [ ] Köprü testi: sürüm okunur, `Editor` açılır, izinli komut çalışır, indirme komutu `InvalidRequest` verir.
-- [ ] Aktarım ölçümü: 1920×1080 (1080p, yani 2,07 MP) ve 1080×2400 (2,59 MP, tam telefon ekranı). Rust'tan `ByteArray`'e ve oradan
+- [x] Köprü testi: sürüm okunur, `Editor` açılır, izinli komut çalışır, indirme komutu `InvalidRequest` verir.
+- [x] Aktarım ölçümü: 1920×1080 (1080p, yani 2,07 MP) ve 1080×2400 (2,59 MP, tam telefon ekranı). Rust'tan `ByteArray`'e ve oradan
   `Bitmap`'e ayrı ayrı, medyan. 15 ms'den uzunsa yöntem önerilir, uygulanmaz.
+  Ölçüm (Samsung SM-S721B, Android 17, arm64, 2026-12-20): 1920×1080 köprü medyan 9,9 ms (en kötü 12,2), `Bitmap` 0,4 ms; 1080×2400 köprü medyan 12,7 ms (en kötü 16,1), `Bitmap` 0,5 ms. Medyanlar 15 ms altında, yöntem değişikliği önerilmiyor.
 
 **G7. Kapanış**
 
