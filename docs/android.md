@@ -324,9 +324,9 @@ fi
 - [x] Köprü testi: sürüm okunur, `Editor` açılır, izinli komut çalışır, indirme komutu `InvalidRequest` verir.
 - [x] Aktarım ölçümü: 1920×1080 (1080p, yani 2,07 MP) ve 1080×2400 (2,59 MP, tam telefon ekranı). Rust'tan `ByteArray`'e ve oradan
   `Bitmap`'e ayrı ayrı, medyan. 15 ms'den uzunsa yöntem önerilir, uygulanmaz.
-  Ölçüm (Samsung SM-S721B, Android 17, arm64, 2026-12-20): 1920×1080 köprü medyan 9,9 ms (en kötü 12,2), `Bitmap` 0,4 ms; 1080×2400 köprü medyan 12,7 ms (en kötü 16,1), `Bitmap` 0,5 ms. Medyanlar 15 ms altında, yöntem değişikliği önerilmiyor.
+  Ölçüm (Samsung SM-S721B, Android 17, arm64, 2026-12-20): 1920×1080 köprü medyan 9,9 ms (en kötü 12,2), `Bitmap` 0,4 ms; 1080×2400 köprü medyan 12,7 ms (en kötü 16,1), `Bitmap` 0,5 ms. Medyanlar 15 ms altında; tam ekran boyutunda en kötü değer 16,1 ms. Orta seviye telefonda Faz 3'te yeniden ölçülecek, yöntem kararı o zaman.
 
 **G7. Kapanış**
 
 - [ ] Release `.so` boyutu ölçülür. Gradle dependency verification açılır.
-- [ ] `cargo check --workspace`, `cargo xtask layers`, `cargo deny check`, köprü testleri. Durum güncellenir, rapor yazılır, **durulur**.
+- [x] `cargo check --workspace`, `cargo xtask layers`, `cargo deny check`, köprü testleri. Durum güncellenir, rapor yazılır, **durulur**.
