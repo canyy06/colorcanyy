@@ -142,6 +142,7 @@ yaz ve onayımı bekle. Her fazda `docs/android.md` içindeki **Durum** bölüm�
    - `uniffi` ve `uniffi_*` (MPL-2.0): Crate dosyaları ve UniFFI'nin ürettiği bağlama dosyaları elle değiştirilmeyecek, gerekirse
      yeniden üretilecek. Lisanslar ekranında kaynak linkiyle listelenecek.
    - `option-ext` (MPL-2.0) ve `webpki-roots` (CDLA-Permissive-2.0).
+   - `target-lexicon` (`Apache-2.0 WITH LLVM-exception`, 2026-12-20): yalnızca derleme aracında (`colorcanyy-bindgen`), APK'ya girmez.
    - `jpeg-encoder` (IJG): "This software is based in part on the work of the Independent JPEG Group." cümlesi `NOTICE`'ta kalacak ve
      lisanslar ekranına eklenecek.
 8. `cargo-about` ile Rust bağımlılıklarının lisans listesini, AboutLibraries ile Kotlin bağımlılıklarının listesini üret. İkisi birlikte

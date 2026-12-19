@@ -33,6 +33,8 @@ exceptions = [
     { crate = "option-ext", allow = ["MPL-2.0"] },
     { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
     { crate = "jpeg-encoder", allow = ["IJG"] },
+    # 2026-12-20: build tool only (apps/colorcanyy-bindgen, through uniffi_parse_rs); it never reaches the APK.
+    { crate = "target-lexicon", allow = ["Apache-2.0 WITH LLVM-exception"] },
 ]
 
 [advisories]
