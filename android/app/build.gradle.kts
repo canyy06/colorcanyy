@@ -13,6 +13,8 @@ val minSdkVersion = 26
 
 // arm64 is for phones, x86_64 for the emulator. For a faster build: -Pcolorcanyy.abis=arm64-v8a
 val enabledAbis = providers.gradleProperty("colorcanyy.abis").orElse("arm64-v8a,x86_64").get().split(",")
+// Release builds ship only arm64-v8a; x86_64 is only needed for emulator debug runs
+val releaseAbis = listOf("arm64-v8a")
 
 android {
     namespace = appId
@@ -28,7 +30,11 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk { abiFilters += enabledAbis }
+    }
+
+    buildTypes {
+        debug { ndk { abiFilters += enabledAbis } }
+        release { ndk { abiFilters += releaseAbis } }
     }
 
     buildFeatures { compose = true }
@@ -115,7 +121,7 @@ androidComponents {
         val repositoryDir = rootProject.layout.projectDirectory.dir("..")
 
         val cargoNdk = tasks.register<CargoNdkTask>("cargoNdk$suffix") {
-            abis = enabledAbis
+            abis = if (variant.buildType == "release") releaseAbis else enabledAbis
             minSdk = minSdkVersion
             // `dist` adds link-time optimisation; `bench` is the transfer measurement, never in a release
             cargoArgs = if (variant.buildType == "release") listOf("--profile", "dist") else listOf("--release", "--features", "bench")

@@ -330,3 +330,14 @@ fi
 
 - [ ] Release `.so` boyutu ölçülür. Gradle dependency verification açılır.
 - [x] `cargo check --workspace`, `cargo xtask layers`, `cargo deny check`, köprü testleri. Durum güncellenir, rapor yazılır, **durulur**.
+
+### Faz 1 sonrası kararlar (2026-12-20, Mert Can ve Enes)
+
+| Konu | Karar |
+|---|---|
+| `colorcanyy-bindgen` lisansı | Denetimde kalır. `target-lexicon` için `deny.toml`'a crate bazında istisna eklendi (`Apache-2.0 WITH LLVM-exception`): yalnızca derleme aracı, APK'ya girmez |
+| Release ABI'leri | Release derlemelerine yalnızca `arm64-v8a` girer. `x86_64` yalnızca debug (emülatör) içindir |
+| Önizleme aktarımı | Yöntem değişmez. Slider sürüklenirken önizleme yaklaşık yarı boyutta ve `draft` kalitesinde, parmak kalkınca tam çözünürlükte üretilir |
+| Gradle dependency verification | Ayrı bir commit ile açıldı |
+
+**Önizleme için köprü durumu (2026-12-20 kontrolü):** Motorun istek tipi `RenderRequest` (`crates/pipeline/src/lib.rs`). Boyut sınırı `max_w` ve `max_h`, kalite `quality: Quality` (`Draft` ve `Full`). Alanlar kararı karşılıyor, ama adları `max_width`/`max_height`/`draft` değil. Köprüde önizleme üreten bir yol **yok**: `ALLOWED` listesinde görüntü üreten komut bulunmuyor. Önizleme `Session` içindeki iş akışıyla çalışıyor, komut olarak açılmamış. Bu yüzden Faz 2'de köprüye ayrı bir önizleme fonksiyonu eklenecek (ör. genişlik, yükseklik ve kalite alarak RGBA döndüren). Sürükleme sırasında yarım boyut ve `Draft`, bırakınca tam boyut ve `Full` istemek köprünün değil, çağıran Kotlin kodunun işi olacak.
