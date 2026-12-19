@@ -18,6 +18,18 @@ plan/
 # Python tools import their public operator family.
 __pycache__/
 
+# Added in the ColorCanyy fork: the Android build, and files that must never be committed.
+/android/.gradle/
+/android/.kotlin/
+/android/.idea/
+/android/build/
+/android/app/build/
+local.properties
+keystore.properties
+*.jks
+*.keystore
+.env
+
 # Checked out inside the workspace by the shared nightly workflows (craft-common-actions).
 /.nightly-tools
 /.nightly-input

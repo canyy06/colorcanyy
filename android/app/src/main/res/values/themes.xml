@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="smoke">#161616</color>
+
+    <!-- Only what shows before Compose draws; the app's own theme is in ui/theme/Theme.kt. -->
+    <style name="Theme.ColorCanyy" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/smoke</item>
+    </style>
+</resources>

@@ -1,0 +1,10 @@
+<!-- Placeholder: a round window onto canyon layers. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group>
+        <clip-path android:pathData="M26,54a28,28 0,1 0,56 0a28,28 0,1 0,-56 0" />
+        <path android:fillColor="#F3D3A2" android:pathData="M26,26h56v56h-56z" />
+        <path android:fillColor="#E9A663" android:pathData="M26,52C36,42 46,58 56,48C66,38 74,50 82,44V82H26z" />
+        <path android:fillColor="#C9603F" android:pathData="M26,62C38,54 48,70 60,60C70,52 76,62 82,58V82H26z" />
+        <path android:fillColor="#5B3350" android:pathData="M26,74C36,66 50,78 62,71C72,66 78,72 82,70V82H26z" />
+    </group>
+</vector>

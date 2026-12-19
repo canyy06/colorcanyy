@@ -1,0 +1,143 @@
+import com.android.build.api.artifact.SingleArtifact
+import javax.inject.Inject
+import javax.xml.parsers.DocumentBuilderFactory
+import org.gradle.process.ExecOperations
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+val appId = "com.mertcan.colorcanyy"
+val minSdkVersion = 26
+
+// arm64 is for phones, x86_64 for the emulator. For a faster build: -Pcolorcanyy.abis=arm64-v8a
+val enabledAbis = providers.gradleProperty("colorcanyy.abis").orElse("arm64-v8a,x86_64").get().split(",")
+
+android {
+    namespace = appId
+    // Compose 1.13 needs the 37.1 APIs
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
+    buildToolsVersion = "37.0.0"
+    ndkVersion = "28.2.13676358"
+
+    defaultConfig {
+        applicationId = appId
+        minSdk = minSdkVersion
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk { abiFilters += enabledAbis }
+    }
+
+    buildFeatures { compose = true }
+}
+
+dependencies {
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.material3)
+    implementation(libs.activity.compose)
+    implementation(libs.navigation.compose)
+    implementation(variantOf(libs.jna) { artifactType("aar") })
+
+    androidTestImplementation(libs.test.runner)
+    androidTestImplementation(libs.test.junit)
+}
+
+/** Builds the Rust engine bridge, one `libcolorcanyy.so` per ABI. */
+abstract class CargoNdkTask @Inject constructor(private val exec: ExecOperations, private val files: FileSystemOperations) : DefaultTask() {
+    @get:Input abstract val abis: ListProperty<String>
+    @get:Input abstract val minSdk: Property<Int>
+    @get:Input abstract val cargoArgs: ListProperty<String>
+    @get:Internal abstract val repository: DirectoryProperty
+    @get:Internal abstract val ndk: DirectoryProperty
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    init {
+        // cargo knows best what changed, and is quick when nothing did
+        outputs.upToDateWhen { false }
+    }
+
+    @TaskAction
+    fun build() {
+        files.delete { delete(outputDir) }
+        exec.exec {
+            workingDir(repository)
+            environment("ANDROID_NDK_HOME", ndk.get().asFile.path)
+            commandLine(listOf("cargo", "ndk"))
+            args(abis.get().flatMap { listOf("-t", it) })
+            args("-P", minSdk.get(), "-o", outputDir.get().asFile.path)
+            args("build", "--locked", "-p", "colorcanyy-ffi")
+            args(cargoArgs.get())
+        }
+    }
+}
+
+/** Generates the Kotlin side of the bridge from the library just built, so the two always match. */
+abstract class UniffiBindingsTask @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val libraries: DirectoryProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val config: RegularFileProperty
+    @get:Internal abstract val repository: DirectoryProperty
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val library = libraries.get().asFile.walk().first { it.name == "libcolorcanyy.so" }
+        exec.exec {
+            workingDir(repository)
+            commandLine("cargo", "run", "--locked", "-p", "colorcanyy-bindgen", "--", "generate", library.path)
+            args("--language", "kotlin", "--no-format", "--out-dir", outputDir.get().asFile.path)
+        }
+    }
+}
+
+/** Fails when the app would ask for a permission that is not listed here, whichever library added it. */
+abstract class VerifyPermissionsTask : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val mergedManifest: RegularFileProperty
+    @get:Input abstract val allowed: SetProperty<String>
+
+    @TaskAction
+    fun verify() {
+        val manifest = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(mergedManifest.get().asFile)
+        val asked = listOf("uses-permission", "uses-permission-sdk-23").flatMap { tag ->
+            val nodes = manifest.getElementsByTagName(tag)
+            (0 until nodes.length).map { nodes.item(it).attributes.getNamedItem("android:name").nodeValue }
+        }
+        val extra = asked - allowed.get()
+        if (extra.isNotEmpty()) throw GradleException("The merged manifest asks for permissions the app must not have: $extra")
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val suffix = variant.name.replaceFirstChar(Char::uppercase)
+        val repositoryDir = rootProject.layout.projectDirectory.dir("..")
+
+        val cargoNdk = tasks.register<CargoNdkTask>("cargoNdk$suffix") {
+            abis = enabledAbis
+            minSdk = minSdkVersion
+            // `dist` adds link-time optimisation; `bench` is the transfer measurement, never in a release
+            cargoArgs = if (variant.buildType == "release") listOf("--profile", "dist") else listOf("--release", "--features", "bench")
+            repository = repositoryDir
+            ndk = sdkComponents.ndkDirectory
+        }
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoNdk, CargoNdkTask::outputDir)
+
+        val bindings = tasks.register<UniffiBindingsTask>("uniffiBindings$suffix") {
+            libraries = cargoNdk.flatMap { it.outputDir }
+            config = repositoryDir.file("apps/colorcanyy-ffi/uniffi.toml")
+            repository = repositoryDir
+        }
+        variant.sources.kotlin?.addGeneratedSourceDirectory(bindings, UniffiBindingsTask::outputDir)
+
+        val verifyPermissions = tasks.register<VerifyPermissionsTask>("verify${suffix}Permissions") {
+            mergedManifest = variant.artifacts.get(SingleArtifact.MERGED_MANIFEST)
+            // androidx.core declares this one for the app itself; it gives access to nothing outside it
+            allowed = setOf("$appId.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+        }
+        // every APK and AAB goes through a package task, however it is asked for
+        tasks.matching { it.name == "check" || it.name == "package$suffix" || it.name == "package${suffix}Bundle" }
+            .configureEach { dependsOn(verifyPermissions) }
+    }
+}
