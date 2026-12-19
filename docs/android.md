@@ -7,12 +7,12 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | Konu | Durum |
 |---|---|
 | Faz 0 (analiz) | Tamamlandı ve onaylandı (2026-12-18) |
-| Faz 1 | Onaylandı, tamamını Enes yapıyor. Başladı (2026-12-18), plan Bölüm 10'da |
+| Faz 1 | Onaylandı, tamamını Enes yapıyor. Kod ve derleme bitti (2026-12-20), telefon adımları (G6) bekliyor. Plan Bölüm 11'de |
 | İş bölümü (Faz 1'den sonra) | Enes: motor ve köprü (Rust). Mert: arayüz (Kotlin/Compose). Ayrıntı `COLORCANYY.md` Bölüm 7'de |
 | NDK | 28.2.13676358, iki bilgisayarda da bu sürüm kurulu olmalı (Enes: kurulu, Mert: kurulu). Faz 1'de Gradle `ndkVersion` ile sabitlenecek |
 
 **Enes'in bilgisayarı:** Rust 1.100.1, Android hedefleri, NDK 28.2.13676358, `cargo-ndk`, `cargo-deny` ve `cargo-about` kurulu; `ANDROID_HOME` ve `ANDROID_NDK_HOME` ayarlı.
-SDK platformu `android-37.0`, build-tools 37.0.0 ve `platform-tools` 37.0.4 de kurulu. Gradle, Eclipse Temurin JDK 21 ile komut satırından
+SDK platformu `android-37.1`, build-tools 37.0.0 ve `platform-tools` 37.0.4 de kurulu. Gradle, Eclipse Temurin JDK 21 ile komut satırından
 çalışıyor (`JAVA_HOME` ayarlı); Android Studio şart değil. Visual Studio Build Tools kurulu olmadığı için derlemeler `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu` ile yapılıyor.
 
 **Mert'in bilgisayarı:** Rust 1.100.1 (MSVC; Visual Studio Build Tools kurulu), Android hedefleri, NDK 28.2.13676358 (yanında 30.0.16248370),
@@ -134,7 +134,7 @@ indirmeleri, harita servisi ve `with_lens_auto_download` da köprüde kullanılm
 fn engine_version() -> String
 
 object Editor
-  open(files_dir, cache_dir, memory_budget_bytes) -> Editor   throws EditorError
+  open(files_dir, memory_budget_bytes) -> Editor               throws EditorError
   execute(command, params_json) -> String                     throws EditorError
   controls() -> [ControlInfo]
   import_photo(path) -> PhotoInfo                              throws EditorError
@@ -144,7 +144,7 @@ object Editor
   presets() -> [PresetInfo]
   preset_thumbnail(photo_id, preset_id, long_edge) -> PixelImage  throws EditorError
   export(photo_id, ExportSettings) -> ExportedFile             throws EditorError
-  close()                                                      throws EditorError
+  // close() UniFFI'den gelir, hata döndürmez: kapanan Editor kütüphaneyi kaydeder
 
 callback PreviewListener
   on_ready(request_id, PixelImage)
@@ -158,14 +158,12 @@ record PresetInfo      { id, name, group, favorite, builtin }
 record ExportSettings  { format, quality, long_edge?, remove_location, remove_camera_info }
 record ExportedFile    { file_name, mime_type, bytes }
 
-error EditorError { Unsupported, TooLarge, Corrupt, OutOfMemory, NotSaved, InvalidRequest, Internal }
+error EditorError { Unsupported, TooLarge, Corrupt, OutOfMemory, NotSaved, LibraryInUse, InvalidRequest, Internal }
 ```
 
-Yeni crate reponun kendi denetimlerine takılır, Faz 1'de iki upstream dosyası değişmeli:
-
-- `xtask/src/layers.rs`: crate `TABLE` listesine eklenmeli, yoksa `cargo xtask layers` hata verir.
-- `xtask/src/roots.rs`: her crate `#![forbid(unsafe_code)]` taşımak zorunda. UniFFI'nin ürettiği kod `unsafe` içerdiği için crate
-  `UNSAFE_EXCEPTION` listesine girmeli. Elle yazılan `unsafe` olmayacak; unwrap, expect ve panic yasağı aynen geçerli kalacak.
+Reponun kendi denetimleri: yeni crate'ler `xtask/src/layers.rs` içindeki `TABLE` listesine eklendi, yoksa `cargo xtask layers` hata verir.
+`xtask/src/roots.rs` için istisna gerekmedi: köprü `#![forbid(unsafe_code)]` ile derleniyor (Faz 0'daki tahmin yanlıştı). unwrap, expect ve
+panic yasağı da geçerli.
 
 İş parçacıkları: `Session` bir kilidin arkasında durur. `RenderJob` kilit altında hazırlanır, kilit dışında tek bir önizleme
 thread'inde çalışır, sonucu `accept` ile geri verilir. Yeni istek gelince bekleyen eski istek atılır.
@@ -177,7 +175,7 @@ kendi `strings.xml` metnini seçer.
 
 | Bileşen | Sürüm |
 |---|---|
-| minSdk / targetSdk / compileSdk | 26 / 36 / 37 |
+| minSdk / targetSdk / compileSdk | 26 / 36 / 37.1 (Compose 1.13 en az 37.1 istiyor; paket `platforms;android-37.1`, iki bilgisayarda da gerekli) |
 | Build Tools / NDK | 37.0.0 / 28.2.13676358 |
 | Gradle / Android Gradle Plugin | 9.9.4 / 9.5.3 |
 | Kotlin | 2.5.0 |
@@ -261,7 +259,7 @@ fi
     { echo "pre-commit: gitleaks found a possible secret in the staged changes, commit stopped" >&2; exit 1; }
 ```
 
-## 10. Faz 1 planı (2026-12-18)
+## 11. Faz 1 planı (2026-12-18)
 
 **Amaç:** Motorun sürümünü Rust'tan okuyup gösteren, `./gradlew installDebug` ile telefona kurulan uygulama iskeleti.
 
@@ -275,13 +273,14 @@ fi
 | `.so` ve bağlamaların yeri | `android/app/build/` altı, varyant başına ayrı. `src/main/jniLibs/` önerisinden farklı | Debug ve release farklı Rust profiliyle derleniyor; ortak klasörde biri diğerinin üzerine yazardı |
 | Rust profili | Debug: `release`. Release: mevcut `dist` (thin LTO, `codegen-units = 1`, `panic = unwind`) | Kök `Cargo.toml` değişmiyor. Sembolleri Android Gradle Plugin atıyor |
 | Bağlama üreticisi | Ayrı küçük crate: `apps/colorcanyy-bindgen` | Köprü crate'inin içinde olsaydı motor bir de Windows için derlenirdi |
-| Derleyici seçimi | Repoda ayar yok; gereken bilgisayarda `RUSTUP_TOOLCHAIN` ortam değişkeni | Enes'te MSVC yok, Mert'te olabilir |
+| Derleyici seçimi | Köprü en az Rust 1.98 ister (eski sürümler Android'de dosya kilitleyemiyor). Araç zinciri için repoda ayar yok; gereken bilgisayarda `RUSTUP_TOOLCHAIN` ortam değişkeni | Enes'te MSVC yok, Mert'te olabilir |
 | `Editor.close()` | Yazılmayacak | UniFFI her nesneye kendi `close()` fonksiyonunu üretiyor, adlar çakışır |
 | `allowBackup` | `false` | Fotoğraflar telefondan çıkmaz. Kütüphane yedeği Faz 7'de yeniden sorulacak |
 
 ### Gözden kaçabilecek durumlar
 
-1. Ekran dönünce ya da uygulama yeniden açılınca `Editor.open` aynı süreçte ikinci kez çağrılır: çalışmalı. (G1)
+1. Kapatılan kütüphane aynı süreçte yeniden açılabilir. Hâlâ açıksa ikinci `Editor.open` `LibraryInUse` ile reddedilir, veri kaybı olmaz.
+   Bu yüzden Kotlin tarafı tek bir `Editor` tutmalı (ekran dönünce yenisini açmamalı; Faz 2). (G1)
 2. İzin listesinde olmayan komut, özellikle indirme komutları: `InvalidRequest`. (G1)
 3. Bozuk JSON ya da nesne olmayan parametre: `InvalidRequest`, çökme yok. (G1)
 4. Göreli veya boş klasör yolu: `InvalidRequest`, hiçbir yere dosya yazılmaz. (G1)
@@ -291,34 +290,34 @@ fi
 
 **G1. Köprü crate'i** (`apps/colorcanyy-ffi`: `Cargo.toml`, `uniffi.toml`, `src/lib.rs`, `src/commands.rs`; test önce)
 
-- [ ] `engine_version() -> String`. Test: motorun kendi sürümüyle aynı.
-- [ ] `EditorError { InvalidRequest, NotSaved, Internal }`. Diğer türler gerektiği fazda eklenir.
-- [ ] `Editor::open(files_dir: String, memory_budget_bytes: u64) -> Result<Arc<Editor>, EditorError>`. Kütüphane `<files_dir>/library`
+- [x] `engine_version() -> String`. Test: motorun kendi sürümüyle aynı.
+- [x] `EditorError { InvalidRequest, NotSaved, LibraryInUse, Internal }`. Diğer türler gerektiği fazda eklenir.
+- [x] `Editor::open(files_dir: String, memory_budget_bytes: u64) -> Result<Arc<Editor>, EditorError>`. Kütüphane `<files_dir>/library`
   altında. Testler: boş kütüphane açılır; kapatılıp yeniden açılır; göreli yol reddedilir.
-- [ ] `Editor::execute(command: String, params_json: String) -> Result<String, EditorError>`. Testler: izinli komut çalışır; indirme
+- [x] `Editor::execute(command: String, params_json: String) -> Result<String, EditorError>`. Testler: izinli komut çalışır; indirme
   komutları ve bilinmeyen komut reddedilir; bozuk JSON reddedilir; listedeki her komut motorda gerçekten var.
-- [ ] `bench` özelliği (yalnızca debug derlemede): `bench_image(width: u32, height: u32) -> PixelImage { width, height, rgba }`.
+- [x] `bench` özelliği (yalnızca debug derlemede): `bench_image(width: u32, height: u32) -> PixelImage { width, height, rgba }`.
 
-**G2. Repo denetimleri** (`xtask/src/layers.rs`, `xtask/src/roots.rs`, `deny.toml`, `NOTICE`, `CLAUDE.md`, `.gitignore`)
+**G2. Repo denetimleri** (`xtask/src/layers.rs`, `deny.toml`, `NOTICE`, `CLAUDE.md`, `.gitignore`)
 
-- [ ] Önce `cargo xtask layers` ve `roots` yeni crate yüzünden kalır, sonra iki kayıtla geçer. Değişen upstream dosyalara fork notu.
-- [ ] `cargo deny` köprü crate'i üzerinden çalışır; `uniffi` istisnaları artık kullanılır.
+- [x] Önce `cargo xtask layers` yeni crate'ler yüzünden kalır, sonra iki kayıtla geçer. Değişen upstream dosyalara fork notu.
+- [x] `cargo deny` köprü crate'i üzerinden çalışır; `uniffi` istisnaları artık kullanılır.
 
 **G3. Gradle projesi** (`android/`: wrapper, `libs.versions.toml`, `app/build.gradle.kts`)
 
-- [ ] Varyant başına görevler: `cargoNdk<Varyant>`, ardından `uniffiBindings<Varyant>`. ABI varsayılanı `arm64-v8a` ve `x86_64`;
+- [x] Varyant başına görevler: `cargoNdk<Varyant>`, ardından `uniffiBindings<Varyant>`. ABI varsayılanı `arm64-v8a` ve `x86_64`;
   `-Pcolorcanyy.abis=arm64-v8a` ile daraltılır. `ndkVersion = "28.2.13676358"`.
-- [ ] Bölüm 7'deki sürümler birlikte derlenir. `./gradlew assembleDebug` geçer.
+- [x] Bölüm 7'deki sürümler birlikte derlenir. `./gradlew assembleDebug` geçer.
 
 **G4. İzin testi**
 
-- [ ] `verify<Varyant>Permissions` görevi birleştirilmiş manifest'i okur ve izin listesinde olmayan her izinde kalır. `check` ve `assemble`
-  bunu çalıştırır. Kanıt: manifest'e geçici olarak `INTERNET` eklenince kalır, geri alınınca geçer.
+- [x] `verify<Varyant>Permissions` görevi birleştirilmiş manifest'i okur ve izin listesinde olmayan her izinde kalır. `check` ve APK/AAB
+  paketleyen her görev bunu çalıştırır. Kanıt: manifest'e geçici olarak `INTERNET` eklenince kalır, geri alınınca geçer.
 
 **G5. Tema ve ekranlar** (`android/app/src/main`)
 
-- [ ] Koyu füme palet, açık tema, tipografi, boşluklar; Kütüphane / Düzenle / Ayarlar gezinmesi; metinler `strings.xml`'de.
-- [ ] Ayarlar ekranı motor sürümünü `engineVersion()` ile gösterir. Yer tutucu ikon kendi çizimimiz, `assets/ATTRIBUTION.md`'de kayıtlı.
+- [x] Koyu füme palet, tipografi, boşluklar (açık tema Faz 8'de); Kütüphane / Düzenle / Ayarlar gezinmesi; metinler `strings.xml`'de.
+- [x] Ayarlar ekranı motor sürümünü `engineVersion()` ile gösterir. Yer tutucu ikon kendi çizimimiz, `assets/ATTRIBUTION.md`'de kayıtlı.
 
 **G6. Telefonda** (`android/app/src/androidTest`)
 
