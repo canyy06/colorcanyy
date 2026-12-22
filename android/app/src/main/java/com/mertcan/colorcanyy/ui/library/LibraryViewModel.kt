@@ -88,5 +88,6 @@ class LibraryViewModel(private val editor: EditorHost, private val importer: Pho
         }
     }
 
-    fun noticeShown() = _state.update { it.copy(notice = null) }
+    /** Leaves a newer notice alone, which may have taken the place of [notice] already. */
+    fun noticeShown(notice: Notice) = _state.update { if (it.notice == notice) it.copy(notice = null) else it }
 }

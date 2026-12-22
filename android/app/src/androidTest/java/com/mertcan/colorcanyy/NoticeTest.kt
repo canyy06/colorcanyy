@@ -1,0 +1,69 @@
+package com.mertcan.colorcanyy
+
+import androidx.activity.compose.setContent
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mertcan.colorcanyy.data.FailureReason
+import com.mertcan.colorcanyy.data.ImportFailure
+import com.mertcan.colorcanyy.data.ImportSummary
+import com.mertcan.colorcanyy.ui.library.Notice
+import com.mertcan.colorcanyy.ui.library.NoticeHost
+import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class NoticeTest {
+    private val snackbars = SnackbarHostState()
+    private var onScreen by mutableStateOf(true)
+    private var timesShown by mutableIntStateOf(0)
+    private lateinit var scenario: ActivityScenario<MainActivity>
+
+    @Before
+    fun showImportResult() {
+        val notice = Notice.Imported(ImportSummary(2, 0, listOf(ImportFailure("a.jpg", FailureReason.Corrupt))))
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        scenario.onActivity {
+            it.setContent { ColorCanyyTheme { if (onScreen) NoticeHost(notice, snackbars, onShown = { timesShown++ }) } }
+        }
+        waitFor("the snackbar") { snackbars.currentSnackbarData != null }
+    }
+
+    @After
+    fun close() = scenario.close()
+
+    /** Opening a photo while the message is up: it must not be there again on the way back. */
+    @Test
+    fun leavingTheScreenUsesTheMessageUp() {
+        scenario.onActivity { onScreen = false }
+        waitFor("the message to count as shown") { timesShown == 1 }
+    }
+
+    /** Details needs the import result after the snackbar is gone. */
+    @Test
+    fun detailsKeepsTheResult() {
+        scenario.onActivity { snackbars.currentSnackbarData?.performAction() }
+        waitFor("the snackbar to go") { snackbars.currentSnackbarData == null }
+        Thread.sleep(300) // time for a wrong call to arrive
+        scenario.onActivity { assertEquals(0, timesShown) }
+    }
+
+    private fun waitFor(what: String, condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + 5000
+        var met = false
+        while (!met && System.currentTimeMillis() < end) {
+            scenario.onActivity { met = condition() }
+            if (!met) Thread.sleep(20)
+        }
+        assertTrue("waited for $what", met)
+    }
+}

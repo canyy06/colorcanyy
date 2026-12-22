@@ -129,7 +129,7 @@ fun LibraryScreen(viewModel: LibraryViewModel, thumbnails: Thumbnails, onOpenPho
             onDismiss = { confirmRemoval = false },
         )
     }
-    state.notice?.let { NoticeHost(it, snackbars, onShown = viewModel::noticeShown) }
+    state.notice?.let { NoticeHost(it, snackbars, onShown = { viewModel.noticeShown(it) }) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
