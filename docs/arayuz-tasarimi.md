@@ -162,7 +162,11 @@ Arayüzde sabit sayı yazılmaz.
   Açıkken herhangi bir düzenleme yapılırsa kendiliğinden kapanır.
 - **Yakınlaştırma:** iki parmakla 1×–8×. Çift dokunma: sığdır ↔ dokunulan noktada %100 (`region_job` ile tam ayrıntı).
   Yakınlaşmışken tek parmak kaydırır. Fırça ve rötuş araçlarında tek parmak boyadığı için kaydırma iki parmakla yapılır.
-- **Geri al / yinele:** üst çubukta; yapılacak bir şey yoksa pasiftir.
+- **Geri al / yinele:** üst çubukta; yapılacak bir şey yoksa pasiftir. Her fotoğrafın kendi geçmişi vardır: geri al, yinele ve Geçmiş
+  yalnızca açık fotoğrafın adımlarında çalışır. Başka bir fotoğrafa geçip geri dönünce o fotoğrafın geçmişi kaldığı yerden devam eder;
+  bir fotoğrafta geri almak başka bir fotoğrafı asla değiştirmez. Motor bu geçmişi fotoğraf başına katalogda tutar; düğmeler
+  `history.previous` ve `history.next` komutlarını çağırır. Motorun `edit.undo` / `edit.redo` komutları kullanılmaz: onlar tek bir
+  oturum yığınıdır ve açık fotoğraftan bağımsız olarak son işlemi (kütüphane işlemleri dahil) geri alır.
 - **Geçmiş:** ⋮ → Geçmiş, alt sayfada en yeniden eskiye liste. Bir kayda dokunmak o hâle döndürür (`history.restore`). Kayıt adları
   motorun İngilizce metninden değil, komut ve kontrol kimliğinden `strings.xml` ile çevrilir; tanınmayan kayıt "Düzenleme / Edit" yazar.
 - **Ayarları kopyala:** alt sayfada grup onay kutuları. Varsayılan seçim motorunkiyle aynıdır: kırpma, maskeler, rötuş ve kırmızı göz
@@ -308,16 +312,19 @@ Düzenle'deki "Dışa aktar" düğmesiyle açılan modal alt sayfa. Değerler he
 
 | Alan | Seçenekler | Varsayılan |
 |---|---|---|
-| Biçim | JPEG / PNG / WebP (segmentli düğme) | JPEG |
+| Biçim | JPEG / PNG / WebP (segmentli düğme); WebP'nin altında EN "Lossless" / TR "Kayıpsız" yazar | JPEG |
 | Boyut (uzun kenar) | Tam boyut (ör. "6000 × 4000 px") / Büyük 4096 / Orta 2048 / Küçük 1080 / Özel | Tam boyut |
-| Kalite (JPEG, WebP) | 1–100 slider; PNG'de gizli | 90 |
+| Kalite | 1–100 slider; yalnızca JPEG'de görünür. PNG ve WebP kayıpsızdır (motor WebP'yi yalnızca kayıpsız yazar: `encode_webp_lossless`) | 90 |
 | Konum bilgisini kaldır | Anahtar (`remove_location`) | **Açık** |
 | Kamera bilgisini kaldır | Anahtar; marka, model, lens ve çekim ayarları (`MetadataPolicy::AllExceptCamera`) | Kapalı |
 | Hiç meta veri ekleme | Anahtar (`MetadataPolicy::None`); açıksa üstteki iki anahtar işaretli ve pasif görünür | Kapalı |
 
 - Özel boyut: sayı alanı; 256 px ile orijinal uzun kenar arası. Orijinalden büyük değer kabul edilmez.
 - Düğmeler: **Galeriye kaydet** (ana düğme) ve **Paylaş**.
-- İlerleme: düğmelerin yerine ilerleme göstergesi ve İptal. Tam çözünürlükte RAW dışa aktarma birkaç saniye sürebilir.
+- İlerleme: düğmelerin yerine yüzde değil, **aşama** gösterilir: belirsiz ilerleme göstergesi, yanında o anki aşamanın adı ve İptal.
+  Aşamalar sırayla: EN "Preparing" / TR "Hazırlanıyor" (fotoğraf açılıyor), "Rendering" / "İşleniyor" (ayarlar tam çözünürlükte
+  uygulanıyor), "Encoding" / "Kodlanıyor" (dosya oluşturuluyor), "Saving" / "Kaydediliyor" ya da paylaşımda "Preparing to share" /
+  "Paylaşıma hazırlanıyor". Aşama değişince TalkBack'e duyurulur. Tam çözünürlükte RAW dışa aktarma birkaç saniye sürebilir.
 - Galeriye kaydet: MediaStore, `Pictures/ColorCanyy`, dosya adı `<orijinal ad>_colorcanyy.<uzantı>`; aynı ad varsa sistem numaralandırır.
   Bitince sayfa kapanır, snackbar: EN "Saved to gallery" / TR "Galeriye kaydedildi", eylem "Göster" (galeride açar).
 - API 26–28: ilk kayıtta `WRITE_EXTERNAL_STORAGE` istenmeden önce kısa bir açıklama gösterilir; reddedilirse Bölüm 10'daki mesaj.
@@ -461,7 +468,7 @@ Yükleme:
   göstergesi. RAW 1 saniyeden uzun sürerse altında EN "Opening RAW file…" / TR "RAW dosyası açılıyor…".
 - Önizleme yenilenmesi 300ms'den uzun sürerse tuvalin üstünde ince bir ilerleme çizgisi çıkar; daha kısa işlerde gösterge yoktur.
 - Preset küçük resimleri: nötr yer tutucu ve hafif nabız.
-- Dışa aktarma: sayfada ilerleme ve İptal (Bölüm 5).
+- Dışa aktarma: sayfada aşama adı ve İptal; yüzde gösterilmez (Bölüm 5).
 - Uzun işlerde (içe aktarma, dışa aktarma, gökyüzü/konu) TalkBack'e canlı bölge ile başlangıç ve bitiş duyurulur.
 
 ## 10. Hata mesajları
@@ -506,6 +513,7 @@ Sayılar ve çoğullar `plurals` kaynağıyla yazılır.
 | Parlaklık eşlemesi | Slider'ın ton eğrisine nasıl eşleneceği (ör. `curve.lights` ve `curve.darks` birlikte) ve değerinin nerede saklanacağı. Motorda ayrı alan olmadığı için Eğri'deki slider'larla çakışma çözülmeli | Faz 3, Mert ve Enes |
 | Preset Miktarı | `preset.apply` o anki ayarların üstüne uygular. Miktar değişince preset, uygulanmadan önceki ayarlara yeniden uygulanmalı ve tek geri alma adımı olmalı | Faz 5, köprü (Enes) |
 | Uygulama içi dil seçimi | Android 13 altında `androidx.appcompat` (Apache-2.0) gerekir; onaylı kütüphane listesinde yok | Faz 8 öncesi, ekip kararı |
+| Geri al komutları | `docs/android.md` Bölüm 5 "Genel" satırı `edit.undo` / `edit.redo` diyor; düzenleyicide fotoğraf başına geçmiş için `history.previous` / `history.next` kullanılmalı, köprünün izin listesine bunlar girmeli | Faz 3, Mert ve Enes |
 | Geçmiş kayıt adları | Motorun kayıt adlarını kimlikten `strings.xml`'e eşleyen tablo | Faz 3 |
 | Gezinme iskeleti | Faz 1 iskeletindeki üç hedefli gezinme bu belgedeki yapıya (Kütüphane ana ekran) çevrilecek | Faz 1 sonrası, Mert; Enes'e haber verilir |
 | Küçük resim önbelleği | Preset ve kütüphane küçük resimlerinin bellek ve disk bütçesi | Faz 2 / Faz 5, Enes |
