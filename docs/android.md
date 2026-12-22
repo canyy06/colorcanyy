@@ -9,7 +9,8 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | Faz 0 (analiz) | Tamamlandı ve onaylandı (2026-12-18) |
 | Faz 1 | Onaylandı, tamamını Enes yapıyor. Faz 1 bitti (2026-12-20): kod, derleme, telefon testleri ve Gradle dependency verification tamam. Push onayı bekleniyor, Faz 2 iş bölümü konuşulacak. Plan Bölüm 11'de |
 | İş bölümü (Faz 1'den sonra) | Enes: motor ve köprü (Rust). Mert: arayüz (Kotlin/Compose). Ayrıntı `COLORCANYY.md` Bölüm 7'de |
-| NDK | 28.2.13676358, iki bilgisayarda da bu sürüm kurulu olmalı (Enes: kurulu, Mert: kurulu). Faz 1'de Gradle `ndkVersion` ile sabitlenecek |
+| NDK | 28.2.13676358, iki bilgisayarda da bu sürüm kurulu olmalı (Enes: kurulu, Mert: kurulu). Gradle'da `ndkVersion` ile sabit |
+| Faz 2 köprü API'si | Öneri Bölüm 6'da, Mert'in onayı bekleniyor (2026-12-22). Köprü kodu yazılmadı |
 
 **Enes'in bilgisayarı:** Rust 1.100.1, Android hedefleri, NDK 28.2.13676358, `cargo-ndk`, `cargo-deny` ve `cargo-about` kurulu; `ANDROID_HOME` ve `ANDROID_NDK_HOME` ayarlı.
 SDK platformu `android-37.1`, build-tools 37.0.0 ve `platform-tools` 37.0.4 de kurulu. Gradle, Eclipse Temurin JDK 21 ile komut satırından
@@ -122,54 +123,203 @@ Notlar:
 - `ExportOptions::remove_location` her dışa aktarmada köprü tarafından açıkça ayarlanacak, varsayılanı açık olacak.
 - Parlaklık için ayrı motor ayarı yok. Ton eğrisine eşleme Faz 3'te tasarlanacak.
 
-## 6. Önerilen UniFFI arayüzü
+## 6. Köprü API'si (Faz 2)
 
-Crate: `apps/colorcanyy-ffi` (`cdylib`). Komutlar için bir `execute` var; sık kullanılan ve büyük veri taşıyan işler ayrı fonksiyon.
+Mert'in onayına sunulan sözleşme; kodu henüz yazılmadı. Bugünkü köprüde yalnızca `engine_version`, `Editor.open` ve iki parametreli
+`execute` var. Crate: `apps/colorcanyy-ffi`.
 
-`execute` **yalnızca izin listesindeki komutları** kabul eder, gerisine `InvalidRequest` döner. Liste Rust tarafında sabittir ve Bölüm 5'teki
-komutlardan oluşur. Böylece `lens.downloadDatabase` ve `metadata.downloadPlaceNames` gibi indirme komutlarına köprüden ulaşılamaz. Model
-indirmeleri, harita servisi ve `with_lens_auto_download` da köprüde kullanılmayacak. Listeyi bir Rust testi koruyacak.
+### 6.1 Kotlin arayüzü
 
-```text
-fn engine_version() -> String
+Adlar ve türler, aynı imzalarla yazılmış geçici bir Rust crate'inden UniFFI 0.33 ile üretilip buraya sadeleştirildi (2026-12-22). Köprü
+yazılınca bunların hepsi `com.mertcan.colorcanyy.engine` paketinde **üretilir**, elle yazılmaz.
 
-object Editor
-  open(files_dir, memory_budget_bytes) -> Editor               throws EditorError
-  execute(command, params_json) -> String                     throws EditorError
-  controls() -> [ControlInfo]
-  import_photo(path) -> PhotoInfo                              throws EditorError
-  photos(query) -> [PhotoInfo]
-  request_preview(PreviewRequest, PreviewListener)             // son istek kazanır
-  thumbnail(photo_id, long_edge) -> PixelImage                 throws EditorError
-  presets() -> [PresetInfo]
-  preset_thumbnail(photo_id, preset_id, long_edge) -> PixelImage  throws EditorError
-  export(photo_id, ExportSettings) -> ExportedFile             throws EditorError
-  // close() UniFFI'den gelir, hata döndürmez: kapanan Editor kütüphaneyi kaydeder
+Sahte sürüm için: o pakette bugün eski bir `EditorInterface` ve `EditorException` var, bu yüzden aşağıdaki türler geçici olarak başka bir
+pakete konur. Köprü gelince o dosya silinir ve yalnızca `import` satırları değişir. `Editor.open` ve `engineVersion` arayüzün parçası
+değildir.
 
-callback PreviewListener
-  on_ready(request_id, PixelImage)
-  on_error(request_id, EditorError)
+```kotlin
+interface EditorInterface {
+    fun importPhoto(path: String): ImportResult
+    fun photos(): List<PhotoInfo>
+    fun photo(photoId: ULong): PhotoInfo
+    fun deletePhotos(photoIds: List<ULong>)
 
-record PixelImage      { width, height, rgba: bytes }
-record PreviewRequest  { request_id, photo_id, max_width, max_height, before, draft, apply_crop }
-record ControlInfo     { id, min, max, default, step, decimals }
-record PhotoInfo       { id, file_name, width, height, is_raw, favorite, edited }
-record PresetInfo      { id, name, group, favorite, builtin }
-record ExportSettings  { format, quality, long_edge?, remove_location, remove_camera_info }
-record ExportedFile    { file_name, mime_type, bytes }
+    fun renderPreview(request: PreviewRequest): PixelImage
+    fun thumbnail(photoId: ULong, longEdge: UInt): PixelImage
+    fun trimMemory()
 
-error EditorError { Unsupported, TooLarge, Corrupt, OutOfMemory, NotSaved, LibraryInUse, InvalidRequest, Internal }
+    fun exportPhoto(photoId: ULong, settings: ExportSettings, outputDir: String, listener: ExportListener): ExportedFile
+
+    fun execute(photoId: ULong?, command: String, paramsJson: String): String
+}
+
+// class Editor : EditorInterface, AutoCloseable
+// Editor.open(filesDir: String, deviceRamBytes: ULong): Editor
+// engineVersion(): String
+
+data class PhotoInfo(
+    var id: ULong,
+    var fileName: String,
+    var width: UInt,
+    var height: UInt,
+    var isRaw: Boolean,
+    var favorite: Boolean,
+    var edited: Boolean,
+)
+
+data class ImportResult(var photo: PhotoInfo, var alreadyInLibrary: Boolean)
+
+data class PreviewRequest(var photoId: ULong, var maxWidth: UInt, var maxHeight: UInt, var draft: Boolean)
+
+data class PixelImage(var width: UInt, var height: UInt, var rgba: ByteArray)
+
+enum class ExportFormat { JPEG, PNG, WEBP }
+enum class ExportMetadata { ALL, ALL_EXCEPT_CAMERA, NONE }
+enum class ExportStage { RENDERING, SAVING }
+
+data class ExportSettings(
+    var format: ExportFormat,
+    var quality: UInt,
+    var longEdge: UInt?,
+    var metadata: ExportMetadata,
+    var removeLocation: Boolean = true,
+)
+
+data class ExportedFile(var path: String, var fileName: String, var mimeType: String, var width: UInt, var height: UInt)
+
+interface ExportListener {
+    /** false cancels the export. */
+    fun onStage(stage: ExportStage): Boolean
+}
+
+sealed class EditorException(message: String) : Exception(message) {
+    class InvalidRequest(message: String) : EditorException(message)
+    class NotSaved(message: String) : EditorException(message)
+    class LibraryInUse(message: String) : EditorException(message)
+    class Unsupported(message: String) : EditorException(message)
+    class TooLarge(message: String) : EditorException(message)
+    class Corrupt(message: String) : EditorException(message)
+    class OutOfMemory(message: String) : EditorException(message)
+    class StorageFull(message: String) : EditorException(message)
+    class Cancelled(message: String) : EditorException(message)
+    class Internal(message: String) : EditorException(message)
+}
 ```
 
-Reponun kendi denetimleri: yeni crate'ler `xtask/src/layers.rs` içindeki `TABLE` listesine eklendi, yoksa `cargo xtask layers` hata verir.
-`xtask/src/roots.rs` için istisna gerekmedi: köprü `#![forbid(unsafe_code)]` ile derleniyor (Faz 0'daki tahmin yanlıştı). unwrap, expect ve
-panic yasağı da geçerli.
+### 6.2 Kurallar
 
-İş parçacıkları: `Session` bir kilidin arkasında durur. `RenderJob` kilit altında hazırlanır, kilit dışında tek bir önizleme
-thread'inde çalışır, sonucu `accept` ile geri verilir. Yeni istek gelince bekleyen eski istek atılır.
+**Genel**
 
-Motorun hata metinleri İngilizce ve "LightCraft" adını içerebiliyor. Kullanıcıya gösterilmez; Kotlin, `EditorError` türüne göre
-kendi `strings.xml` metnini seçer.
+- Bütün fonksiyonlar **bloklar** ve arka plan thread'inden çağrılır. `trimMemory` de öyle: `onTrimMemory` ana thread'de gelir, çağrı arka
+  plana atılır. Hepsi `EditorException` fırlatabilir; tek istisna `trimMemory`.
+- Uygulamada tek bir `Editor` vardır, `Application` tutar. `deviceRamBytes`, `ActivityManager.MemoryInfo.totalMem` değeridir. Önbellek
+  bütçesini ve boyut sınırlarını köprü bundan hesaplar; Kotlin ayrıca bütçe seçmez.
+- Hata metinleri İngilizcedir ve dosya yolu içerebilir: kullanıcıya gösterilmez, release'te log'a yazılmaz. Kotlin, hatanın türüne göre
+  `strings.xml` metnini seçer.
+
+**İçe aktarma**
+
+- Kotlin, `content://` dosyasını kendi önbelleğine kopyalar ve yolunu verir. Köprü dosyayı kütüphaneye (`<filesDir>/library/Originals`)
+  alır. **Her sonuçta** (başarı, zaten var, hata) önbellekteki dosyayı Kotlin siler; dosya o anda yoksa sorun değildir.
+- Fotoğrafın adı, verilen yolun son parçasıdır. Kotlin görünen adı temizler (`/`, `\` ve `..` olmaz) ve uzantıyı korur; ad uzantısızsa
+  uzantı MIME türünden eklenir. Motor, RAW biçiminin adını uzantıdan alıyor.
+- Aynı içerik kütüphanede varsa yeni kayıt açılmaz: `alreadyInLibrary = true` ve var olan fotoğraf döner.
+- Desteklenmeyen tür (HEIC dahil) `Unsupported`, okunamayan dosya `Corrupt`, sınırı aşan dosya `TooLarge` verir. Boyut, pikseller
+  açılmadan önce dosya başlığından okunur. Sınırın değeri düşük bellekli emülatörde ölçülerek seçilecek.
+- Çoklu seçimde Kotlin dosyaları tek tek verir; ilerleme çubuğu ve hata listesi böylece Kotlin'de kalır.
+- `photos()` fotoğrafları eklenme sırasına göre, yeniden eskiye verir. `width` ve `height`, yönü düzeltilmiş özgün boyuttur;
+  uygulamada yapılan döndürme ve kırpmayı yansıtmaz.
+
+**Silme**
+
+- `deletePhotos` kalıcıdır: kayıt silinir, sonra uygulamadaki kopya silinir. Çöp kutusu yoktur ve geri al ile dönmez. Köprü yalnızca
+  `library/Originals` altındaki dosyaları siler; başka bir yolu asla silmez. Denetim, `..` ve sembolik bağlar çözülmüş yol üzerinde yapılır.
+  Dosyayı kullanan başka bir kayıt varsa dosya kalır. `photo.delete` ve `photo.deletePermanently` izin listesine girmez.
+
+**Önizleme**
+
+- `renderPreview` tek bir görüntü döndürür; Bölüm 6'nın ilk hâlindeki `request_preview` ve `PreviewListener` kalktı. "Son istek kazanır"
+  Kotlin'dedir: istekler `conflate` edilmiş bir akıştan, tek bir coroutine'de çalıştırılır. Başlamış bir render yarıda kesilemediği için
+  geri çağrımın kazancı yoktu; bu hâlinin sahtesi de kolaydır.
+- Sürüklerken `draft = true` ve yaklaşık yarı boyut; parmak kalkınca `draft = false` ve tam boyut. Render, motorun kilidi dışında çalışır;
+  bu sırada diğer çağrılar beklemez.
+- `trimMemory` çözülmüş kaynakları ve bellekteki önizlemeleri bırakır. Diskteki küçük resimler kalır. Sonraki önizleme fotoğrafı yeniden
+  çözer, yani yavaş olur. Öneri: `TRIM_MEMORY_UI_HIDDEN` ve üstünde çağrılsın.
+
+**Dışa aktarma**
+
+- Köprü, `outputDir` içine `<özgün ad>_colorcanyy.<uzantı>` dosyasını yazar ve yolunu döndürür. Klasör Kotlin'in önbelleğindedir. MediaStore'a
+  kopyalama, paylaşma ve dosyayı silme Kotlin'in işidir. Hata ya da iptalde yarım dosya kalmaz.
+- Bu yol Kotlin tarafında bayt dizisi oluşmasını önler. Kodlanmış dosya, yazılana kadar Rust belleğinde bir kez bütün olarak durur.
+- `longEdge = null` tam boyuttur; fotoğraf büyütülmez. `metadata = NONE` iken `removeLocation` etkisizdir, çünkü hiçbir şey yazılmaz.
+- **İlerleme yüzde değil, aşamadır.** Motor tek bir fotoğrafın içinde ilerleme bildirmiyor.
+- **İptal, başlamış render'ı durdurmaz.** `onStage` `false` dönünce bir sonraki aşamaya geçilmez, dosya yazılmaz ve `Cancelled` fırlatılır.
+  Arayüz sayfayı hemen kapatabilir, ama iş bitene kadar işlemci ve bellek kullanımda kalır; bu sırada yeni dışa aktarma başlatılmaz.
+- **Bellek:** Motorun kendi notuna göre 24 MP'lik tam boy dışa aktarma yaklaşık 1,2 GB, uzun kenarı 2048 olan yaklaşık 150 MB ister
+  (`crates/engine/src/export/prepare.rs`, `render_weight`). Motorun bellek denetimi Android'de çalışmaz, çünkü RAM miktarını okuyamıyor.
+  Denetimi köprü yapar: sığmıyorsa başlamadan `OutOfMemory` verir. Bu durumda uygun mesaj "daha küçük bir boyut seç" olmalı.
+- Diskte yer yoksa `StorageFull`.
+
+**Komutlar (`execute`)**
+
+- Yalnızca izin listesindeki komutlar çalışır, gerisi `InvalidRequest` verir. İndirme komutlarına köprüden ulaşılamaz; listeyi bir Rust
+  testi korur.
+- Düzenleme komutları motorda **etkin** fotoğrafta çalışır. Kotlin seçim yapmaz, `photoId` verir; köprü gerekirse o fotoğrafı seçer.
+  `library.select` bu yüzden izin listesine girmez. Köprü yalnızca etkin fotoğraf değişecekse seçim yapar: `library.select` açık slider
+  hareketini bitirdiği için her çağrıda seçmek sürüklemeyi bölerdi.
+- Etkin fotoğraf isteyen bir komut `photoId = null` ile çağrılırsa `InvalidRequest`. `album.create` gibi komutlarda `null` verilir.
+- `library.import` izin listesinden çıkar; içe aktarmanın tek yolu `importPhoto` olur. Komut `execute` ile açık kalsaydı, kayıt Kotlin'in
+  sileceği önbellek dosyasını gösterebilir ya da dosya başka bir klasöre taşınabilirdi.
+- `edit.undo` ve `edit.redo` Faz 2'de izin listesinden çıkar (6.3).
+
+### 6.3 Geri alma önerisi (karar Faz 3'ten önce)
+
+`edit.undo` oturumun tek yığınını kullanıyor: başka bir fotoğrafın düzenlemesini, içe aktarmayı ya da silmeyi geri alabilir.
+
+**Öneri:** Geri al ve yinele, motorda zaten bulunan fotoğraf geçmişiyle yapılsın: `history.previous` ve `history.next`. Her fotoğrafın kendi
+adım listesi ve konumu var; adımlar slider, eğri, kırpma, yön, maske ve rötuşun tamamını saklıyor. Kazançları: başka fotoğrafa dokunmaz,
+silinen fotoğraf geri gelmez, uygulama yeniden açılınca da çalışır. Düğmelerin etkinliği `history.list` içindeki `cursor` ve liste
+uzunluğundan bulunur.
+
+- Favori ve albüm değişiklikleri bu geçmişe girmez, yani geri al düğmesi onları geri almaz.
+- Kod okunarak çıkarıldı, denenmedi. Faz 3'ün ilk işi bunu testle doğrulamak: sürükleme, preset, kırpma, döndürme, maske ve rötuş birer adım
+  olmalı.
+
+### 6.4 Sonraki fazlarda eklenecekler
+
+Komutların hepsi motorda var; yazıldıkları fazda izin listesine girer.
+
+| Faz | Eklenecek |
+|---|---|
+| 3 | `controls()`, `PreviewRequest.before`, yakınlaştırılmış bölge önizlemesi, `develop.get`, `history.previous`, `history.next` |
+| 4 | `PreviewRequest.applyCrop`, `crop.rotateAspect` |
+| 5 | Preset listesi ve küçük resmi, `preset.rename`, `preset.delete` |
+| 6 | `mask.rename`, `mask.component` (maskeden tek bileşen silme) |
+| 7 | `albums.list` (ad, kapak, sayı), `catalog.query` (albümün fotoğrafları, favoriler, son düzenlenenler), `album.rename`, `album.delete` |
+
+Yeni kayıt alanları varsayılan değerle eklenir, var olan Kotlin çağrıları bozulmaz.
+
+### 6.5 Mert'ten beklenen kararlar
+
+1. **WebP'de kalite ayarı çalışmaz.** Motor WebP'yi yalnızca kayıpsız yazıyor (`encode_webp_lossless`), `quality` etkisiz. Öneri: kalite
+   slider'ı yalnızca JPEG'de görünsün, WebP "kayıpsız" diye yazılsın. Diğer seçenek WebP'yi v1'den çıkarmak.
+2. **İlerleme ve iptal** yukarıdaki sınırlarla yeterli mi? Gerçek yüzde ve anında iptal motoru değiştirmeyi gerektirir; bunu önermiyoruz.
+3. **Geri alma:** 6.3'teki öneri uygun mu?
+
+### 6.6 Repo denetimleri
+
+Yeni crate'ler `xtask/src/layers.rs` içindeki `TABLE` listesindedir, yoksa `cargo xtask layers` hata verir. Köprü `#![forbid(unsafe_code)]`
+ile derlenir; unwrap, expect ve panic yasağı geçerlidir.
+
+### 6.7 Faz 2 kararları (2026-12-22, Mert Can ve Enes)
+
+| Konu | Karar |
+|---|---|
+| İş bölümü | Enes: önizleme, içe ve dışa aktarma, silme, bellek, hata türleri. Mert: gezinme, Photo Picker, görüntüleme, dışa aktarma sayfası, paylaşma, galeriye kaydetme |
+| Sıra | Önce bu API, onaydan sonra iki taraf paralel |
+| Silme | v1'de çöp kutusu yok, silme kalıcı |
+| Hız ölçümü | Mert'in telefonu: Tecno Camon 20 Premier 5G (Dimensity 8050, 8 GB RAM, 1080×2400) |
+| Bellek denemesi | 4–6 GB RAM için düşük bellekli emülatör; hız orada ölçülmez. Gerçek düşük RAM'li telefon Faz 3'e kadar bulunacak |
 
 ## 7. Sürümler (2026-12-18'de resmi depolardan okundu)
 
@@ -195,7 +345,7 @@ kendi `strings.xml` metnini seçer.
   ([kaynak](https://developer.android.com/google/play/requirements/target-sdk)).
 - **Lisanslar:** Tablodaki AndroidX, Compose, Coroutines, AboutLibraries ve Coil paketlerinin POM dosyaları Apache-2.0 diyor. JNA
   `LGPL-2.1-or-later` veya `Apache-2.0`; Apache-2.0 seçeneği kullanılacak. Dolaylı bağımlılıklar henüz taranmadı.
-- Bu sürümlerin birlikte derlendiği henüz doğrulanmadı. Faz 1'in ilk işi.
+- Bu sürümler Faz 1'de birlikte derlendi (DataStore, AboutLibraries ve Coil henüz projede yok).
 
 ## 8. Lisans ve güvenlik denetimi (`cargo-deny` 0.22.3, 2026-12-18)
 
@@ -230,7 +380,7 @@ biri, ama `serde_json` yükseltmesi onun değişmesini gerektirmedi.
 - `serde_json` yükseltmesinden sonra `cargo check --workspace --locked` ve preset testleri geçti (158 test; 1 performans ölçümü atlandı).
   Testlerin geri kalanı çalıştırılmadı.
 - Kotlin kütüphanelerinin dolaylı bağımlılık lisansları taranmadı.
-- Hiçbir şey telefonda veya emülatörde denenmedi. Motorun orada çalıştığı henüz kanıtlanmadı.
+- Motor Faz 1'de telefonda çalıştı (Bölüm 11, G6). Emülatörde henüz denenmedi.
 
 ## 10. Sır denetimi: yerel pre-commit hook'u
 
@@ -324,7 +474,7 @@ fi
 - [x] Köprü testi: sürüm okunur, `Editor` açılır, izinli komut çalışır, indirme komutu `InvalidRequest` verir.
 - [x] Aktarım ölçümü: 1920×1080 (1080p, yani 2,07 MP) ve 1080×2400 (2,59 MP, tam telefon ekranı). Rust'tan `ByteArray`'e ve oradan
   `Bitmap`'e ayrı ayrı, medyan. 15 ms'den uzunsa yöntem önerilir, uygulanmaz.
-  Ölçüm (Samsung SM-S721B, Android 17, arm64, 2026-12-20): 1920×1080 köprü medyan 9,9 ms (en kötü 12,2), `Bitmap` 0,4 ms; 1080×2400 köprü medyan 12,7 ms (en kötü 16,1), `Bitmap` 0,5 ms. Medyanlar 15 ms altında; tam ekran boyutunda en kötü değer 16,1 ms. Orta seviye telefonda Faz 3'te yeniden ölçülecek, yöntem kararı o zaman.
+  Ölçüm (Samsung SM-S721B, Android 17, arm64, 2026-12-20): 1920×1080 köprü medyan 9,9 ms (en kötü 12,2), `Bitmap` 0,4 ms; 1080×2400 köprü medyan 12,7 ms (en kötü 16,1), `Bitmap` 0,5 ms. Medyanlar 15 ms altında; tam ekran boyutunda en kötü değer 16,1 ms. Release yalnızca arm64 olduktan sonraki ikinci ölçümde 1080×2400 medyan 12,5 ms, en kötü 17,7 ms. Orta seviye telefonda Faz 3'te yeniden ölçülecek, yöntem kararı o zaman.
 
 **G7. Kapanış**
 
