@@ -10,7 +10,7 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | Faz 1 | Onaylandı, tamamını Enes yapıyor. Faz 1 bitti (2026-12-20): kod, derleme, telefon testleri ve Gradle dependency verification tamam. Push onayı bekleniyor, Faz 2 iş bölümü konuşulacak. Plan Bölüm 11'de |
 | İş bölümü (Faz 1'den sonra) | Enes: motor ve köprü (Rust). Mert: arayüz (Kotlin/Compose). Ayrıntı `COLORCANYY.md` Bölüm 7'de |
 | NDK | 28.2.13676358, iki bilgisayarda da bu sürüm kurulu olmalı (Enes: kurulu, Mert: kurulu). Gradle'da `ndkVersion` ile sabit |
-| Faz 2 köprü API'si | Öneri Bölüm 6'da, Mert'in onayı bekleniyor (2026-12-22). Köprü kodu yazılmadı |
+| Faz 2 köprü API'si | Mert onayladı (2026-12-22), sözleşme Bölüm 6'da. Köprü kodu yazılmadı |
 
 **Enes'in bilgisayarı:** Rust 1.100.1, Android hedefleri, NDK 28.2.13676358, `cargo-ndk`, `cargo-deny` ve `cargo-about` kurulu; `ANDROID_HOME` ve `ANDROID_NDK_HOME` ayarlı.
 SDK platformu `android-37.1`, build-tools 37.0.0 ve `platform-tools` 37.0.4 de kurulu. Gradle, Eclipse Temurin JDK 21 ile komut satırından
@@ -125,7 +125,7 @@ Notlar:
 
 ## 6. Köprü API'si (Faz 2)
 
-Mert'in onayına sunulan sözleşme; kodu henüz yazılmadı. Bugünkü köprüde yalnızca `engine_version`, `Editor.open` ve iki parametreli
+Mert'in onayladığı sözleşme (2026-12-22); kodu henüz yazılmadı. Bugünkü köprüde yalnızca `engine_version`, `Editor.open` ve iki parametreli
 `execute` var. Crate: `apps/colorcanyy-ffi`.
 
 ### 6.1 Kotlin arayüzü
@@ -148,6 +148,8 @@ interface EditorInterface {
     fun thumbnail(photoId: ULong, longEdge: UInt): PixelImage
     fun trimMemory()
 
+    /** Null when full size fits. */
+    fun maxExportLongEdge(photoId: ULong): UInt?
     fun exportPhoto(photoId: ULong, settings: ExportSettings, outputDir: String, listener: ExportListener): ExportedFile
 
     fun execute(photoId: ULong?, command: String, paramsJson: String): String
@@ -165,6 +167,7 @@ data class PhotoInfo(
     var isRaw: Boolean,
     var favorite: Boolean,
     var edited: Boolean,
+    var revision: ULong,
 )
 
 data class ImportResult(var photo: PhotoInfo, var alreadyInLibrary: Boolean)
@@ -229,6 +232,10 @@ sealed class EditorException(message: String) : Exception(message) {
 - Çoklu seçimde Kotlin dosyaları tek tek verir; ilerleme çubuğu ve hata listesi böylece Kotlin'de kalır.
 - `photos()` fotoğrafları eklenme sırasına göre, yeniden eskiye verir. `width` ve `height`, yönü düzeltilmiş özgün boyuttur;
   uygulamada yapılan döndürme ve kırpmayı yansıtmaz.
+- `revision`, fotoğrafın görünümünü değiştiren her düzenlemede değişir: ayar, preset, kırpma, döndürme, maske, rötuş ve bunların geri
+  alınması. Favori ve albüm değişiklikleri onu değiştirmez. Yalnızca eşitliği karşılaştırılır; büyüklüğünün anlamı yoktur ve uygulama
+  kapanınca saklanmaz. Ekrandaki küçük resmin anahtarı `(id, revision, longEdge)` olur. Düzenleme ya da sürükleme bitince `photo(photoId)`
+  ile yeniden okunur.
 
 **Silme**
 
@@ -258,7 +265,12 @@ sealed class EditorException(message: String) : Exception(message) {
 - **Bellek:** Motorun kendi notuna göre 24 MP'lik tam boy dışa aktarma yaklaşık 1,2 GB, uzun kenarı 2048 olan yaklaşık 150 MB ister
   (`crates/engine/src/export/prepare.rs`, `render_weight`). Motorun bellek denetimi Android'de çalışmaz, çünkü RAM miktarını okuyamıyor.
   Denetimi köprü yapar: sığmıyorsa başlamadan `OutOfMemory` verir. Bu durumda uygun mesaj "daha küçük bir boyut seç" olmalı.
+- `maxExportLongEdge`, bu fotoğrafın geçerli kırpmasıyla cihazın belleğine sığan en büyük uzun kenarı verir; `null`, tam boyutun sığdığı
+  anlamına gelir. Aynı denetimi `exportPhoto` da kullanır, yani izin verilen bir boyut bu denetimden dönmez. Dışa aktarma sayfası her
+  açıldığında çağrılır; sığmayan boyutlar baştan kapatılır, özel boyutun üst sınırı da bu değerdir. Render sırasında bellek yine de
+  yetmeyebilir.
 - Diskte yer yoksa `StorageFull`.
+- **Köprü testi:** `removeLocation = true` iken JPEG, PNG ve WebP çıktısının ne EXIF'inde ne XMP'sinde konum kalır.
 
 **Komutlar (`execute`)**
 
@@ -272,11 +284,11 @@ sealed class EditorException(message: String) : Exception(message) {
   sileceği önbellek dosyasını gösterebilir ya da dosya başka bir klasöre taşınabilirdi.
 - `edit.undo` ve `edit.redo` Faz 2'de izin listesinden çıkar (6.3).
 
-### 6.3 Geri alma önerisi (karar Faz 3'ten önce)
+### 6.3 Geri alma
 
 `edit.undo` oturumun tek yığınını kullanıyor: başka bir fotoğrafın düzenlemesini, içe aktarmayı ya da silmeyi geri alabilir.
 
-**Öneri:** Geri al ve yinele, motorda zaten bulunan fotoğraf geçmişiyle yapılsın: `history.previous` ve `history.next`. Her fotoğrafın kendi
+**Karar:** Geri al ve yinele, motorda zaten bulunan fotoğraf geçmişiyle yapılır: `history.previous` ve `history.next`. Her fotoğrafın kendi
 adım listesi ve konumu var; adımlar slider, eğri, kırpma, yön, maske ve rötuşun tamamını saklıyor. Kazançları: başka fotoğrafa dokunmaz,
 silinen fotoğraf geri gelmez, uygulama yeniden açılınca da çalışır. Düğmelerin etkinliği `history.list` içindeki `cursor` ve liste
 uzunluğundan bulunur.
@@ -299,12 +311,12 @@ Komutların hepsi motorda var; yazıldıkları fazda izin listesine girer.
 
 Yeni kayıt alanları varsayılan değerle eklenir, var olan Kotlin çağrıları bozulmaz.
 
-### 6.5 Mert'ten beklenen kararlar
+### 6.5 Mert'in kararları (2026-12-22)
 
-1. **WebP'de kalite ayarı çalışmaz.** Motor WebP'yi yalnızca kayıpsız yazıyor (`encode_webp_lossless`), `quality` etkisiz. Öneri: kalite
-   slider'ı yalnızca JPEG'de görünsün, WebP "kayıpsız" diye yazılsın. Diğer seçenek WebP'yi v1'den çıkarmak.
-2. **İlerleme ve iptal** yukarıdaki sınırlarla yeterli mi? Gerçek yüzde ve anında iptal motoru değiştirmeyi gerektirir; bunu önermiyoruz.
-3. **Geri alma:** 6.3'teki öneri uygun mu?
+1. **WebP v1'de kalır.** Motor WebP'yi yalnızca kayıpsız yazıyor (`encode_webp_lossless`), `quality` etkisiz. Kalite slider'ı yalnızca
+   JPEG'de görünür, WebP "kayıpsız" diye yazılır.
+2. **İlerleme ve iptal** yukarıdaki sınırlarla v1 için yeterli.
+3. **Geri alma** 6.3'teki gibi, her fotoğrafın kendi geçmişiyle.
 
 ### 6.6 Repo denetimleri
 
