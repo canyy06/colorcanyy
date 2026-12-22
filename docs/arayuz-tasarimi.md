@@ -86,9 +86,13 @@ Geçiş kuralları:
   İçe aktarma ızgaranın üstünde ince bir ilerleme çubuğuyla gösterilir; bitince snackbar: "3 fotoğraf eklendi".
 - **Seçim modu:** uzun basınca açılır. Üst çubuk seçili sayıyı gösterir. İşlemler: Favori yap/kaldır, Albüme ekle, Ayarları yapıştır
   (pano doluysa), Kütüphaneden kaldır.
-  - Kaldırma onay penceresi: EN "Remove 3 photos from ColorCanyy? The originals in your gallery are not touched." /
-    TR "3 fotoğraf ColorCanyy'den kaldırılsın mı? Galerinizdeki orijinallere dokunulmaz." Uygulamanın kendi kopyası silinir
-    (`COLORCANYY.md` Faz 2).
+  - Kaldırma onay penceresi: EN "Remove 3 photos from ColorCanyy? Their edits are deleted too, and this can't be undone. The originals
+    in your gallery are not touched." / TR "3 fotoğraf ColorCanyy'den kaldırılsın mı? Düzenlemeleri de kalıcı olarak silinir ve bu
+    geri alınamaz. Galerinizdeki orijinallere dokunulmaz." Onay düğmesi EN "Remove" / TR "Kaldır". Kayıt, düzenlemeler ve uygulamanın
+    kendi kopyası kalıcı olarak silinir; çöp kutusu yoktur, geri al ile dönmez (`deletePhotos`, `docs/android.md` 6.2).
+- **Çoklu eklemenin sonucu:** dosyalar tek tek içe aktarılır. Bitince tek snackbar sonucu özetler; ayrıntı için "Ayrıntılar" eylemi
+  dosya adlarını ve nedenlerini listeleyen bir pencere açar. Metinler Bölüm 10'da. Zaten kütüphanede olan fotoğraf
+  (`alreadyInLibrary`) hata sayılmaz, yeniden eklenmez ve sayıda ayrı gösterilir.
 - **Albüm işlemleri:** oluştur (ad sorulur), yeniden adlandır, sil (fotoğraflar kütüphanede kalır, bu onay penceresinde yazar).
 
 ## 3. Düzenle ekranı
@@ -319,12 +323,21 @@ Düzenle'deki "Dışa aktar" düğmesiyle açılan modal alt sayfa. Değerler he
 | Kamera bilgisini kaldır | Anahtar; marka, model, lens ve çekim ayarları (`MetadataPolicy::AllExceptCamera`) | Kapalı |
 | Hiç meta veri ekleme | Anahtar (`MetadataPolicy::None`); açıksa üstteki iki anahtar işaretli ve pasif görünür | Kapalı |
 
-- Özel boyut: sayı alanı; 256 px ile orijinal uzun kenar arası. Orijinalden büyük değer kabul edilmez.
+- **Bellek sınırı:** sayfa her açıldığında arka planda `maxExportLongEdge` çağrılır (`docs/android.md` 6.2). `null` ise her boyut
+  sığar. Bir değer dönerse ondan büyük boyutlar pasif olur ve altlarında neden yazar: EN "Too large for this phone's memory" /
+  TR "Bu telefonun belleği için çok büyük". Tam boyut sığmıyorsa sığan en büyük boyut seçili gelir; hazır boyutların hiçbiri
+  sığmıyorsa Özel, bu değerle seçili gelir. Değer gelene kadar Galeriye kaydet ve Paylaş pasiftir.
+- Özel boyut: sayı alanı; 256 px ile üst sınır arası. Üst sınır orijinal uzun kenar, `maxExportLongEdge` bir değer verdiyse o değerdir.
+  Büyük değer kabul edilmez, alanın altında sınır yazar.
 - Düğmeler: **Galeriye kaydet** (ana düğme) ve **Paylaş**.
 - İlerleme: düğmelerin yerine yüzde değil, **aşama** gösterilir: belirsiz ilerleme göstergesi, yanında o anki aşamanın adı ve İptal.
-  Aşamalar sırayla: EN "Preparing" / TR "Hazırlanıyor" (fotoğraf açılıyor), "Rendering" / "İşleniyor" (ayarlar tam çözünürlükte
-  uygulanıyor), "Encoding" / "Kodlanıyor" (dosya oluşturuluyor), "Saving" / "Kaydediliyor" ya da paylaşımda "Preparing to share" /
-  "Paylaşıma hazırlanıyor". Aşama değişince TalkBack'e duyurulur. Tam çözünürlükte RAW dışa aktarma birkaç saniye sürebilir.
+  Motorun bildirdiği iki aşama (`ExportStage`): EN "Rendering" / TR "İşleniyor" (`RENDERING`: fotoğraf açılır, ayarlar tam çözünürlükte
+  uygulanır ve dosya kodlanır; motor bunları tek çağrıda yapar) ve EN "Saving" / TR "Kaydediliyor" (`SAVING`). Paylaşımda son adım
+  Kotlin'in kendi adımıdır: EN "Preparing to share" / TR "Paylaşıma hazırlanıyor". Aşama değişince TalkBack'e duyurulur. Tam
+  çözünürlükte RAW dışa aktarma birkaç saniye sürebilir.
+- İptal: sayfa hemen kapanır ve dosya yazılmaz, ama motor başlamış render'ı durduramaz (`docs/android.md` 6.2). Eski iş bitene kadar
+  yeni dışa aktarma kapalıdır: sayfa yeniden açılırsa düğmeler pasif görünür ve altında EN "Finishing the cancelled export…" /
+  TR "İptal edilen dışa aktarma bitiriliyor…" yazar; iş bitince düğmeler kendiliğinden açılır.
 - Galeriye kaydet: MediaStore, `Pictures/ColorCanyy`, dosya adı `<orijinal ad>_colorcanyy.<uzantı>`; aynı ad varsa sistem numaralandırır.
   Bitince sayfa kapanır, snackbar: EN "Saved to gallery" / TR "Galeriye kaydedildi", eylem "Göster" (galeride açar).
 - API 26–28: ilk kayıtta `WRITE_EXTERNAL_STORAGE` istenmeden önce kısa bir açıklama gösterilir; reddedilirse Bölüm 10'daki mesaj.
@@ -473,7 +486,7 @@ Yükleme:
 
 ## 10. Hata mesajları
 
-Kurallar: kullanıcıya motorun metni, dosya yolu ya da "LightCraft" adı gösterilmez. Kotlin, `EditorError` türüne göre kendi metnini
+Kurallar: kullanıcıya motorun metni, dosya yolu ya da "LightCraft" adı gösterilmez. Kotlin, `EditorException` türüne göre kendi metnini
 seçer (`docs/android.md` Bölüm 6). Açmayı engelleyen hatalar pencereyle, geçici olanlar snackbar ile gösterilir.
 
 | Durum | EN | TR | Gösterim / eylem |
@@ -482,10 +495,15 @@ seçer (`docs/android.md` Bölüm 6). Açmayı engelleyen hatalar pencereyle, ge
 | `Unsupported` (HEIC/HEIF; MIME türünden anlaşılır) | "HEIC photos can't be opened in this version. Save the photo as JPEG and try again." | "HEIC fotoğraflar bu sürümde açılamıyor. Fotoğrafı JPEG olarak kaydedip tekrar dene." | Pencere |
 | `TooLarge` | "This photo is too large to open on this phone." | "Bu fotoğraf bu telefonda açılamayacak kadar büyük." | Pencere |
 | `Corrupt` | "This file is damaged or can't be read." | "Bu dosya bozuk ya da okunamıyor." | Pencere |
-| `OutOfMemory` | "Not enough memory. Close other apps and try again." | "Bellek yetmedi. Diğer uygulamaları kapatıp tekrar dene." | Pencere, "Tekrar dene" |
+| `OutOfMemory` (açarken, önizlemede) | "Not enough memory. Close other apps and try again." | "Bellek yetmedi. Diğer uygulamaları kapatıp tekrar dene." | Pencere, "Tekrar dene" |
+| `LibraryInUse` (açılışta `Editor.open`) | "Your library is busy. Try again in a moment." | "Kütüphanen şu anda meşgul. Birazdan tekrar dene." | Kütüphane yerine tam ekran, "Tekrar dene" |
+| İçe aktarma: `StorageFull` | "Not enough storage to add photos. Free up some space and try again." | "Fotoğraf eklemek için yeterli yer yok. Biraz yer açıp tekrar dene." | Pencere; kalan dosyalar eklenmez |
+| Çoklu ekleme: bir kısmı eklenemedi | "3 photos added, 1 couldn't be added." | "3 fotoğraf eklendi, 1 fotoğraf eklenemedi." | Snackbar, "Ayrıntılar" (dosya adı ve yukarıdaki nedenlerden biri) |
+| Çoklu ekleme: zaten kütüphanede | "3 photos added, 2 were already in your library." | "3 fotoğraf eklendi, 2 fotoğraf zaten kütüphanendeydi." | Snackbar; hepsi zaten varsa "These photos are already in your library." / "Bu fotoğraflar zaten kütüphanende." |
+| Dışa aktarma: `OutOfMemory` | "Not enough memory to export at this size. Choose a smaller size." | "Bu boyutta dışa aktarmak için bellek yetmedi. Daha küçük bir boyut seç." | Sayfada satır içi; boyut seçimine odaklanır |
 | `NotSaved` | "Your last change couldn't be saved." | "Son değişikliğin kaydedilemedi." | Snackbar, "Tekrar dene" |
 | `InvalidRequest`, `Internal` | "Something went wrong. Please try again." | "Bir şeyler ters gitti. Lütfen tekrar dene." | Snackbar |
-| Dışa aktarma: yer yok | "Not enough storage to save the photo." | "Fotoğrafı kaydetmek için yeterli yer yok." | Sayfada satır içi |
+| Dışa aktarma: yer yok (`StorageFull`) | "Not enough storage to save the photo." | "Fotoğrafı kaydetmek için yeterli yer yok." | Sayfada satır içi |
 | Dışa aktarma: izin reddedildi (API 26–28) | "ColorCanyy needs storage access to save to your gallery. You can still share the photo." | "Galeriye kaydetmek için depolama izni gerekiyor. Fotoğrafı yine de paylaşabilirsin." | Sayfada satır içi, "Paylaş" |
 | Dışa aktarma: başka hata | "The photo couldn't be exported." | "Fotoğraf dışa aktarılamadı." | Sayfada satır içi, "Tekrar dene" |
 | Preset içe aktarma: hiçbiri okunamadı | "These files couldn't be read as presets." | "Bu dosyalar preset olarak okunamadı." | Snackbar |
@@ -513,7 +531,8 @@ Sayılar ve çoğullar `plurals` kaynağıyla yazılır.
 | Parlaklık eşlemesi | Slider'ın ton eğrisine nasıl eşleneceği (ör. `curve.lights` ve `curve.darks` birlikte) ve değerinin nerede saklanacağı. Motorda ayrı alan olmadığı için Eğri'deki slider'larla çakışma çözülmeli | Faz 3, Mert ve Enes |
 | Preset Miktarı | `preset.apply` o anki ayarların üstüne uygular. Miktar değişince preset, uygulanmadan önceki ayarlara yeniden uygulanmalı ve tek geri alma adımı olmalı | Faz 5, köprü (Enes) |
 | Uygulama içi dil seçimi | Android 13 altında `androidx.appcompat` (Apache-2.0) gerekir; onaylı kütüphane listesinde yok | Faz 8 öncesi, ekip kararı |
-| Geri al komutları | `docs/android.md` Bölüm 5 "Genel" satırı `edit.undo` / `edit.redo` diyor; düzenleyicide fotoğraf başına geçmiş için `history.previous` / `history.next` kullanılmalı, köprünün izin listesine bunlar girmeli | Faz 3, Mert ve Enes |
-| Geçmiş kayıt adları | Motorun kayıt adlarını kimlikten `strings.xml`'e eşleyen tablo | Faz 3 |
+| Geçmiş kayıt adları | `history.list` yalnızca İngilizce etiket veriyor, komut ya da kontrol kimliği vermiyor. `strings.xml` tablosu İngilizce etiket metninden yapılacak; tabloda olmayan etiket İngilizce gösterilir | Faz 3 |
+| Gökyüzü / Konu maskesi | Gömülü maske (DNG matte) yoksa motor basit bir sezgisele düşüyor: Konu kabaca ortadaki oval, Gökyüzü üstteki parlak alan. "Bulunamadı" sonucu vermediği için Bölüm 10'daki o mesaj çıkmaz. Gerçek fotoğraflarla denenip v1'de kalıp kalmayacağına karar verilecek | Faz 6, Mert ve Enes |
+| İkinci preset | `preset.apply` o anki ayarların üstüne uyguladığı için ikinci preset ilkinin üstüne ekleniyor. İlkinin yerine mi geçmeli? | Faz 5, Mert ve Enes |
 | Gezinme iskeleti | Faz 1 iskeletindeki üç hedefli gezinme bu belgedeki yapıya (Kütüphane ana ekran) çevrilecek | Faz 1 sonrası, Mert; Enes'e haber verilir |
 | Küçük resim önbelleği | Preset ve kütüphane küçük resimlerinin bellek ve disk bütçesi | Faz 2 / Faz 5, Enes |
