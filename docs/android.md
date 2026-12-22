@@ -109,7 +109,7 @@ Her işlem `Session::execute(id, params)` ile çalışan bir komuttur. Önizleme
 | Maskeler | `mask.add`, `mask.addComponent` (add, subtract, intersect), `mask.brushStroke`, `mask.adjust`, `mask.update`, `mask.delete` |
 | Rötuş | `spot.add` (remove, heal, clone, fill), `spot.update`, `spot.refreshSource`, `spot.delete`, `redeye.add`, `redeye.delete` |
 | Kütüphane | `album.create`, `album.addPhotos`, `album.removePhotos`, `photo.flag`, `library.filter`, `library.sort` |
-| Genel | `edit.undo`, `edit.redo`, `history.list`, `history.restore`, `develop.copy`, `develop.paste`, `develop.resetControl`, `develop.reset` |
+| Genel | `history.previous`, `history.next` (geri al ve yinele, 6.3), `history.list`, `history.restore`, `develop.copy`, `develop.paste`, `develop.resetControl`, `develop.reset` |
 | Dışa aktarma | `export::export_photo` (bayt döndürür), `ExportOptions` |
 
 Notlar:
@@ -487,6 +487,10 @@ fi
 - [x] Aktarım ölçümü: 1920×1080 (1080p, yani 2,07 MP) ve 1080×2400 (2,59 MP, tam telefon ekranı). Rust'tan `ByteArray`'e ve oradan
   `Bitmap`'e ayrı ayrı, medyan. 15 ms'den uzunsa yöntem önerilir, uygulanmaz.
   Ölçüm (Samsung SM-S721B, Android 17, arm64, 2026-12-20): 1920×1080 köprü medyan 9,9 ms (en kötü 12,2), `Bitmap` 0,4 ms; 1080×2400 köprü medyan 12,7 ms (en kötü 16,1), `Bitmap` 0,5 ms. Medyanlar 15 ms altında; tam ekran boyutunda en kötü değer 16,1 ms. Release yalnızca arm64 olduktan sonraki ikinci ölçümde 1080×2400 medyan 12,5 ms, en kötü 17,7 ms. Orta seviye telefonda Faz 3'te yeniden ölçülecek, yöntem kararı o zaman.
+  Orta seviye telefon (Mert'in Tecno Camon 20 Premier 5G'si, TECNO CK9n, Android 14, 2026-12-22'de iletildi): 1920×1080 köprü medyan 21,8 ms (en kötü 61,8),
+  `Bitmap` 1,3 ms (en kötü 5,4); 1080×2400 köprü medyan 38,9 ms (en kötü 66,3), `Bitmap` 1,8 ms (en kötü 3,9). İki boyut da 15 ms hedefini aşıyor.
+  Yöntem şimdilik değişmez, karar Faz 3'te: sürüklerken kullanılacak yarı boyut (540×1200) ölçüme eklendi, `renderPreview` hazır olunca işleme ve aktarım
+  birlikte ölçülecek.
 
 **G7. Kapanış**
 
