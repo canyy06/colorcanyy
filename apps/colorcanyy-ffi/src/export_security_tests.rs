@@ -188,7 +188,10 @@ fn check_limit(editor: &Editor, dir: &Scratch, id: u64) -> u32 {
     let file = at(Some(largest)).unwrap();
     assert!(file.width.max(file.height) <= largest && file.width.max(file.height) + 1 >= largest, "{largest}: {}x{}", file.width, file.height);
     for too_big in [Some(largest + 1), None, Some(u32::MAX)] {
-        let result = at(too_big);
+        // a stage announced for a refused size would turn the answer into `Internal`
+        let listener = Box::new(Answer(Box::new(|stage| panic!("{stage:?} for a size that is refused"))));
+        let settings = ExportSettings { long_edge: too_big, ..settings(ExportFormat::Jpeg) };
+        let result = editor.export_photo(id, settings, out_dir(dir).to_str().unwrap().into(), listener);
         assert!(matches!(result, Err(EditorError::OutOfMemory(_))), "{too_big:?}: {:?}", result.map(|f| (f.width, f.height)));
     }
     largest
@@ -211,6 +214,28 @@ fn an_export_larger_than_the_memory_is_refused_at_the_advertised_size() {
     let roomy = dir.open();
     assert_eq!(roomy.max_export_long_edge(id).unwrap(), None);
     assert!(whole < 520);
+}
+
+/// Up to a long edge of 1280 the engine develops from its preview source, above it from the whole photo.
+#[test]
+fn the_advertised_size_holds_where_the_source_changes() {
+    let dir = Scratch::new();
+    let editor = Editor::open(dir.path().to_str().unwrap().into(), 16 << 20).unwrap();
+    let id = import(&editor, &dir, 3000, 90);
+    check_limit(&editor, &dir, id);
+}
+
+/// The name goes through the engine's name template: braces in it must stay as they are.
+#[test]
+fn an_original_name_is_not_read_as_a_template() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let data = pixels(8, 8);
+    let png = encode_png(&EncodeImage { width: 8, height: 8, channels: 4, samples: Samples::U8(&data) }, &EncodeMeta::default()).unwrap();
+    let id = import_bytes(&editor, &dir, "a{seq}{date}.png", &png);
+    let file = export(&editor, &dir, id, settings(ExportFormat::Jpeg)).unwrap();
+    assert_eq!(file.file_name, "a{seq}{date}_colorcanyy.jpg");
+    assert_eq!(Path::new(&file.path).parent(), Some(out_dir(&dir).as_path()));
 }
 
 #[test]

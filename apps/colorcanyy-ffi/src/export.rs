@@ -142,8 +142,8 @@ impl Editor {
             let go_on = |stage| {
                 if listener.on_stage(stage) { Ok(()) } else { Err(EditorError::Cancelled("export cancelled".into())) }
             };
-            go_on(ExportStage::Rendering)?;
 
+            // refused before the listener hears of a stage
             let o = options(&settings);
             let prepared = {
                 let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
@@ -153,6 +153,7 @@ impl Editor {
                 }
                 prepare_export(&mut session, PhotoId(photo_id), &o, 1).map_err(EditorError::Corrupt)?
             };
+            go_on(ExportStage::Rendering)?;
             let exported = prepared.run().map_err(EditorError::Corrupt)?;
             go_on(ExportStage::Saving)?;
 
