@@ -42,7 +42,6 @@ pub(crate) const ALLOWED: &[(&str, Needs)] = &[
     ("preset.apply", Needs::Photos),
     ("preset.create", Needs::Photo),
     ("preset.favorite", Needs::Nothing),
-    ("preset.import", Needs::Nothing),
     ("mask.add", Needs::Photo),
     ("mask.addComponent", Needs::Photo),
     ("mask.brushStroke", Needs::Photo),
@@ -57,6 +56,20 @@ pub(crate) const ALLOWED: &[(&str, Needs)] = &[
     ("redeye.delete", Needs::Photo),
     ("history.list", Needs::Photo),
     ("history.restore", Needs::Photo),
+];
+
+/// The only commands that may be given an `id`: theirs names an album, a preset or a mask. Everywhere else the engine
+/// reads `id` as the photo, past the selection.
+pub(crate) const TAKES_ID: &[&str] = &[
+    "album.addPhotos",
+    "album.removePhotos",
+    "preset.apply",
+    "preset.favorite",
+    "mask.addComponent",
+    "mask.brushStroke",
+    "mask.adjust",
+    "mask.update",
+    "mask.delete",
 ];
 
 pub(crate) fn lookup(id: &str) -> Option<Needs> {

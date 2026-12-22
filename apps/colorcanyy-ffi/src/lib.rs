@@ -86,7 +86,10 @@ impl Editor {
             session.open_library(dir.join("library"), false)?;
             // A GPU driver crash cannot be caught; disable the GPU before any render can happen.
             lightcraft_engine::gpu::set_enabled(false);
-            session.set_cache_mb(limits::DISK_CACHE_MB)?;
+            // Setting it writes the preferences: only when it changes, so that a full disk does not stop the next start.
+            if session.cache_mb != limits::DISK_CACHE_MB {
+                session.set_cache_mb(limits::DISK_CACHE_MB)?;
+            }
             Ok(Arc::new(Self { session: Mutex::new(session) }))
         })
     }
@@ -100,6 +103,16 @@ impl Editor {
             // `album.create` would take whatever an earlier call happened to leave selected.
             if params.contains_key("addSelected") {
                 return Err(EditorError::InvalidRequest(format!("`{command}`: name the photos in `ids`")));
+            }
+            if params.contains_key("id") && !commands::TAKES_ID.contains(&command.as_str()) {
+                return Err(EditorError::InvalidRequest(format!("`{command}`: name the photo with the photo id, not `id`")));
+            }
+            if photo_id.is_some() && params.contains_key("ids") {
+                return Err(EditorError::InvalidRequest(format!("`{command}`: give either a photo id or `ids`")));
+            }
+            // These masks need a model the app does not ship; the engine would only fail with a plain message.
+            if command.starts_with("mask.") && matches!(params.get("kind").and_then(Value::as_str), Some("object" | "prompt")) {
+                return Err(EditorError::Unsupported(format!("`{command}`: the app has no model for this kind of mask")));
             }
             let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
             let ids = named_photos(&session, &params, &command)?;

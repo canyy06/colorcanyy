@@ -52,6 +52,7 @@ fn commands_that_delete_import_download_select_or_undo_are_refused() {
     let before = (state(&editor, a), state(&editor, b));
     for command in [
         "library.import",
+        "preset.import",
         "library.select",
         "library.selectAll",
         "photo.delete",
@@ -154,6 +155,10 @@ fn an_opened_library_renders_on_the_cpu_and_caps_its_disk_cache() {
     let gpu = session.execute("app.gpu", &json!({"wait": false})).unwrap();
     assert_eq!(gpu["enabled"], false, "{gpu}");
     assert!(session.cache_bytes() < lightcraft_engine::media::default_disk_cache_bytes(0));
+    let capped = session.cache_bytes();
+    drop(session);
+    drop(editor);
+    assert_eq!(dir.open().session.lock().unwrap().cache_bytes(), capped);
 }
 
 #[test]
@@ -205,4 +210,65 @@ fn every_command_for_many_photos_acts_on_the_named_ones_only() {
         exec(&editor, None, command, params).unwrap_or_else(|e| panic!("{command}: {e}"));
         assert_eq!(state(&editor, a), before, "{command} changed the other photo");
     }
+}
+
+/// The engine reads `id` as the photo when there is no `ids`, past the selection.
+#[test]
+fn an_id_cannot_redirect_a_command_to_another_photo() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let (a, b) = two_photos(&dir, &editor);
+    exec(&editor, Some(a), "develop.copy", json!({})).unwrap();
+    exec(&editor, Some(b), "develop.set", json!({"control": "light.exposure", "value": 1.0})).unwrap();
+    let before = (state(&editor, a), state(&editor, b));
+    for command in [
+        "photo.flag",
+        "photo.rotateLeft",
+        "photo.rotateRight",
+        "photo.flipHorizontal",
+        "photo.flipVertical",
+        "develop.paste",
+        "develop.reset",
+        "history.list",
+    ] {
+        refused(exec(&editor, Some(a), command, json!({"flag": "pick", "id": b})));
+    }
+    assert_eq!((state(&editor, a), state(&editor, b)), before);
+}
+
+#[test]
+fn a_photo_id_and_ids_together_are_refused() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let (a, b) = two_photos(&dir, &editor);
+    let before = (state(&editor, a), state(&editor, b));
+    refused(exec(&editor, Some(a), "photo.flag", json!({"flag": "pick", "ids": [b]})));
+    refused(exec(&editor, Some(a), "develop.set", json!({"control": "light.exposure", "value": 1.0, "ids": [b]})));
+    assert_eq!((state(&editor, a), state(&editor, b)), before);
+}
+
+#[test]
+fn a_mask_that_needs_a_model_is_unsupported() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let (a, _) = two_photos(&dir, &editor);
+    let before = state(&editor, a);
+    for command in ["mask.add", "mask.addComponent"] {
+        for kind in ["object", "prompt"] {
+            let result = exec(&editor, Some(a), command, json!({"kind": kind, "points": [[0.5, 0.5]], "text": "sky"}));
+            assert!(matches!(result, Err(EditorError::Unsupported(_))), "{command} {kind}: {result:?}");
+        }
+    }
+    assert_eq!(state(&editor, a), before);
+}
+
+#[test]
+fn a_mask_id_still_reaches_the_mask_commands() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let (a, _) = two_photos(&dir, &editor);
+    let added: Value = serde_json::from_str(&exec(&editor, Some(a), "mask.add", json!({"kind": "linear"})).unwrap()).unwrap();
+    let before = state(&editor, a);
+    exec(&editor, Some(a), "mask.delete", json!({"id": added["id"]})).unwrap_or_else(|e| panic!("{added}: {e}"));
+    assert_ne!(state(&editor, a), before);
 }
