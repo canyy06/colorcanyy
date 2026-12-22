@@ -6,12 +6,16 @@
 mod bench;
 mod commands;
 mod error;
+mod import;
 mod limits;
+mod photos;
 
 use commands::Needs;
 pub use error::EditorError;
+pub use import::ImportResult;
 use lightcraft_engine::catalog::PhotoId;
 use lightcraft_engine::{Session, config};
+pub use photos::PhotoInfo;
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -23,7 +27,7 @@ fn catch<T>(what: &str, f: impl FnOnce() -> Result<T, EditorError>) -> Result<T,
 }
 
 fn check_photo(session: &Session, id: u64) -> Result<(), EditorError> {
-    if session.catalog.photo(PhotoId(id)).is_some_and(|p| !p.deleted) {
+    if session.catalog.photo(PhotoId(id)).is_some_and(|p| p.in_library()) {
         Ok(())
     } else {
         Err(EditorError::InvalidRequest(format!("no such photo {id}")))
@@ -66,6 +70,10 @@ pub fn engine_version() -> String {
 #[derive(uniffi::Object)]
 pub struct Editor {
     session: Mutex<Session>,
+    device_ram_bytes: u64,
+    originals_dir: PathBuf,
+    /// Held by whatever adds or removes files under `originals_dir`, so that one's cleanup cannot take another's file.
+    files: Mutex<()>,
 }
 
 #[uniffi::export]
@@ -83,14 +91,15 @@ impl Editor {
             let _ = config::set_profile_root(dir.clone());
             let mut session = Session::new().with_fs().with_system_clock();
             session.set_memory_budget(limits::memory_budget(device_ram_bytes));
-            session.open_library(dir.join("library"), false)?;
+            let library_dir = dir.join("library");
+            session.open_library(library_dir.clone(), false)?;
             // A GPU driver crash cannot be caught; disable the GPU before any render can happen.
             lightcraft_engine::gpu::set_enabled(false);
             // Setting it writes the preferences: only when it changes, so that a full disk does not stop the next start.
             if session.cache_mb != limits::DISK_CACHE_MB {
                 session.set_cache_mb(limits::DISK_CACHE_MB)?;
             }
-            Ok(Arc::new(Self { session: Mutex::new(session) }))
+            Ok(Arc::new(Self { session: Mutex::new(session), device_ram_bytes, originals_dir: library_dir.join("Originals"), files: Mutex::new(()) }))
         })
     }
 
@@ -144,6 +153,10 @@ impl Drop for Editor {
     }
 }
 
+#[cfg(test)]
+mod import_security_tests;
+#[cfg(test)]
+mod import_tests;
 #[cfg(test)]
 mod security_tests;
 #[cfg(test)]
