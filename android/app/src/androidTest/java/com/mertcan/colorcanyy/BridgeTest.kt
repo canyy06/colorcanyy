@@ -31,8 +31,8 @@ class BridgeTest {
 
     @Test
     fun aLibraryCanBeClosedAndOpenedAgain() {
-        open().use { it.execute("album.create", """{"name": "Holiday"}""") }
-        open().use { assertTrue("light.exposure" in it.execute("develop.controls", "{}")) }
+        open().use { it.execute(null, "album.create", """{"name": "Holiday"}""") }
+        open().use { assertTrue("light.exposure" in it.execute(null, "develop.controls", "{}")) }
     }
 
     /** Rust's file lock is platform code: without it two editors could overwrite each other's edits. */
@@ -44,7 +44,7 @@ class BridgeTest {
     @Test
     fun aDownloadCommandIsRefused() {
         open().use { editor ->
-            assertThrows(EditorException.InvalidRequest::class.java) { editor.execute("lens.downloadDatabase", "{}") }
+            assertThrows(EditorException.InvalidRequest::class.java) { editor.execute(null, "lens.downloadDatabase", "{}") }
         }
     }
 }
