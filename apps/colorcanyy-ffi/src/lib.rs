@@ -10,6 +10,7 @@ mod error;
 mod import;
 mod limits;
 mod photos;
+mod preview;
 
 use commands::Needs;
 pub use error::EditorError;
@@ -17,6 +18,7 @@ pub use import::ImportResult;
 use lightcraft_engine::catalog::PhotoId;
 use lightcraft_engine::{Session, config};
 pub use photos::PhotoInfo;
+pub use preview::{PixelImage, PreviewRequest};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -160,6 +162,10 @@ mod delete_security_tests;
 mod import_security_tests;
 #[cfg(test)]
 mod import_tests;
+#[cfg(test)]
+mod preview_limit_tests;
+#[cfg(test)]
+mod preview_tests;
 #[cfg(test)]
 mod security_tests;
 #[cfg(test)]

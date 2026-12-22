@@ -158,23 +158,13 @@ impl Editor {
                 return Err(EditorError::Internal(format!("unexpected import report: {report}")));
             };
 
-            let job = {
-                let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
-                session.thumb_job(PhotoId(photo_id), 256)
-            };
-            let Some(job) = job else {
+            if let Err(e) = self.run_render(|session| Ok(session.thumb_job(PhotoId(photo_id), 256))) {
                 self.cleanup_failed_import(Some(photo_id), &dest, &dest_dir);
-                return Err(EditorError::Corrupt("could not prepare thumbnail decode".into()));
-            };
-            let result = job.run();
-            if let Err(e) = result.rendered {
-                self.cleanup_failed_import(Some(photo_id), &dest, &dest_dir);
-                return Err(EditorError::Corrupt(e));
+                return Err(e);
             }
 
             let photo = {
-                let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
-                session.accept(&result);
+                let session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
                 session.catalog.photo(PhotoId(photo_id)).filter(|p| p.in_library()).map(|p| PhotoInfo::from_photo(p))
             };
             let Some(photo) = photo else {

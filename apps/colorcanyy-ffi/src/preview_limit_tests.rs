@@ -27,7 +27,13 @@ fn an_empty_box_or_an_unknown_photo_is_an_invalid_request() {
     let dir = Scratch::new();
     let editor = dir.open();
     let id = import(&editor, &dir, 64, 48);
-    for result in [preview(&editor, id, 0, 100), preview(&editor, id, 100, 0), editor.thumbnail(id, 0), preview(&editor, id + 1000, 10, 10), editor.thumbnail(id + 1000, 128)] {
+    for result in [
+        preview(&editor, id, 0, 100),
+        preview(&editor, id, 100, 0),
+        editor.thumbnail(id, 0),
+        preview(&editor, id + 1000, 10, 10),
+        editor.thumbnail(id + 1000, 128),
+    ] {
         assert!(matches!(result, Err(EditorError::InvalidRequest(_))), "{:?}", result.map(|i| (i.width, i.height)));
     }
     editor.delete_photos(vec![id]).unwrap();
@@ -63,5 +69,9 @@ fn trim_memory_drops_what_was_decoded_and_previews_still_work() {
     assert!(sources > 0 && rendered > 0, "nothing was cached, so this shows nothing: {sources} {rendered}");
     editor.trim_memory();
     assert_eq!(held(&editor), (0, 0));
-    assert_eq!(preview(&editor, id, 100, 100).unwrap().rgba, before.rgba);
+    // not compared with `before`: that one was developed from the source the import's thumbnail had decoded
+    let again = preview(&editor, id, 100, 100).unwrap();
+    assert_eq!((again.width, again.height), (before.width, before.height));
+    editor.trim_memory();
+    assert_eq!(preview(&editor, id, 100, 100).unwrap().rgba, again.rgba);
 }

@@ -3,6 +3,9 @@
 /// Disk budget for the library's thumbnail cache (in MiB).
 pub(crate) const DISK_CACHE_MB: u32 = 512;
 
+// shortcut: provisional preview-edge cap until measured on a phone.
+pub(crate) const MAX_PREVIEW_EDGE: u32 = 4096;
+
 /// Upper bound on the engine's memory budget (1.5 GiB).
 const MAX_MEMORY_BUDGET: u64 = 3 << 29;
 
