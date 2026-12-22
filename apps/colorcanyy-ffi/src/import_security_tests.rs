@@ -186,6 +186,11 @@ fn an_import_does_not_end_a_drag_or_change_the_active_photo() {
     editor.execute(Some(a), "develop.beginInteraction".into(), json!({"label": "Exposure"}).to_string()).unwrap();
     let before = editor.session.lock().unwrap().active();
     import(&editor, &source(&dir, "b.png", &png(8, 8, 2))).unwrap();
+    // one that is undone after its record was made
+    let mut damaged = png(8, 8, 3);
+    let data = damaged.windows(4).position(|w| w == b"IDAT").unwrap() + 4;
+    damaged.iter_mut().skip(data).take(20).for_each(|byte| *byte = 0xff);
+    assert!(matches!(import(&editor, &source(&dir, "c.png", &damaged)), Err(EditorError::Corrupt(_))));
     let session = editor.session.lock().unwrap();
     assert_eq!(session.active(), before);
     assert!(session.interaction.is_some());

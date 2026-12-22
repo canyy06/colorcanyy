@@ -3,6 +3,7 @@
 use crate::{Editor, EditorError, PhotoInfo, catch, limits};
 use lightcraft_engine::catalog::{PhotoId, Source};
 use serde_json::{Value, json};
+use std::io::Read;
 use std::path::{Component, Path};
 use std::sync::PoisonError;
 
@@ -33,21 +34,19 @@ fn single_imported_id(report: &Value) -> Option<u64> {
 }
 
 impl Editor {
-    fn cleanup_failed_import(&self, dest: &Path, dest_dir: &Path) {
+    fn cleanup_failed_import(&self, imported: Option<u64>, dest: &Path, dest_dir: &Path) {
         {
             let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
-            let ids: Vec<u64> = session
+            let ids: Vec<PhotoId> = session
                 .catalog
                 .photos()
-                .filter_map(|p| match &p.source {
-                    Source::File { path } if Path::new(path) == dest => Some(p.id.0),
-                    _ => None,
-                })
+                .filter(|p| Some(p.id.0) == imported || matches!(&p.source, Source::File { path } if Path::new(path) == dest))
+                .map(|p| p.id)
                 .collect();
             if !ids.is_empty() {
-                let saved_selection = session.selection.clone();
-                let _ = session.execute("photo.deletePermanently", &json!({ "ids": ids }));
-                session.selection = saved_selection;
+                // Not `photo.deletePermanently`: that command ends the user's drag and moves the selection.
+                let op = session.catalog.delete_photos_permanently_ops(&ids);
+                let _ = session.commit("Delete Permanently", op);
             }
         }
         let _ = std::fs::remove_file(dest);
@@ -82,9 +81,10 @@ impl Editor {
                 return Err(EditorError::TooLarge(format!("file is {} bytes, limit is {max_bytes}", meta.len())));
             }
 
-            let bytes = std::fs::read(src)?;
+            let mut bytes = Vec::new();
+            std::fs::File::open(src)?.take(max_bytes + 1).read_to_end(&mut bytes)?;
             if bytes.len() as u64 > max_bytes {
-                return Err(EditorError::TooLarge(format!("file is {} bytes, limit is {max_bytes}", bytes.len())));
+                return Err(EditorError::TooLarge(format!("file is over {max_bytes} bytes")));
             }
 
             if lightcraft_raw::probe(&bytes).is_none() {
@@ -94,7 +94,10 @@ impl Editor {
                     None => return Err(EditorError::Unsupported("unsupported file format".into())),
                 }
             }
-            let probe = lightcraft_engine::files::probe_bytes(name, &bytes).map_err(EditorError::Corrupt)?;
+            let probe = lightcraft_engine::files::probe_bytes(name, &bytes).map_err(|why| match lightcraft_raw::probe_info(&bytes) {
+                Err(lightcraft_raw::RawError::Unsupported(_)) => EditorError::Unsupported(why),
+                _ => EditorError::Corrupt(why),
+            })?;
             if let Some(why) = probe.preview_only {
                 return Err(EditorError::Unsupported(why));
             }
@@ -146,12 +149,12 @@ impl Editor {
                 Ok(report) => report,
                 Err(e) => {
                     let err = EditorError::from(e);
-                    self.cleanup_failed_import(&dest, &dest_dir);
+                    self.cleanup_failed_import(None, &dest, &dest_dir);
                     return Err(err);
                 }
             };
             let Some(photo_id) = single_imported_id(&report) else {
-                self.cleanup_failed_import(&dest, &dest_dir);
+                self.cleanup_failed_import(None, &dest, &dest_dir);
                 return Err(EditorError::Internal(format!("unexpected import report: {report}")));
             };
 
@@ -160,12 +163,12 @@ impl Editor {
                 session.thumb_job(PhotoId(photo_id), 256)
             };
             let Some(job) = job else {
-                self.cleanup_failed_import(&dest, &dest_dir);
+                self.cleanup_failed_import(Some(photo_id), &dest, &dest_dir);
                 return Err(EditorError::Corrupt("could not prepare thumbnail decode".into()));
             };
             let result = job.run();
             if let Err(e) = result.rendered {
-                self.cleanup_failed_import(&dest, &dest_dir);
+                self.cleanup_failed_import(Some(photo_id), &dest, &dest_dir);
                 return Err(EditorError::Corrupt(e));
             }
 
@@ -175,7 +178,7 @@ impl Editor {
                 session.catalog.photo(PhotoId(photo_id)).filter(|p| p.in_library()).map(|p| PhotoInfo::from_photo(p))
             };
             let Some(photo) = photo else {
-                self.cleanup_failed_import(&dest, &dest_dir);
+                self.cleanup_failed_import(Some(photo_id), &dest, &dest_dir);
                 return Err(EditorError::Internal(format!("imported photo {photo_id} missing from catalog")));
             };
             Ok(ImportResult { photo, already_in_library: false })
