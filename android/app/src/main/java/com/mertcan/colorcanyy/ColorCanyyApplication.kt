@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.ComponentCallbacks2
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.PhotoImporter
+import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.fakeengine.Editor
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -26,8 +27,12 @@ class ColorCanyyApplication : Application() {
 
     val importer by lazy { PhotoImporter(contentResolver, importCache, editor) }
 
+    val thumbnails = Thumbnails(editor)
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) scope.launch { editor.trimMemory() }
+        if (level < ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return
+        thumbnails.clear()
+        scope.launch { editor.trimMemory() }
     }
 }
