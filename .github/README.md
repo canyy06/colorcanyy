@@ -4,7 +4,7 @@
 
 ColorCanyy brings a desktop-class, non-destructive RAW and JPEG editing engine to Android phones. It is built on [LightCraft](https://github.com/storytold/lightcraft), an open-source photo editor written in Rust, with a native Kotlin and Jetpack Compose interface designed for touch.
 
-> **Status:** Early development. Phase 1 of 10 (project skeleton and Rust–Kotlin bridge). Not released yet.
+> **Status:** Phase 1 (project skeleton and Rust–Kotlin bridge) is complete; Phase 2 (open, view and export photos) is next. Not released yet.
 
 ## Planned for v1
 - 41 built-in presets with adjustable strength, custom presets and XMP preset import
