@@ -1438,6 +1438,7 @@ version = "0.23.0"
 dependencies = [
  "lightcraft-codecs",
  "lightcraft-engine",
+ "lightcraft-meta",
  "lightcraft-raw",
  "serde_json",
  "thiserror 2.0.21",

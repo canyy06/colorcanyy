@@ -218,7 +218,9 @@ fn the_name_follows_the_original_and_small_photos_are_not_enlarged() {
     let dir = Scratch::new();
     let editor = dir.open();
     let id = import(&editor, &dir, 32, 24);
-    for (format, extension, mime) in [(ExportFormat::Jpeg, "jpg", "image/jpeg"), (ExportFormat::Png, "png", "image/png"), (ExportFormat::Webp, "webp", "image/webp")] {
+    for (format, extension, mime) in
+        [(ExportFormat::Jpeg, "jpg", "image/jpeg"), (ExportFormat::Png, "png", "image/png"), (ExportFormat::Webp, "webp", "image/webp")]
+    {
         let file = export(&editor, &dir, id, ExportSettings { long_edge: Some(4000), ..settings(format) }).unwrap();
         assert_eq!(file.file_name, format!("holiday_colorcanyy.{extension}"));
         assert_eq!(Path::new(&file.path), out_dir(&dir).join(&file.file_name));

@@ -6,6 +6,12 @@ pub(crate) const DISK_CACHE_MB: u32 = 512;
 // shortcut: provisional preview-edge cap until measured on a phone.
 pub(crate) const MAX_PREVIEW_EDGE: u32 = 4096;
 
+// shortcut: a quarter of the RAM and the engine's own per-pixel figures (export/prepare.rs, render_weight), without the
+// copies retouch spots add; provisional until measured on a phone.
+pub(crate) fn export_fits(device_ram_bytes: u64, source_pixels: u64, output_pixels: u64) -> bool {
+    source_pixels.saturating_mul(12).saturating_add(output_pixels.saturating_mul(36)) <= device_ram_bytes / 4
+}
+
 /// Upper bound on the engine's memory budget (1.5 GiB).
 const MAX_MEMORY_BUDGET: u64 = 3 << 29;
 

@@ -7,6 +7,7 @@ mod bench;
 mod commands;
 mod delete;
 mod error;
+mod export;
 mod import;
 mod limits;
 mod photos;
@@ -14,6 +15,7 @@ mod preview;
 
 use commands::Needs;
 pub use error::EditorError;
+pub use export::{ExportFormat, ExportListener, ExportMetadata, ExportSettings, ExportStage, ExportedFile};
 pub use import::ImportResult;
 use lightcraft_engine::catalog::PhotoId;
 use lightcraft_engine::{Session, config};
@@ -77,6 +79,8 @@ pub struct Editor {
     originals_dir: PathBuf,
     /// Held by whatever adds or removes files under `originals_dir`, so that one's cleanup cannot take another's file.
     files: Mutex<()>,
+    /// Held for the length of an export: two at once would not fit in memory.
+    exports: Mutex<()>,
 }
 
 #[uniffi::export]
@@ -102,7 +106,13 @@ impl Editor {
             if session.cache_mb != limits::DISK_CACHE_MB {
                 session.set_cache_mb(limits::DISK_CACHE_MB)?;
             }
-            Ok(Arc::new(Self { session: Mutex::new(session), device_ram_bytes, originals_dir: library_dir.join("Originals"), files: Mutex::new(()) }))
+            Ok(Arc::new(Self {
+                session: Mutex::new(session),
+                device_ram_bytes,
+                originals_dir: library_dir.join("Originals"),
+                files: Mutex::new(()),
+                exports: Mutex::new(()),
+            }))
         })
     }
 
@@ -158,6 +168,8 @@ impl Drop for Editor {
 
 #[cfg(test)]
 mod delete_security_tests;
+#[cfg(test)]
+mod export_security_tests;
 #[cfg(test)]
 mod import_security_tests;
 #[cfg(test)]
