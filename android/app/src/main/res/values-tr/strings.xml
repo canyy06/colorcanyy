@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="back">Geri</string>
+    <string name="cancel">İptal</string>
+    <string name="close">Kapat</string>
+    <string name="try_again">Tekrar dene</string>
+
+    <string name="library_empty">Henüz fotoğraf yok. Galerinden ekle; fotoğrafların bu telefonda kalır.</string>
+    <string name="library_add">Fotoğraf ekle</string>
+    <string name="library_adding">Fotoğraflar ekleniyor</string>
+    <string name="library_open_photo">Aç</string>
+
+    <string name="select">Seç</string>
+    <string name="select_end">Seçimi iptal et</string>
+    <string name="select_none">Fotoğraf seç</string>
+    <plurals name="select_count">
+        <item quantity="one">%1$d seçili</item>
+        <item quantity="other">%1$d seçili</item>
+    </plurals>
+
+    <string name="remove">Kaldır</string>
+    <plurals name="remove_question">
+        <item quantity="one">%1$d fotoğraf ColorCanyy\'den kaldırılsın mı?</item>
+        <item quantity="other">%1$d fotoğraf ColorCanyy\'den kaldırılsın mı?</item>
+    </plurals>
+    <plurals name="remove_explanation">
+        <item quantity="one">Düzenlemeleri de kalıcı olarak silinir ve bu geri alınamaz. Galerindeki orijinale dokunulmaz.</item>
+        <item quantity="other">Düzenlemeleri de kalıcı olarak silinir ve bu geri alınamaz. Galerindeki orijinallere dokunulmaz.</item>
+    </plurals>
+
+    <plurals name="import_added">
+        <item quantity="one">%1$d fotoğraf eklendi</item>
+        <item quantity="other">%1$d fotoğraf eklendi</item>
+    </plurals>
+    <string name="import_none_added">Yeni fotoğraf eklenmedi</string>
+    <plurals name="import_already_there">
+        <item quantity="one">%1$d fotoğraf zaten kütüphanendeydi</item>
+        <item quantity="other">%1$d fotoğraf zaten kütüphanendeydi</item>
+    </plurals>
+    <plurals name="import_failed">
+        <item quantity="one">%1$d fotoğraf eklenemedi</item>
+        <item quantity="other">%1$d fotoğraf eklenemedi</item>
+    </plurals>
+    <string name="import_part_separator">", "</string>
+    <string name="import_sentence">%1$s.</string>
+    <plurals name="import_all_already_there">
+        <item quantity="one">Bu fotoğraf zaten kütüphanende.</item>
+        <item quantity="other">Bu fotoğraflar zaten kütüphanende.</item>
+    </plurals>
+    <string name="import_details">Ayrıntılar</string>
+    <string name="import_details_title">Eklenemeyen fotoğraflar</string>
+
+    <string name="error_unsupported">Bu dosya türü desteklenmiyor.</string>
+    <string name="error_heic">HEIC fotoğraflar bu sürümde açılamıyor. Fotoğrafı JPEG olarak kaydedip tekrar dene.</string>
+    <string name="error_too_large">Bu fotoğraf bu telefonda açılamayacak kadar büyük.</string>
+    <string name="error_corrupt">Bu dosya bozuk ya da okunamıyor.</string>
+    <string name="error_out_of_memory">Bellek yetmedi. Diğer uygulamaları kapatıp tekrar dene.</string>
+    <string name="error_library_in_use">Kütüphanen şu anda meşgul. Birazdan tekrar dene.</string>
+    <string name="error_import_storage_full">Fotoğraf eklemek için yeterli yer yok. Biraz yer açıp tekrar dene.</string>
+    <string name="error_source_unavailable">Fotoğraf galeriden kopyalanamadı.</string>
+    <string name="error_generic">Bir şeyler ters gitti. Lütfen tekrar dene.</string>
+
+    <string name="editor_loading">Fotoğraf açılıyor…</string>
+    <string name="editor_loading_raw">RAW dosyası açılıyor…</string>
+
+    <string name="settings">Ayarlar</string>
+    <string name="settings_about">Hakkında</string>
+    <string name="settings_engine_version">Motor sürümü %1$s</string>
+    <string name="settings_based_on">ArtCraft ekibinin LightCraft uygulaması temel alınmıştır</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_edit">Edit</string>
+    <string name="nav_settings">Settings</string>
+    <string name="edit_empty">No photo is open.</string>
+</resources>
