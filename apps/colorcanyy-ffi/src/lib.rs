@@ -22,11 +22,17 @@ fn catch<T>(what: &str, f: impl FnOnce() -> Result<T, EditorError>) -> Result<T,
     lightcraft_engine::guard::catch(what, f).unwrap_or_else(|e| Err(EditorError::Internal(e)))
 }
 
-fn select_one(session: &mut Session, id: u64) -> Result<(), EditorError> {
-    let target = PhotoId(id);
-    if !session.catalog.photo(target).is_some_and(|p| !p.deleted) {
-        return Err(EditorError::InvalidRequest(format!("no such photo {id}")));
+fn check_photo(session: &Session, id: u64) -> Result<(), EditorError> {
+    if session.catalog.photo(PhotoId(id)).is_some_and(|p| !p.deleted) {
+        Ok(())
+    } else {
+        Err(EditorError::InvalidRequest(format!("no such photo {id}")))
     }
+}
+
+fn select_one(session: &mut Session, id: u64) -> Result<(), EditorError> {
+    check_photo(session, id)?;
+    let target = PhotoId(id);
     // `library.select` ends a running slider drag, so skip it when the target is already the sole active selection.
     if session.active() != Some(target) || session.selected().as_slice() != [target] {
         session.execute("library.select", &json!({ "ids": [id] }))?;
@@ -34,15 +40,20 @@ fn select_one(session: &mut Session, id: u64) -> Result<(), EditorError> {
     Ok(())
 }
 
-fn explicit_photo_ids(params: &Map<String, Value>, command: &str) -> Result<Vec<u64>, EditorError> {
-    let list = params
-        .get("ids")
-        .and_then(Value::as_array)
-        .ok_or_else(|| EditorError::InvalidRequest(format!("`{command}` requires a photo id or non-empty `ids`")))?;
-    if list.is_empty() {
-        return Err(EditorError::InvalidRequest(format!("`{command}` requires a photo id or non-empty `ids`")));
-    }
-    list.iter().map(|v| v.as_u64().ok_or_else(|| EditorError::InvalidRequest(format!("`{command}`: `ids` must be unsigned integers")))).collect()
+/// The photos `ids` names, each of them checked to be in the library; empty when the call names none.
+fn named_photos(session: &Session, params: &Map<String, Value>, command: &str) -> Result<Vec<u64>, EditorError> {
+    let invalid = || EditorError::InvalidRequest(format!("`{command}`: `ids` must be photo ids"));
+    let list = match params.get("ids") {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(value) => value.as_array().ok_or_else(invalid)?,
+    };
+    list.iter()
+        .map(|v| {
+            let id = v.as_u64().ok_or_else(invalid)?;
+            check_photo(session, id)?;
+            Ok(id)
+        })
+        .collect()
 }
 
 /// The engine's version (the workspace's crates share one; a test compares it with the engine's own).
@@ -86,17 +97,21 @@ impl Editor {
             let needs = commands::lookup(&command).ok_or_else(|| EditorError::InvalidRequest(format!("the app may not run `{command}`")))?;
             let params: Map<String, Value> =
                 serde_json::from_str(&params_json).map_err(|e| EditorError::InvalidRequest(format!("parameters of `{command}`: {e}")))?;
+            // `album.create` would take whatever an earlier call happened to leave selected.
+            if params.contains_key("addSelected") {
+                return Err(EditorError::InvalidRequest(format!("`{command}`: name the photos in `ids`")));
+            }
             let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+            let ids = named_photos(&session, &params, &command)?;
             match photo_id {
                 Some(id) => select_one(&mut session, id)?,
                 None => match needs {
                     Needs::Photo => return Err(EditorError::InvalidRequest(format!("`{command}` requires a photo id"))),
                     Needs::Photos => {
-                        let ids = explicit_photo_ids(&params, &command)?;
+                        let first =
+                            *ids.first().ok_or_else(|| EditorError::InvalidRequest(format!("`{command}` requires a photo id or non-empty `ids`")))?;
                         // Some engine commands refuse to run without a selection even when `ids` are given.
-                        if session.selected().is_empty()
-                            && let Some(&first) = ids.first()
-                        {
+                        if session.selected().is_empty() {
                             select_one(&mut session, first)?;
                         }
                     }

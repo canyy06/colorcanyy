@@ -6,6 +6,9 @@ use lightcraft_codecs::{EncodeImage, EncodeMeta, Samples, encode_png};
 use lightcraft_engine::catalog::PhotoId;
 use serde_json::{Value, json};
 
+/// A built-in preset of the engine.
+const PRESET: &str = "lc.warm-glow";
+
 /// Two small photos with different content, added straight through the engine; returns their ids.
 fn two_photos(dir: &Scratch, editor: &Editor) -> (u64, u64) {
     let paths: Vec<String> = [40u8, 200]
@@ -151,4 +154,55 @@ fn an_opened_library_renders_on_the_cpu_and_caps_its_disk_cache() {
     let gpu = session.execute("app.gpu", &json!({"wait": false})).unwrap();
     assert_eq!(gpu["enabled"], false, "{gpu}");
     assert!(session.cache_bytes() < lightcraft_engine::media::default_disk_cache_bytes(0));
+}
+
+#[test]
+fn an_unknown_id_in_ids_is_refused_even_with_a_selection() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let (a, b) = two_photos(&dir, &editor);
+    exec(&editor, Some(a), "photo.rotateLeft", json!({})).unwrap();
+    let before = (state(&editor, a), state(&editor, b));
+    let unknown = a.max(b) + 1000;
+    refused(exec(&editor, None, "photo.flag", json!({"flag": "pick", "ids": [b, unknown]})));
+    refused(exec(&editor, Some(a), "photo.flag", json!({"flag": "pick", "ids": [unknown]})));
+    refused(exec(&editor, None, "album.create", json!({"name": "Holiday", "ids": [unknown]})));
+    assert_eq!((state(&editor, a), state(&editor, b)), before);
+}
+
+#[test]
+fn a_new_album_never_takes_the_current_selection() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    two_photos(&dir, &editor);
+    refused(exec(&editor, None, "album.create", json!({"name": "Holiday", "addSelected": true})));
+    assert_eq!(editor.session.lock().unwrap().catalog.albums().count(), 0);
+}
+
+#[test]
+fn every_command_for_many_photos_acts_on_the_named_ones_only() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let (a, b) = two_photos(&dir, &editor);
+    let album: Value = serde_json::from_str(&exec(&editor, None, "album.create", json!({"name": "Holiday"})).unwrap()).unwrap();
+    let album = album["id"].as_u64().unwrap();
+    exec(&editor, Some(a), "develop.set", json!({"control": "light.exposure", "value": 1.0})).unwrap();
+    exec(&editor, Some(a), "develop.copy", json!({})).unwrap();
+    let before = state(&editor, a);
+    for (command, mut params) in [
+        ("photo.flag", json!({"flag": "pick"})),
+        ("photo.rotateLeft", json!({})),
+        ("photo.rotateRight", json!({})),
+        ("photo.flipHorizontal", json!({})),
+        ("photo.flipVertical", json!({})),
+        ("develop.paste", json!({})),
+        ("develop.reset", json!({})),
+        ("preset.apply", json!({"id": PRESET})),
+        ("album.addPhotos", json!({"id": album})),
+        ("album.removePhotos", json!({"id": album})),
+    ] {
+        params["ids"] = json!([b]);
+        exec(&editor, None, command, params).unwrap_or_else(|e| panic!("{command}: {e}"));
+        assert_eq!(state(&editor, a), before, "{command} changed the other photo");
+    }
 }
