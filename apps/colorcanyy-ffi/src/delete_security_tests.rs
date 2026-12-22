@@ -130,6 +130,7 @@ fn a_file_another_record_uses_stays_until_the_last_one_goes() {
     let copy = stored(&editor, a);
     let virtual_copy = {
         let mut session = editor.session.lock().unwrap();
+        session.execute("library.select", &json!({"ids": [a]})).unwrap();
         let made = session.execute("photo.virtualCopy", &json!({"ids": [a]})).unwrap();
         made["ids"].as_array().and_then(|ids| ids.first()).and_then(Value::as_u64).unwrap()
     };

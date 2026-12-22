@@ -5,6 +5,7 @@
 #[cfg(feature = "bench")]
 mod bench;
 mod commands;
+mod delete;
 mod error;
 mod import;
 mod limits;
@@ -153,6 +154,8 @@ impl Drop for Editor {
     }
 }
 
+#[cfg(test)]
+mod delete_security_tests;
 #[cfg(test)]
 mod import_security_tests;
 #[cfg(test)]
