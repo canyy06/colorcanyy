@@ -14,6 +14,11 @@ pub struct ImportResult {
     pub already_in_library: bool,
 }
 
+fn has_image_extension(path: &Path) -> bool {
+    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
+    ["jpg", "jpeg", "png", "webp", "tif", "tiff"].iter().any(|known| extension.eq_ignore_ascii_case(known))
+}
+
 fn is_empty_array(report: &Value, key: &str) -> bool {
     match report.get(key) {
         None | Some(Value::Null) => true,
@@ -91,6 +96,8 @@ impl Editor {
                 match lightcraft_codecs::sniff(&bytes) {
                     Some(fmt) if fmt.not_decodable().is_none() => {}
                     Some(fmt) => return Err(EditorError::Unsupported(format!("{fmt:?} is not supported"))),
+                    // A file named as a photo we open, that holds none, is damaged rather than of another kind.
+                    None if has_image_extension(src) => return Err(EditorError::Corrupt("not a readable image".into())),
                     None => return Err(EditorError::Unsupported("unsupported file format".into())),
                 }
             }

@@ -65,9 +65,20 @@ fn what_is_not_a_supported_photo_is_refused_as_unsupported() {
     let mut heic = vec![0, 0, 0, 24];
     heic.extend_from_slice(b"ftypheic\0\0\0\0mif1heic");
     heic.resize(256, 0);
-    for (name, bytes) in [("note.jpg", b"not a photo".to_vec()), ("empty.png", Vec::new()), ("phone.heic", heic)] {
+    for (name, bytes) in [("note.txt", b"not a photo".to_vec()), ("photo.heic", b"not a photo".to_vec()), ("phone.heic", heic)] {
         let result = import(&editor, &source(&dir, name, &bytes));
         assert!(matches!(result, Err(EditorError::Unsupported(_))), "{name}: {result:?}");
+    }
+    assert_nothing_kept(&dir, &editor);
+}
+
+#[test]
+fn what_is_named_as_a_photo_but_is_not_one_is_corrupt() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    for (name, bytes) in [("note.jpg", b"not a photo".to_vec()), ("empty.PNG", Vec::new())] {
+        let result = import(&editor, &source(&dir, name, &bytes));
+        assert!(matches!(result, Err(EditorError::Corrupt(_))), "{name}: {result:?}");
     }
     assert_nothing_kept(&dir, &editor);
 }

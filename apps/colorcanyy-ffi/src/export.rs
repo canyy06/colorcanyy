@@ -76,7 +76,7 @@ fn options(settings: &ExportSettings) -> ExportOptions {
     }
 }
 
-fn size_only(long_edge: Option<u32>) -> ExportOptions {
+pub(crate) fn size_only(long_edge: Option<u32>) -> ExportOptions {
     options(&ExportSettings { format: ExportFormat::Jpeg, quality: 90, long_edge, metadata: ExportMetadata::None, remove_location: true })
 }
 

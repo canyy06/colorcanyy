@@ -54,6 +54,18 @@ fn preview_fits_the_box_and_keeps_the_aspect_ratio() {
 }
 
 #[test]
+fn a_small_photo_is_not_enlarged() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let id = import_solid(&editor, &dir, 80, 40, [110, 130, 150]);
+
+    for draft in [false, true] {
+        let image = editor.render_preview(PreviewRequest { photo_id: id, max_width: 300, max_height: 300, draft }).unwrap();
+        assert_fits(&image, 80, 40, 80, 40);
+    }
+}
+
+#[test]
 fn exposure_change_alters_preview_pixels() {
     let dir = Scratch::new();
     let editor = dir.open();

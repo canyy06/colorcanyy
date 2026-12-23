@@ -1,7 +1,9 @@
 //! Rendering previews and thumbnails, and releasing cached image memory.
 
+use crate::export::size_only;
 use crate::{Editor, EditorError, catch, check_photo, limits};
 use lightcraft_engine::catalog::PhotoId;
+use lightcraft_engine::export::output_size;
 use lightcraft_engine::pipeline::Rendered;
 use lightcraft_engine::{RenderJob, Session};
 use std::sync::PoisonError;
@@ -56,7 +58,7 @@ impl Editor {
 
 #[uniffi::export]
 impl Editor {
-    /// Render a preview fitting `request.max_width` × `request.max_height` with crop applied.
+    /// Render a preview fitting `request.max_width` × `request.max_height` with crop applied; never enlarged.
     pub fn render_preview(&self, request: PreviewRequest) -> Result<PixelImage, EditorError> {
         catch("Editor::render_preview", || {
             if request.max_width == 0 || request.max_height == 0 {
@@ -66,7 +68,11 @@ impl Editor {
             let max_h = request.max_height.min(limits::MAX_PREVIEW_EDGE) as usize;
             let rendered = self.run_render(|session| {
                 check_photo(session, request.photo_id)?;
-                Ok(session.loupe_job(PhotoId(request.photo_id), max_w, max_h, true).map(|job| if request.draft { job.draft() } else { job }))
+                let id = PhotoId(request.photo_id);
+                // the engine fills the box, so the box is first cut to the cropped photo's own size
+                let full = session.catalog.photo(id).map(|p| output_size(p, &size_only(None)));
+                let (max_w, max_h) = full.map_or((max_w, max_h), |(w, h)| (max_w.min(w), max_h.min(h)));
+                Ok(session.loupe_job(id, max_w, max_h, true).map(|job| if request.draft { job.draft() } else { job }))
             })?;
             PixelImage::from_rendered(rendered)
         })

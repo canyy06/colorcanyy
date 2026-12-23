@@ -188,3 +188,19 @@ fn a_delete_that_cannot_be_written_keeps_the_file() {
     assert!(matches!(result, Err(EditorError::NotSaved(_))), "{result:?}");
     assert!(copy.exists(), "after a restart the record is back and needs its file");
 }
+
+/// The app keys its thumbnail cache on the id and the edit revision, which is the same for every unedited photo.
+#[test]
+fn a_new_photo_never_takes_the_id_of_a_deleted_one() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let first = import(&editor, &dir, "a.png", 1);
+    editor.delete_photos(vec![first]).unwrap();
+    let second = import(&editor, &dir, "b.png", 2);
+    assert_ne!(first, second);
+
+    editor.delete_photos(vec![second]).unwrap();
+    drop(editor);
+    let third = import(&dir.open(), &dir, "c.png", 3);
+    assert!(third != first && third != second);
+}
