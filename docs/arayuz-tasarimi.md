@@ -1,0 +1,538 @@
+# ColorCanyy arayüz tasarımı (v1)
+
+Bu belge v1 arayüzünün tasarımıdır; kod içermez. Kapsam `COLORCANYY.md` Bölüm 3'teki özellik listesidir. Arayüz Mert'in alanıdır
+(`COLORCANYY.md` Bölüm 7); Faz 1 bittikten sonra Kotlin/Compose ile bu belgeye göre yapılır. Motor komutları ve kontrol kimlikleri
+`docs/android.md` Bölüm 5'tedir; burada yalnızca arayüzün onları nasıl kullandığı yazar.
+
+Genel kurallar:
+
+- Native Android hissi: Material 3 bileşenleri, sistem geri hareketi, sistem paylaş menüsü, Photo Picker.
+- Kendi görsel dilimiz: palet, ikon seçimi ve metinler başka bir fotoğraf uygulamasından alınmaz (`COLORCANYY.md` Bölüm 5 madde 4).
+- Arayüz metinleri `strings.xml` üzerinden gelir: İngilizce varsayılan, Türkçe çeviri. Bu belgede metinler "EN / TR" olarak verilir.
+- v1'de olmayan özellikler (AI gürültü azaltma, nesne/tarif seçimi, HDR/panorama, baskı, slayt gösterisi, video) hiçbir menüde,
+  "yakında" diye bile görünmez.
+- İnternet izni yok: arayüz hiçbir şeyi indirmez, çevrim içi yardım ya da hesap göstermez.
+
+## 0. Kararlar
+
+**Mert'in verdiği kararlar (2026-12-19):**
+
+| Konu | Karar |
+|---|---|
+| Ana gezinme | Alt gezinme çubuğu yok. Uygulama Kütüphane ile açılır, fotoğrafa dokununca Düzenle tam ekran açılır, Ayarlar sağ üstteki simgeden |
+| Varsayılan vurgu rengi | Kehribar (`#F2B441` koyu temada). Diğer vurgu renkleri Ayarlar'dan seçilir |
+| Yazı tipi | Sistem yazı tipi (çoğu telefonda Roboto). APK'ya font gömülmez |
+| Araç paneli (dikey) | Sabit yükseklikte panel. Yüksekliği Ayarlar'dan değiştirilebilir: Kompakt / Standart / Geniş |
+
+**Bu belgenin önerdiği kararlar** (gerekçeli; itiraz edilirse değişir):
+
+| Konu | Öneri | Gerekçe |
+|---|---|---|
+| Düzenle ekranının teması | Açık temada da koyu kalır | Fotoğraf nötr, koyu bir çevrede doğru değerlendirilir; açık çerçeve parlaklık algısını kaydırır. Açık tema Kütüphane, Ayarlar ve Lisanslar'a uygulanır |
+| Varsayılan tema | Koyu (Sistem değil) | `COLORCANYY.md` Bölüm 3 madde 12: varsayılan koyu füme |
+| Favori | Motorun "pick" bayrağı (`photo.flag`) | Motorda ayrı bir favori alanı yok; "reject" bayrağı v1'de kullanılmaz |
+| Slider'a dokunma | Dokunulan noktaya atlamaz; sürükleme göreli çalışır | Yanlışlıkla büyük değişiklikleri önler, ince ayar kolaylaşır |
+| Kırpma onayı | "Uygula / İptal" yok; değişiklikler anında ve geri alınabilir | Düzenleme tahribatsız, geri al her zaman var |
+| İkonlar | Material Symbols (Apache-2.0), yalnızca kullanılanlar vektör olarak eklenir | Ek kütüphane yok; her ikon `assets/ATTRIBUTION.md`'ye yazılır |
+
+## 1. Ekranlar ve geçişler
+
+| Ekran | Rota (Navigation Compose) | Ne işe yarar |
+|---|---|---|
+| Kütüphane | `library` | Başlangıç ekranı: fotoğraf ızgarası, Favoriler, Son düzenlenenler, Albümler |
+| Albüm | `library/album/{albumId}` | Bir albümün fotoğrafları |
+| Düzenle | `editor/{photoId}` | Tam ekran düzenleyici, 8 araç sekmesi |
+| Dışa aktar | Düzenle içinde alt sayfa (rota değil) | Biçim, boyut, kalite, meta veri; galeriye kaydet ya da paylaş |
+| Ayarlar | `settings` | Görünüş, düzenleme, dışa aktarma varsayılanları, dil, hakkında |
+| Lisanslar | `settings/licenses` | Açık kaynak lisansları listesi |
+| Lisans metni | `settings/licenses/{entryId}` | Tek bir bileşenin lisans metni |
+
+```mermaid
+flowchart LR
+    L[Kütüphane] -->|fotoğrafa dokun| E[Düzenle]
+    L -->|Fotoğraf ekle| P[(Photo Picker)] -->|seçilenler içe aktarılır| L
+    L -->|albüme dokun| A[Albüm] -->|fotoğrafa dokun| E
+    L -->|Ayarlar simgesi| S[Ayarlar]
+    S --> LI[Lisanslar] --> LT[Lisans metni]
+    E -->|Dışa aktar| X[Dışa aktarma sayfası]
+    X -->|Galeriye kaydet| E
+    X -->|Paylaş| SH[(Android paylaş menüsü)]
+    IN[(Başka uygulamadan Düzenle veya Paylaş)] -->|içe aktar| E
+```
+
+Geçiş kuralları:
+
+- **Geri:** Düzenle → geldiği yer (Kütüphane ya da Albüm). Düzenlemeler motorda anında kaydedildiği için "Kaydet" ya da
+  "Değişiklikleri at?" sorusu yoktur. Dışa aktarma sayfası açıksa geri önce sayfayı kapatır. Kırp sekmesinde geri, sekmeden çıkmaz,
+  ekrandan çıkar (kırpma zaten uygulanmıştır).
+- **Dışarıdan gelen görsel** (`ACTION_SEND`, `ACTION_EDIT`, yalnızca `image/*` ve desteklenen türler): fotoğraf kütüphaneye kopyalanır
+  ve Düzenle açılır. Desteklenmeyen tür gelirse Kütüphane açılır ve hata mesajı gösterilir (Bölüm 10). URI ve MIME türü doğrulanır
+  (`COLORCANYY.md` Bölüm 6 madde 11).
+- **Döndürme ve süreç ölümü:** açık fotoğraf, seçili araç sekmesi ve alt bölüm, yakınlaştırma durumu `SavedStateHandle` ile korunur.
+  Düzenlemelerin kendisi motorda saklıdır.
+
+## 2. Kütüphane
+
+- **Üst çubuk:** solda uygulama adı "ColorCanyy", sağda Ayarlar simgesi (EN "Settings" / TR "Ayarlar").
+- **Filtre çipleri** (üst çubuğun altında, yatay kayar): Tümü / Favoriler / Son düzenlenenler / Albümler
+  (EN "All", "Favorites", "Recently edited", "Albums").
+  - Tümü: eklenme tarihine göre, yeniden eskiye (`library.sort` `importDate`).
+  - Favoriler: pick bayraklı fotoğraflar.
+  - Son düzenlenenler: düzenlenmiş fotoğraflar, son düzenleme zamanına göre (`edited` filtresi + `editDate` sıralaması).
+  - Albümler: albüm kartları ızgarası (kapak, ad, fotoğraf sayısı) ve "Yeni albüm" kartı.
+- **Izgara:** kare kırpılmış küçük resimler; dikey telefonda 3 sütun, yatayda ve tablette en az 112dp genişlikte uyarlanır, 2dp boşluk.
+  Rozetler köşede ikonla gösterilir, yalnızca renkle değil: kalp (favori), kaydırıcı ikonu (düzenlenmiş).
+- **Fotoğraf ekle:** sağ altta genişletilmiş FAB, EN "Add photos" / TR "Fotoğraf ekle". Photo Picker yalnızca görsellerle, çoklu seçim.
+  İçe aktarma ızgaranın üstünde ince bir ilerleme çubuğuyla gösterilir; bitince snackbar: "3 fotoğraf eklendi".
+- **Seçim modu:** uzun basınca açılır. Üst çubuk seçili sayıyı gösterir. İşlemler: Favori yap/kaldır, Albüme ekle, Ayarları yapıştır
+  (pano doluysa), Kütüphaneden kaldır.
+  - Kaldırma onay penceresi: EN "Remove 3 photos from ColorCanyy? Their edits are deleted too, and this can't be undone. The originals
+    in your gallery are not touched." / TR "3 fotoğraf ColorCanyy'den kaldırılsın mı? Düzenlemeleri de kalıcı olarak silinir ve bu
+    geri alınamaz. Galerinizdeki orijinallere dokunulmaz." Onay düğmesi EN "Remove" / TR "Kaldır". Kayıt, düzenlemeler ve uygulamanın
+    kendi kopyası kalıcı olarak silinir; çöp kutusu yoktur, geri al ile dönmez (`deletePhotos`, `docs/android.md` 6.2).
+- **Çoklu eklemenin sonucu:** dosyalar tek tek içe aktarılır. Bitince tek snackbar sonucu özetler; ayrıntı için "Ayrıntılar" eylemi
+  dosya adlarını ve nedenlerini listeleyen bir pencere açar. Metinler Bölüm 10'da. Zaten kütüphanede olan fotoğraf
+  (`alreadyInLibrary`) hata sayılmaz, yeniden eklenmez ve sayıda ayrı gösterilir.
+- **Albüm işlemleri:** oluştur (ad sorulur), yeniden adlandır, sil (fotoğraflar kütüphanede kalır, bu onay penceresinde yazar).
+
+## 3. Düzenle ekranı
+
+### 3.1 Yerleşim
+
+Dikey tutuş, yukarıdan aşağıya:
+
+1. **Üst çubuk (56dp):** Geri · Geri al · Yinele · Önce/Sonra · ⋮ menü · **Dışa aktar** (vurgu renkli, metinli düğme).
+   ⋮ menü: Ayarları kopyala, Ayarları yapıştır, Geçmiş, Tümünü sıfırla, Favori yap/kaldır.
+2. **Tuval:** fotoğraf ekrana sığdırılmış, koyu tuval rengi üzerinde. Kalan alanın tamamı.
+3. **Araç paneli:** sabit yükseklik; içerik sığmazsa panel kendi içinde dikey kayar. Yükseklik Ayarlar'dan:
+
+   | Ayar | Dikey: ekran yüksekliğinin | Yatay: panel genişliği |
+   |---|---|---|
+   | Kompakt | %28 | 300dp |
+   | Standart (varsayılan) | %35 | 360dp |
+   | Geniş | %45 | 420dp |
+
+   Hangi ayarda olursa olsun panel en az iki slider satırını gösterecek kadar yüksek tutulur.
+4. **Araç sekmeleri (64dp):** 8 sekme, ikon + etiket. Telefon dar ise yatay kayar ve seçili sekme görünür tutulur.
+   Seçili sekme: vurgu renkli ikon ve etiket, altında kısa bir çizgi; yani renk tek işaret değildir.
+
+Yatay tutuş ve tablet: tuval solda; panel sağda (genişliği yukarıdaki tablodan); sekmeler en sağda dikey bir şerit (navigation rail).
+
+Düzenle açıldığında son kullanılan sekme seçilidir; ilk kullanımda Presetler.
+
+### 3.2 Araç sekmeleri
+
+| Sekme EN / TR | İkon önerisi (Material Symbols) | İçerik (alt bölümler) |
+|---|---|---|
+| Presets / Presetler | `photo_filter` | Kategori çipleri, küçük resim şeridi, Miktar |
+| Crop / Kırp | `crop` | Oran, düzleştir, döndür, çevir |
+| Light / Işık | `light_mode` | Ayarlar \| Eğri |
+| Color / Renk | `palette` | Temel \| Karıştırıcı \| Derecelendirme |
+| Effects / Efektler | `grain` | Temel \| Vinyet \| Gren |
+| Detail / Detay | `details` | Keskinlik \| Gürültü |
+| Masks / Maske | `ink_highlighter` | Maske listesi; Şekil \| Ayarlar |
+| Retouch / Rötuş | `healing` | Leke sil, İyileştir, Klonla, Kırmızı göz |
+
+Birden fazla alt bölümü olan panellerin üstünde Material 3 segmentli düğme durur. Böylece panel kısa kalır ve uzun kaydırma gerekmez.
+İngilizce etiketler motorun kendi bölüm adlarıyla aynıdır (`crates/develop/src/controls.rs`: Light, Tone Curve, Color, Color Mixer,
+Color Grading, Effects, Vignette, Grain, Detail). Yeni eklediğimiz adlar (Presets, Crop, Masks, Retouch, Brightness) sıradan,
+betimleyici kelimelerdir; başka bir ürünün özellik adı kullanılmaz (`AGENTS.md` 22. madde, `docs/feature-names.md`).
+
+### 3.3 Slider davranışı
+
+Bütün sayısal ayarlar aynı slider bileşenini kullanır. Aralık, varsayılan, adım ve ondalık sayısı motordan gelir (`controls()`).
+Arayüzde sabit sayı yazılmaz.
+
+- **Satır (64dp):** üstte solda etiket, sağda değer; altta ray. Değer sabit genişlikli rakamlarla (tabular) yazılır; sıfırın iki yanına
+  giden ayarlarda işaretlidir: "+0,35", "−12". Ondalık ayırıcı dile göre değişir.
+- **Ray:** sıfırın iki yanına giden ayarlarda dolgu ortadan başlar. Sıcaklık (mavi → sarı), renk tonu (yeşil → macenta) ve karıştırıcı
+  bantlarında ray renkli gradyandır; bu renkler yalnızca süs, değerin kendisi her zaman yazıyla görünür.
+- **Sürükleme:** tutamaktan ya da satırın herhangi bir yerinden göreli sürüklenir; raya dokunmak değeri o noktaya atlatmaz.
+  Parmak inince `develop.beginInteraction`, sürüklerken `develop.set` ("son istek kazanır", taslak kalitede önizleme), parmak kalkınca
+  `develop.endInteraction` ve tam kalitede önizleme. Bir sürükleme tek bir geri alma adımıdır.
+- **Çift dokunma = sıfırla:** varsayılana döner (`develop.resetControl`), hafif titreşim; TalkBack duyurusu
+  EN "Exposure reset to 0" / TR "Pozlama 0'a sıfırlandı".
+- **Değere dokunma = sayı girişi:** değer metnine dokununca küçük bir sayı alanı açılır; aralık dışı değer motorun sınırına çekilir.
+- **Titreşim:** sürüklerken varsayılan değerden geçerken ve uçlara gelince tek kısa tık. Ayarlar'dan kapatılabilir.
+- **Erişilebilirlik:** rolü slider, adı etiketiyle başlar, durum metni biçimli değerdir; TalkBack ile yukarı/aşağı kaydırma motorun
+  adımı kadar değiştirir.
+
+### 3.4 Önce / sonra, yakınlaştırma, geçmiş
+
+- **Uzun basma = orijinal:** tuvale uzun basılı tutulduğu sürece düzenlemesiz hâl gösterilir (`before` önizlemesi), sol üstte
+  "Önce / Before" etiketi çıkar; bırakınca geri döner. Kırp, Maske ve Rötuş sekmelerinde tuvaldeki dokunuşlar düzenleme yaptığı için
+  uzun basma orada kapalıdır; üst çubuktaki düğme her sekmede çalışır.
+- **Üst çubuktaki Önce/Sonra düğmesi:** dokununca karşılaştırma açılıp kapanır (TalkBack kullanıcıları için de erişilebilir yol).
+  Açıkken herhangi bir düzenleme yapılırsa kendiliğinden kapanır.
+- **Yakınlaştırma:** iki parmakla 1×–8×. Çift dokunma: sığdır ↔ dokunulan noktada %100 (`region_job` ile tam ayrıntı).
+  Yakınlaşmışken tek parmak kaydırır. Fırça ve rötuş araçlarında tek parmak boyadığı için kaydırma iki parmakla yapılır.
+- **Geri al / yinele:** üst çubukta; yapılacak bir şey yoksa pasiftir. Her fotoğrafın kendi geçmişi vardır: geri al, yinele ve Geçmiş
+  yalnızca açık fotoğrafın adımlarında çalışır. Başka bir fotoğrafa geçip geri dönünce o fotoğrafın geçmişi kaldığı yerden devam eder;
+  bir fotoğrafta geri almak başka bir fotoğrafı asla değiştirmez. Motor bu geçmişi fotoğraf başına katalogda tutar; düğmeler
+  `history.previous` ve `history.next` komutlarını çağırır. Motorun `edit.undo` / `edit.redo` komutları kullanılmaz: onlar tek bir
+  oturum yığınıdır ve açık fotoğraftan bağımsız olarak son işlemi (kütüphane işlemleri dahil) geri alır.
+- **Geçmiş:** ⋮ → Geçmiş, alt sayfada en yeniden eskiye liste. Bir kayda dokunmak o hâle döndürür (`history.restore`). Kayıt adları
+  motorun İngilizce metninden değil, komut ve kontrol kimliğinden `strings.xml` ile çevrilir; tanınmayan kayıt "Düzenleme / Edit" yazar.
+- **Ayarları kopyala:** alt sayfada grup onay kutuları. Varsayılan seçim motorunkiyle aynıdır: kırpma, maskeler, rötuş ve kırmızı göz
+  hariç hepsi. **Yapıştır** açık fotoğrafa ya da Kütüphane'deki seçili fotoğraflara uygulanır (`develop.paste`).
+- **Tümünü sıfırla:** onay penceresiyle; geri alınabilir olduğu pencerede yazar.
+
+## 4. Araçlar
+
+### 4.1 Presetler (preset şeridi)
+
+- **Kategori çipleri** (yatay kayar): Favoriler, Kendi presetlerim, ardından motorun 10 grubu:
+
+  | Motor grubu | TR |
+  |---|---|
+  | B&W | Siyah-beyaz |
+  | Color | Renk |
+  | Film | Film |
+  | Food | Yemek |
+  | Landscape | Manzara |
+  | Portrait | Portre |
+  | Seasons | Mevsimler |
+  | Style | Stil |
+  | Urban | Şehir |
+  | Vintage | Eski tarz |
+
+  İçe aktarılan dosyalar kendi gruplarıyla gelirse bu gruplar çiplerin sonuna eklenir. Preset adları motordan İngilizce gelir;
+  41 yerleşik preset adının Türkçesi `strings.xml`'de preset kimliğine göre tutulur.
+- **Küçük resim şeridi:** yatay kayan liste. Her öğe 72dp kare küçük resim (Kompakt panelde 64dp) ve altında en fazla iki satır ad.
+  Küçük resim, presetin **bu fotoğrafın şu anki ayarlarına** uygulanmış hâlidir (`preset_composed` + `variant_job`): düşük çözünürlük
+  (uzun kenar yaklaşık 192px), arka planda, önce ekranda görünenler, önbellekli. Hazır olana kadar nötr bir yer tutucu hafifçe nabız
+  atar. Fotoğrafın ayarları değişince önbellek geçersiz olur ama yeniden üretim yalnızca Presetler sekmesi açıkken yapılır.
+- **Dokunma:** preseti %100 uygular (`preset.apply`), tek geri alma adımı. Seçili öğe 3dp vurgu çerçevesi ve köşede onay ikonuyla
+  belirtilir.
+- **Miktar:** şeridin altında slider, EN "Amount" / TR "Miktar", %0–200, varsayılan %100; çift dokunma %100'e döner. Yalnızca bir preset
+  seçiliyken görünür. Motor notu: `preset.apply` preseti o anki ayarların üstüne uygular; Miktar her değiştiğinde preset, **uygulanmadan
+  önceki** ayarlara yeniden uygulanmalıdır, yoksa etki üst üste biner (Bölüm 12).
+- **Uzun basma menüsü:** Favorilere ekle/çıkar; kendi presetlerinde ayrıca Yeniden adlandır ve Sil (onaylı).
+- **Panel düğmeleri** (çip satırının sonunda): "Preset oluştur" ve "İçe aktar".
+  - Oluştur: ad, grup (varsayılan "Kendi presetlerim") ve dahil edilecek ayar grupları (kopyala ile aynı liste) sorulur.
+  - İçe aktar: sistem dosya seçicisi (`ACTION_OPEN_DOCUMENT`, çoklu). Yalnızca `.lcpreset` ve `.xmp` uzantıları kabul edilir. Motor başka
+    biçimleri de okuyabiliyor ama v1'in vaadi bu ikisi. Dosya önce uygulamanın önbelleğine kopyalanır, içe aktarılır, kopya silinir.
+    Sonuç snackbar ile: "4 preset içe aktarıldı" ya da hata (Bölüm 10).
+
+### 4.2 Kırp
+
+- **Tuval:** sekme açıkken fotoğrafın kırpılmamış hâli görünür (`apply_crop` kapalı). Kırpma çerçevesinin dışı %60 siyahla karartılır.
+  Köşelerde L biçimli tutamaklar (görünen 24dp, dokunma alanı 48dp), kenar ortalarında kısa çizgiler. Sekmeden çıkınca kırpılmış sonuç
+  görünür.
+- **Hareketler:** tutamak sürüklemek boyutlandırır (oran kilitliyse oranı korur); çerçevenin içini sürüklemek kırpma alanını taşır.
+  Sürükleme sırasında yalnızca yerel çizim değişir; parmak kalkınca tek `crop.set`, tek geri alma adımı.
+- **Kılavuz çizgileri:** sürüklerken görünür. Panelden seçilir: Üçler (varsayılan) / Izgara / Kapalı.
+- **Panel:**
+  1. Oran çipleri: Serbest, Orijinal, 1:1, 4:5, 5:7, 2:3, 3:4, 9:16, 16:9. Yanında "Yönü değiştir" düğmesi (ör. 4:5 ↔ 5:4).
+     Oranlar yazıldığı gibi uygulanır (`crop.aspect`, `orientation: "given"`).
+  2. Düzleştir: −45°…+45° slider (motorun `crop.angle` kontrolü, standart slider davranışı) ve "Otomatik" düğmesi (`crop.autoStraighten`).
+  3. Düğmeler: 90° döndür (saat yönünün tersine), Yatay çevir, Dikey çevir, Sıfırla (`crop.reset`).
+- "Uygula / İptal" yok; her adım geri alınabilir.
+
+### 4.3 Işık
+
+**Ayarlar:** Pozlama (−5…+5, iki ondalık), Parlaklık, Kontrast, Açık tonlar, Gölgeler, Beyazlar, Siyahlar.
+
+| EN | TR | Motor |
+|---|---|---|
+| Exposure | Pozlama | `light.exposure` |
+| Brightness | Parlaklık | Motorda yok; ton eğrisinin orta tonlarına eşlenen kolaylık kontrolü (Bölüm 12) |
+| Contrast | Kontrast | `light.contrast` |
+| Highlights | Açık tonlar | `light.highlights` |
+| Shadows | Gölgeler | `light.shadows` |
+| Whites | Beyazlar | `light.whites` |
+| Blacks | Siyahlar | `light.blacks` |
+
+**Eğri:** üstte kanal çipleri, metinle: Parametrik / RGB / Kırmızı / Yeşil / Mavi.
+
+- Parametrik: eğri önizlemesi ve dört slider: Açık tonlar, Açıklar, Koyular, Gölgeler (`curve.highlights`, `curve.lights`, `curve.darks`,
+  `curve.shadows`).
+- Nokta eğrisi: kare düzenleme alanı (panel yüksekliğine göre en az 160dp; sığmazsa panel kayar), köşegen taban çizgisi, ızgara.
+  Boş yere dokunmak nokta ekler; nokta sürüklenir; noktaya çift dokunmak ya da kutunun dışına sürüklemek siler. Seçili noktanın giriş
+  ve çıkış değeri sayı olarak yazılır. "Eğriyi sıfırla" düğmesi.
+
+### 4.4 Renk
+
+**Temel:**
+
+- Siyah-beyaz anahtarı (`develop.treatment`), en üstte.
+- Beyaz dengesi: Sıcaklık, Renk tonu ve damlalık düğmesi. RAW'da sıcaklık Kelvin'dir (2000–50000 K); JPEG ve PNG'de motorun göreli
+  ölçeği kullanılır. Bu fark arayüzde birimle görünür ("5500 K" ya da "+12").
+  - Damlalık: düğmeye basınca tuvalde büyüteç açılır, parmak kalkınca o nokta nötr kabul edilir (`develop.wbPick`). Geri ya da düğmeye
+    tekrar basmak iptal eder. Yardım satırı: EN "Tap something that should be neutral grey" / TR "Nötr gri olması gereken bir yere dokun".
+- Canlılık, Doygunluk.
+
+**Karıştırıcı:** 8 bant seçici: Kırmızı, Turuncu, Sarı, Yeşil, Su yeşili, Mavi, Mor, Macenta. Her bant renkli bir daire ve altında adın
+kısaltmasıdır; seçili olanın etrafında halka vardır. Seçili bandın üç slider'ı: Ton, Doygunluk, Parlaklık (`mixer.<bant>.hue|sat|lum`).
+Siyah-beyaz açıksa bu bölüm aynı bantlarla gri tonu karıştırıcısına döner (`bw.<bant>`), başlık "Gri tonu karıştırıcı" olur.
+
+**Derecelendirme:** bölge çipleri: Gölgeler / Orta tonlar / Açık tonlar. Seçili bölge için renk tekerleği: açı tonu, merkeze uzaklık
+doygunluğu belirler; puck sürüklenir, çift dokunma bölgeyi sıfırlar. Tekerleğin altında aynı bölgenin Ton, Doygunluk ve Parlaklık
+slider'ları durur; bunlar hem hassas ayar hem de erişilebilir yoldur. En altta bütün bölgeler için Karışım ve Denge
+(`grading.blending`, `grading.balance`).
+
+### 4.5 Efektler
+
+- **Temel:** Doku, Netlik, Pus giderme (`effects.texture`, `effects.clarity`, `effects.dehaze`).
+- **Vinyet:** Miktar, Orta nokta, Yuvarlaklık, Yumuşaklık.
+- **Gren:** Miktar, Boyut, Pürüzlülük.
+
+### 4.6 Detay
+
+- **Keskinlik:** Miktar (0–150), Yarıçap (0,5–3,0), Detay, Maskeleme.
+- **Gürültü:** Parlaklık gürültüsü: Miktar, Detay, Kontrast. Renk gürültüsü: Miktar, Detay, Yumuşaklık.
+- Panelin üstünde ipucu ve düğme: EN "Judge detail at 100%" + "Zoom to 100%" / TR "Ayrıntıyı %100'de değerlendir" + "%100'e yakınlaştır".
+
+### 4.7 Maske
+
+- **Maske listesi** (panelin üstünde yatay): her maske türünün ikonu ve adıyla bir kart ("Maske 1"). Sonda "+" düğmesi; menüsü:
+  Fırça, Doğrusal gradyan, Radyal gradyan, Gökyüzü, Konu. Yalnızca bu beş tür vardır, yapay zekâ modeli isteyen türler gösterilmez.
+- Seçili maskenin iki alt bölümü:
+  - **Şekil:** bileşen listesi ve "Ekle / Çıkar / Kesiştir" menüsü (`mask.addComponent`, aynı beş tür). Fırça seçiliyken Boyut,
+    Yumuşaklık, Akış slider'ları ve Silgi anahtarı. "Maskeyi göster" anahtarı, maskeyi yarı saydam kırmızı bir katmanla gösterir.
+  - **Ayarlar:** maskeye özel slider'lar (`mask.adjust`): Pozlama, Kontrast, Açık tonlar, Gölgeler, Beyazlar, Siyahlar; Sıcaklık, Renk tonu,
+    Doygunluk; Doku, Netlik, Pus giderme; Keskinlik, Gürültü.
+- **Tuvalde:** Fırça tek parmakla boyar (`mask.brushStroke`, boyarken `continue` ile canlı). Doğrusal gradyanda üç çizgi
+  (başlangıç, orta, bitiş); radyalde elips, kenar tutamakları, döndürme tutamağı ve yumuşaklık halkası. Kaydırma ve yakınlaştırma
+  iki parmakla yapılır.
+- **Gökyüzü / Konu:** hesaplanırken kartta dönen gösterge ve "Gökyüzü aranıyor…" yazar; bulunamazsa bilgi mesajı (Bölüm 10).
+- Maske kartının uzun basma menüsü: Yeniden adlandır, Sil.
+
+### 4.8 Rötuş
+
+- Mod çipleri: Leke sil, İyileştir, Klonla, Kırmızı göz (motorun `remove`, `heal`, `clone` modları ve `redeye.add`). İçerikle doldurma
+  (`fill`) v1 listesinde olmadığı için gösterilmez.
+- Leke sil / İyileştir / Klonla: Boyut, Yumuşaklık, Opaklık slider'ları. Lekeye dokunmak ya da üzerinden boyamak bir nokta ekler
+  (`spot.add`). Kaynak otomatik seçilir ve kesik çizgili bir halka ile okla gösterilir. Kaynak halkası sürüklenerek değiştirilebilir;
+  "Yeni kaynak bul" düğmesi `spot.refreshSource` çağırır. Seçili nokta için Sil düğmesi. "Noktaları gizle" anahtarı sonucu temiz gösterir.
+- Kırmızı göz: göze dokunmak düzeltme ekler (göz bebeği otomatik bulunur). Seçiliyken Göz bebeği boyutu ve Koyulaştırma slider'ları
+  ile Sil düğmesi.
+- Yardım satırı (modlar arasındaki fark): EN "Remove: blends the area away. Heal: matches texture and tone. Clone: copies the source
+  exactly." / TR "Leke sil: alanı çevresiyle kaynaştırır. İyileştir: doku ve tonu eşler. Klonla: kaynağı olduğu gibi kopyalar."
+
+## 5. Dışa aktarma sayfası
+
+Düzenle'deki "Dışa aktar" düğmesiyle açılan modal alt sayfa. Değerler her açılışta Ayarlar'daki varsayılanlardan başlar.
+
+| Alan | Seçenekler | Varsayılan |
+|---|---|---|
+| Biçim | JPEG / PNG / WebP (segmentli düğme); WebP'nin altında EN "Lossless" / TR "Kayıpsız" yazar | JPEG |
+| Boyut (uzun kenar) | Tam boyut (ör. "6000 × 4000 px") / Büyük 4096 / Orta 2048 / Küçük 1080 / Özel | Tam boyut |
+| Kalite | 1–100 slider; yalnızca JPEG'de görünür. PNG ve WebP kayıpsızdır (motor WebP'yi yalnızca kayıpsız yazar: `encode_webp_lossless`) | 90 |
+| Konum bilgisini kaldır | Anahtar (`remove_location`) | **Açık** |
+| Kamera bilgisini kaldır | Anahtar; marka, model, lens ve çekim ayarları (`MetadataPolicy::AllExceptCamera`) | Kapalı |
+| Hiç meta veri ekleme | Anahtar (`MetadataPolicy::None`); açıksa üstteki iki anahtar işaretli ve pasif görünür | Kapalı |
+
+- **Bellek sınırı:** sayfa her açıldığında arka planda `maxExportLongEdge` çağrılır (`docs/android.md` 6.2). `null` ise her boyut
+  sığar. Bir değer dönerse ondan büyük boyutlar pasif olur ve altlarında neden yazar: EN "Too large for this phone's memory" /
+  TR "Bu telefonun belleği için çok büyük". Tam boyut sığmıyorsa sığan en büyük boyut seçili gelir; hazır boyutların hiçbiri
+  sığmıyorsa Özel, bu değerle seçili gelir. Değer gelene kadar Galeriye kaydet ve Paylaş pasiftir.
+- Özel boyut: sayı alanı; 256 px ile üst sınır arası. Üst sınır orijinal uzun kenar, `maxExportLongEdge` bir değer verdiyse o değerdir.
+  Büyük değer kabul edilmez, alanın altında sınır yazar.
+- Düğmeler: **Galeriye kaydet** (ana düğme) ve **Paylaş**.
+- İlerleme: düğmelerin yerine yüzde değil, **aşama** gösterilir: belirsiz ilerleme göstergesi, yanında o anki aşamanın adı ve İptal.
+  Motorun bildirdiği iki aşama (`ExportStage`): EN "Rendering" / TR "İşleniyor" (`RENDERING`: fotoğraf açılır, ayarlar tam çözünürlükte
+  uygulanır ve dosya kodlanır; motor bunları tek çağrıda yapar) ve EN "Saving" / TR "Kaydediliyor" (`SAVING`). Paylaşımda son adım
+  Kotlin'in kendi adımıdır: EN "Preparing to share" / TR "Paylaşıma hazırlanıyor". Aşama değişince TalkBack'e duyurulur. Tam
+  çözünürlükte RAW dışa aktarma birkaç saniye sürebilir.
+- İptal: sayfa hemen kapanır ve dosya yazılmaz, ama motor başlamış render'ı durduramaz (`docs/android.md` 6.2). Eski iş bitene kadar
+  yeni dışa aktarma kapalıdır: sayfa yeniden açılırsa düğmeler pasif görünür ve altında EN "Finishing the cancelled export…" /
+  TR "İptal edilen dışa aktarma bitiriliyor…" yazar; iş bitince düğmeler kendiliğinden açılır.
+- Galeriye kaydet: MediaStore, `Pictures/ColorCanyy`, dosya adı `<orijinal ad>_colorcanyy.<uzantı>`; aynı ad varsa sistem numaralandırır.
+  Bitince sayfa kapanır, snackbar: EN "Saved to gallery" / TR "Galeriye kaydedildi", eylem "Göster" (galeride açar).
+- API 26–28: ilk kayıtta `WRITE_EXTERNAL_STORAGE` istenmeden önce kısa bir açıklama gösterilir; reddedilirse Bölüm 10'daki mesaj.
+- Paylaş: dosya paylaşım önbellek klasörüne yazılır, FileProvider URI'si ile sistem paylaş menüsü açılır. Geçici dosyalar paylaşım
+  bitince ve uygulama açılışında silinir (`COLORCANYY.md` Bölüm 6 madde 7).
+
+## 6. Ayarlar
+
+| Bölüm | Ayar | Seçenekler | Varsayılan |
+|---|---|---|---|
+| Görünüş | Tema | Sistem / Açık / Koyu | Koyu |
+| | Vurgu rengi | 6 renk (Bölüm 8.2), adıyla ve seçili olanda onay ikonuyla | Kehribar |
+| | Dinamik renk (Android 12+) | Anahtar; açıkken vurgu rengi seçimi pasif ve altında neden yazılı | Kapalı |
+| Düzenleme | Araç paneli yüksekliği | Kompakt / Standart / Geniş | Standart |
+| | Dokunsal geri bildirim | Anahtar | Açık |
+| Dışa aktarma | Biçim, boyut, kalite, konum bilgisini kaldır, kamera bilgisini kaldır | Bölüm 5 ile aynı | Bölüm 5 ile aynı |
+| Dil | Uygulama dili | Sistem / English / Türkçe | Sistem |
+| Hakkında | Sürüm, motor sürümü (`engine_version()`), gizlilik notu, kaynak kod bağlantısı | | |
+| | Açık kaynak lisansları | Lisanslar ekranına gider | |
+
+- Gizlilik notu: EN "Your photos never leave this phone. ColorCanyy has no internet permission." /
+  TR "Fotoğrafların bu telefondan çıkmaz. ColorCanyy'nin internet izni yok."
+- Kaynak notu, düz metin: "Based on LightCraft by the ArtCraft team" ve repo bağlantısı (`COLORCANYY.md` Bölüm 5 madde 3). Bağlantı
+  sistem tarayıcısında açılır; uygulamanın kendisi internete çıkmaz. ArtCraft logosu kullanılmaz.
+
+## 7. Lisanslar
+
+- Arama alanı ve bölümler: Uygulama (ColorCanyy, LightCraft), Rust kütüphaneleri (`cargo-about`), Android kütüphaneleri
+  (AboutLibraries), Yazı tipleri (uygulamaya gömülü bir font varsa).
+- Her satır: bileşen adı, sürüm, lisans adı. Dokununca lisans metni ekranı; metin seçilebilir.
+- Özel satırlar (`COLORCANYY.md` Bölüm 2 ve 5):
+  - JNA: "Apache-2.0 (dual-licensed LGPL-2.1-or-later or Apache-2.0; used under Apache-2.0)".
+  - `uniffi` ve `uniffi_*`: MPL-2.0 ve kaynak bağlantısı.
+  - `jpeg-encoder`: "This software is based in part on the work of the Independent JPEG Group."
+- Bütün metinler uygulamanın içindedir; ağ gerekmez.
+
+## 8. Görsel dil
+
+### 8.1 Koyu füme palet
+
+Kontrast oranları WCAG 2 formülüyle hesaplandı (2026-12-19). Metin için en az 4.5:1, kontrol sınırları için en az 3:1. Her satırda,
+o temanın yüzeyleri (Tuval, Arka plan, Yüzey, Panel, Sayfa) arasında rengin en zor okunduğu yüzeydeki değer yazılıdır.
+
+**Koyu tema (varsayılan):**
+
+| Rol | Renk | Kullanım | En kötü kontrast |
+|---|---|---|---|
+| Tuval | `#0F1012` | Düzenle'de fotoğrafın arkası | |
+| Arka plan | `#16181B` | Ekran arka planı | |
+| Yüzey | `#1D2024` | Üst çubuk, kartlar | |
+| Panel | `#23272C` | Araç paneli, sekme çubuğu | |
+| Sayfa | `#2B3036` | Alt sayfalar, pencereler | |
+| Ayraç | `#3A4047` | Yalnızca süs çizgileri | |
+| Ray | `#7A828B` | Slider'ın boş rayı, seçilmemiş çip kenarı | 3.42 |
+| Ana metin | `#E8EAED` | | 11.04 |
+| İkincil metin | `#A9B0B8` | Açıklamalar, birimler | 6.07 |
+| Hata | `#FF8F85` | | 6.03 |
+
+**Açık tema** (Kütüphane, Ayarlar, Lisanslar; Düzenle koyu kalır):
+
+| Rol | Renk | En kötü kontrast |
+|---|---|---|
+| Arka plan | `#F5F6F8` | |
+| Yüzey / Sayfa | `#FFFFFF` | |
+| Panel | `#ECEEF1` | |
+| Ray | `#7B838C` | 3.30 |
+| Ana metin | `#1A1C20` | 14.68 |
+| İkincil metin | `#4B525A` | 6.81 |
+| Hata | `#B3261E` | 5.62 |
+
+Material 3 rol eşlemesi: `primary` = vurgu, `onPrimary` = vurgu üstü metin, `background` / `surface` / `surfaceContainer` /
+`surfaceContainerHigh` = Arka plan / Yüzey / Panel / Sayfa, `outline` = Ray, `outlineVariant` = Ayraç, `onSurface` = Ana metin,
+`onSurfaceVariant` = İkincil metin, `error` = Hata.
+
+### 8.2 Vurgu renkleri
+
+| Ad EN / TR | Koyu tema | Koyu: üstü metin | Kontrast (metin olarak / üstü metin) | Açık tema | Kontrast (metin olarak / beyaz üstü metin) |
+|---|---|---|---|---|---|
+| Amber / Kehribar (varsayılan) | `#F2B441` | `#1F1500` | 7.21 / 9.76 | `#8F5E00` | 4.79 / 5.57 |
+| Teal / Turkuaz | `#3CC8B4` | `#00201C` | 6.41 / 8.27 | `#00796B` | 4.58 / 5.32 |
+| Coral / Mercan | `#FF8A70` | `#2B0B03` | 5.78 / 7.92 | `#B4401F` | 4.89 / 5.69 |
+| Lavender / Lavanta | `#B59CFF` | `#1D1040` | 5.80 / 7.63 | `#6B4FD0` | 4.94 / 5.75 |
+| Sky / Gök | `#6CB6FF` | `#00213F` | 6.19 / 7.58 | `#1B64B3` | 5.13 / 5.97 |
+| Leaf / Yaprak | `#8CCB6E` | `#0F2205` | 6.89 / 8.70 | `#357020` | 5.18 / 6.02 |
+
+Vurgu az kullanılır: seçili sekme, slider'ın dolu rayı ve tutamağı, ana düğmeler, seçili preset çerçevesi, odak halkası. Fotoğrafın
+etrafında renkli çerçeve olmaz. Tuval üstü katmanlar (kırpma çerçevesi, tutamaklar, gradyan çizgileri) beyazdır ve ince bir gölgeyle
+her fotoğrafta seçilir. Maske katmanı vurgudan bağımsız olarak yarı saydam kırmızıdır.
+
+### 8.3 Tipografi
+
+Sistem yazı tipi, Material 3 ölçeği:
+
+| Stil | Boyut / satır | Kalınlık | Kullanım |
+|---|---|---|---|
+| titleLarge | 22 / 28sp | Normal | Ekran başlıkları |
+| titleMedium | 16 / 24sp | Orta | Alt sayfa başlıkları, bölüm başlıkları |
+| bodyLarge | 16 / 24sp | Normal | Ayar satırları, pencere metni |
+| bodyMedium | 14 / 20sp | Normal | Açıklamalar, boş durum metni |
+| labelLarge | 14 / 20sp | Orta | Düğmeler, slider etiketi ve değeri (değer tabular rakamlarla) |
+| labelMedium | 12 / 16sp | Orta | Araç sekmesi etiketleri, çipler |
+| labelSmall | 11 / 16sp | Orta | Preset adları, rozetler |
+
+Sistemdeki yazı boyutu %200'e kadar desteklenir: slider satırı uzar, etiket ve değer gerekirse iki satıra iner; metin kesilmez.
+
+### 8.4 Boşluklar ve boyutlar
+
+- 4dp ızgara. Boşluk ölçüleri: 4, 8, 12, 16, 24, 32dp. Ekran kenar boşluğu 16dp, panel içi 16dp yatay, satırlar arası 8dp.
+- Dokunma alanı en az 48 × 48dp; görünen öğe küçük olsa da.
+- Köşe yuvarlaklığı: 8dp (çipler, küçük resimler), 12dp (kartlar), 16dp (alt sayfaların üst köşeleri), tam yuvarlak (FAB, hap düğmeler).
+- Yükselti gölge yerine yüzey tonuyla verilir (Yüzey → Panel → Sayfa).
+- Sabit ölçüler: üst çubuk 56dp, araç sekmesi çubuğu 64dp, slider satırı 64dp, preset küçük resmi 72dp (Kompakt: 64dp),
+  kırpma tutamağı 24dp görünür / 48dp dokunma.
+
+### 8.5 İkonlar, hareket, titreşim
+
+- İkonlar: Material Symbols, Outlined, 24dp. Yalnızca kullanılanlar vektör olarak eklenir ve her biri `assets/ATTRIBUTION.md`'ye yazılır.
+  Uygulama ikonu kendi tasarımımızdır (Faz 1'de yer tutucu).
+- Hareket: 150–250ms, standart Material easing. Sistemde animasyonlar kapalıysa geçişler anında olur.
+- Titreşim: çift dokunmayla sıfırlama, varsayılandan geçiş, preset uygulama, kaydetme başarısı. Ayarlar'dan kapatılabilir.
+
+## 9. Boş durumlar ve yükleme
+
+| Yer | EN | TR | Eylem |
+|---|---|---|---|
+| Kütüphane boş | "No photos yet. Add some from your gallery; they stay on this phone." | "Henüz fotoğraf yok. Galerinden ekle; fotoğrafların bu telefonda kalır." | Fotoğraf ekle |
+| Favoriler boş | "No favorites yet. Tap the heart on a photo to add it here." | "Henüz favori yok. Bir fotoğraftaki kalbe dokununca burada görünür." | |
+| Son düzenlenenler boş | "Photos you edit will show up here." | "Düzenlediğin fotoğraflar burada görünecek." | |
+| Albümler boş | "No albums yet." | "Henüz albüm yok." | Yeni albüm |
+| Albüm boş | "This album is empty." | "Bu albüm boş." | Fotoğraf ekle |
+| Kendi presetlerim boş | "Save your current settings as a preset to reuse them." | "Şu anki ayarlarını preset olarak kaydet, sonra tekrar kullan." | Preset oluştur |
+| Favori preset yok | "Long-press a preset to add it to favorites." | "Bir presete uzun basarak favorilere ekle." | |
+| Maske yok | "No masks yet. Add one to adjust part of the photo." | "Henüz maske yok. Fotoğrafın bir bölümünü ayarlamak için ekle." | + |
+| Rötuş noktası yok | "Tap a spot on the photo to fix it." | "Düzeltmek için fotoğrafta bir noktaya dokun." | |
+| Geçmiş boş | "No edits yet." | "Henüz düzenleme yok." | |
+| Lisans aramasında sonuç yok | "No matches." | "Eşleşme yok." | |
+
+Yükleme:
+
+- Fotoğraf açılırken küçük resim hemen bulanık bir yer tutucu olarak görünür; tam önizleme gelene kadar ortada belirsiz ilerleme
+  göstergesi. RAW 1 saniyeden uzun sürerse altında EN "Opening RAW file…" / TR "RAW dosyası açılıyor…".
+- Önizleme yenilenmesi 300ms'den uzun sürerse tuvalin üstünde ince bir ilerleme çizgisi çıkar; daha kısa işlerde gösterge yoktur.
+- Preset küçük resimleri: nötr yer tutucu ve hafif nabız.
+- Dışa aktarma: sayfada aşama adı ve İptal; yüzde gösterilmez (Bölüm 5).
+- Uzun işlerde (içe aktarma, dışa aktarma, gökyüzü/konu) TalkBack'e canlı bölge ile başlangıç ve bitiş duyurulur.
+
+## 10. Hata mesajları
+
+Kurallar: kullanıcıya motorun metni, dosya yolu ya da "LightCraft" adı gösterilmez. Kotlin, `EditorException` türüne göre kendi metnini
+seçer (`docs/android.md` Bölüm 6). Açmayı engelleyen hatalar pencereyle, geçici olanlar snackbar ile gösterilir.
+
+| Durum | EN | TR | Gösterim / eylem |
+|---|---|---|---|
+| `Unsupported` | "This file type isn't supported." | "Bu dosya türü desteklenmiyor." | Pencere |
+| `Unsupported` (HEIC/HEIF; MIME türünden anlaşılır) | "HEIC photos can't be opened in this version. Save the photo as JPEG and try again." | "HEIC fotoğraflar bu sürümde açılamıyor. Fotoğrafı JPEG olarak kaydedip tekrar dene." | Pencere |
+| `TooLarge` | "This photo is too large to open on this phone." | "Bu fotoğraf bu telefonda açılamayacak kadar büyük." | Pencere |
+| `Corrupt` | "This file is damaged or can't be read." | "Bu dosya bozuk ya da okunamıyor." | Pencere |
+| `OutOfMemory` (açarken, önizlemede) | "Not enough memory. Close other apps and try again." | "Bellek yetmedi. Diğer uygulamaları kapatıp tekrar dene." | Pencere, "Tekrar dene" |
+| `LibraryInUse` (açılışta `Editor.open`) | "Your library is busy. Try again in a moment." | "Kütüphanen şu anda meşgul. Birazdan tekrar dene." | Kütüphane yerine tam ekran, "Tekrar dene" |
+| İçe aktarma: `StorageFull` | "Not enough storage to add photos. Free up some space and try again." | "Fotoğraf eklemek için yeterli yer yok. Biraz yer açıp tekrar dene." | Pencere; kalan dosyalar eklenmez |
+| Çoklu ekleme: bir kısmı eklenemedi | "3 photos added, 1 couldn't be added." | "3 fotoğraf eklendi, 1 fotoğraf eklenemedi." | Snackbar, "Ayrıntılar" (dosya adı ve yukarıdaki nedenlerden biri) |
+| Çoklu ekleme: zaten kütüphanede | "3 photos added, 2 were already in your library." | "3 fotoğraf eklendi, 2 fotoğraf zaten kütüphanendeydi." | Snackbar; hepsi zaten varsa "These photos are already in your library." / "Bu fotoğraflar zaten kütüphanende." |
+| Dışa aktarma: `OutOfMemory` | "Not enough memory to export at this size. Choose a smaller size." | "Bu boyutta dışa aktarmak için bellek yetmedi. Daha küçük bir boyut seç." | Sayfada satır içi; boyut seçimine odaklanır |
+| `NotSaved` | "Your last change couldn't be saved." | "Son değişikliğin kaydedilemedi." | Snackbar, "Tekrar dene" |
+| `InvalidRequest`, `Internal` | "Something went wrong. Please try again." | "Bir şeyler ters gitti. Lütfen tekrar dene." | Snackbar |
+| Dışa aktarma: yer yok (`StorageFull`) | "Not enough storage to save the photo." | "Fotoğrafı kaydetmek için yeterli yer yok." | Sayfada satır içi |
+| Dışa aktarma: izin reddedildi (API 26–28) | "ColorCanyy needs storage access to save to your gallery. You can still share the photo." | "Galeriye kaydetmek için depolama izni gerekiyor. Fotoğrafı yine de paylaşabilirsin." | Sayfada satır içi, "Paylaş" |
+| Dışa aktarma: başka hata | "The photo couldn't be exported." | "Fotoğraf dışa aktarılamadı." | Sayfada satır içi, "Tekrar dene" |
+| Preset içe aktarma: hiçbiri okunamadı | "These files couldn't be read as presets." | "Bu dosyalar preset olarak okunamadı." | Snackbar |
+| Preset içe aktarma: bir kısmı | "3 presets imported, 1 file skipped." | "3 preset içe aktarıldı, 1 dosya atlandı." | Snackbar |
+| Gökyüzü / konu bulunamadı | "No sky found in this photo." / "No subject found in this photo." | "Bu fotoğrafta gökyüzü bulunamadı." / "Bu fotoğrafta konu bulunamadı." | Snackbar |
+| Dışarıdan desteklenmeyen içerik | "ColorCanyy can only open photos." | "ColorCanyy yalnızca fotoğraf açabilir." | Kütüphane'de snackbar |
+| Kaynak dosyaya artık ulaşılamıyor | "The photo couldn't be copied from the gallery." | "Fotoğraf galeriden kopyalanamadı." | Snackbar |
+
+Sayılar ve çoğullar `plurals` kaynağıyla yazılır.
+
+## 11. Erişilebilirlik
+
+- Her kontrolün TalkBack adı görünen etiketiyle başlar; ikon düğmelerin adı vardır (ör. "Geri al").
+- Durum değişiklikleri canlı bölgeyle duyurulur: sıfırlama, preset uygulama, kaydetme, hata.
+- Renk tek işaret değildir: seçili öğelerde çerçeve, onay ikonu ya da alt çizgi; karıştırıcı bantlarında ad; rozetlerde ikon.
+- Kontrast: Bölüm 8'deki bütün metin ve kontrol renkleri sınırları geçer. Fotoğraf üstü katmanlarda gölge kullanılır.
+- Uzun basma ve çift dokunma gibi hareketlerin her birinin düğmeli bir karşılığı vardır: Önce/Sonra düğmesi, çift dokunmayla
+  sıfırlamanın TalkBack özel eylemi ("Sıfırla").
+- Klavye ve D-pad (Chromebook, klavyeli tablet): odak sırası üst çubuk → tuval → panel → sekmeler; odak halkası vurgu renginde.
+
+## 12. Açık konular (uygulama sırasında karar verilecek)
+
+| Konu | Ne gerekiyor | Kim / ne zaman |
+|---|---|---|
+| Parlaklık eşlemesi | Slider'ın ton eğrisine nasıl eşleneceği (ör. `curve.lights` ve `curve.darks` birlikte) ve değerinin nerede saklanacağı. Motorda ayrı alan olmadığı için Eğri'deki slider'larla çakışma çözülmeli | Faz 3, Mert ve Enes |
+| Preset Miktarı | `preset.apply` o anki ayarların üstüne uygular. Miktar değişince preset, uygulanmadan önceki ayarlara yeniden uygulanmalı ve tek geri alma adımı olmalı | Faz 5, köprü (Enes) |
+| Uygulama içi dil seçimi | Android 13 altında `androidx.appcompat` (Apache-2.0) gerekir; onaylı kütüphane listesinde yok | Faz 8 öncesi, ekip kararı |
+| Geçmiş kayıt adları | `history.list` yalnızca İngilizce etiket veriyor, komut ya da kontrol kimliği vermiyor. `strings.xml` tablosu İngilizce etiket metninden yapılacak; tabloda olmayan etiket İngilizce gösterilir | Faz 3 |
+| Gökyüzü / Konu maskesi | Gömülü maske (DNG matte) yoksa motor basit bir sezgisele düşüyor: Konu kabaca ortadaki oval, Gökyüzü üstteki parlak alan. "Bulunamadı" sonucu vermediği için Bölüm 10'daki o mesaj çıkmaz. Gerçek fotoğraflarla denenip v1'de kalıp kalmayacağına karar verilecek | Faz 6, Mert ve Enes |
+| İkinci preset | `preset.apply` o anki ayarların üstüne uyguladığı için ikinci preset ilkinin üstüne ekleniyor. İlkinin yerine mi geçmeli? | Faz 5, Mert ve Enes |
+| Gezinme iskeleti | Faz 1 iskeletindeki üç hedefli gezinme bu belgedeki yapıya (Kütüphane ana ekran) çevrilecek | Faz 1 sonrası, Mert; Enes'e haber verilir |
+| Küçük resim önbelleği | Preset ve kütüphane küçük resimlerinin bellek ve disk bütçesi | Faz 2 / Faz 5, Enes |
