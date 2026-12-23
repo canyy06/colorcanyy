@@ -133,8 +133,8 @@ Mert'in onayladığı sözleşme (2026-12-22); köprü kodu 2026-12-23'te yazıl
 Adlar ve türler, aynı imzalarla yazılmış geçici bir Rust crate'inden UniFFI 0.33 ile üretilip buraya sadeleştirildi (2026-12-22). Köprü
 yazılınca bunların hepsi `com.mertcan.colorcanyy.engine` paketinde **üretilir**, elle yazılmaz.
 
-Sahte sürüm için: o pakette bugün eski bir `EditorInterface` ve `EditorException` var, bu yüzden aşağıdaki türler geçici olarak başka bir
-pakete konur. Köprü gelince o dosya silinir ve yalnızca `import` satırları değişir. `Editor.open` ve `engineVersion` arayüzün parçası
+Köprü bu türleri `engine` paketinde üretiyor. Arayüz köprüye bağlanana kadar sahte sürüm aynı adlarla başka bir pakette durur; bağlanınca
+o paket silinir ve yalnızca `import` satırları değişir. `Editor.open` ve `engineVersion` arayüzün parçası
 değildir.
 
 ```kotlin
@@ -311,7 +311,7 @@ Komutların hepsi motorda var; yazıldıkları fazda izin listesine girer.
 |---|---|
 | 3 | `controls()`, `PreviewRequest.before`, yakınlaştırılmış bölge önizlemesi, `develop.get`, `history.previous`, `history.next` |
 | 4 | `PreviewRequest.applyCrop`, `crop.rotateAspect` |
-| 5 | Preset listesi ve küçük resmi, `preset.rename`, `preset.delete` |
+| 5 | Preset listesi ve küçük resmi, `preset.import` (Faz 2 köprüsünde kapalı), `preset.rename`, `preset.delete` |
 | 6 | `mask.rename`, `mask.component` (maskeden tek bileşen silme) |
 | 7 | `albums.list` (ad, kapak, sayı), `catalog.query` (albümün fotoğrafları, favoriler, son düzenlenenler), `album.rename`, `album.delete` |
 
@@ -352,7 +352,7 @@ bellek, sürecin ölçüm sırasındaki tepe değeridir (`VmHWM`).
 
 - Süreler, her turda pozlama değiştirilerek render ve `Bitmap` kopyasını kapsar. Fotoğrafın ilk önizlemesi (çözme dahil) 246-364 ms.
 - Aktarım, 1080×2400: ortanca 12,6 ms, en kötü 17,4 ms (15 ms'nin üstünde). 540×1200: ortanca 3,3 ms.
-- Dışa aktarmadaki bellek artışı, hesaplanan sınırın %83-85'i.
+- Dışa aktarmadaki bellek artışı, hesabın (kaynak × 12 + çıktı × 36) %83-85'i.
 - Cihaz testleri: 14 testin 14'ü geçti (Mert'in `EditorContractTest`'i gerçek köprüyle).
 - **Ölçülmedi:** dik fotoğraf (3:4 önizleme 1080×1440, piksel sayısı yaklaşık iki kat), gerçek çekim (yapay dosyalar çok küçük, içe aktarma
   iyimser), RAW, 4 GB'lık cihaz ya da emülatör. Sınırlar bu yüzden geçici.
