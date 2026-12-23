@@ -112,7 +112,7 @@ fn a_link_inside_originals_does_not_reach_outside() {
     let through_folder = file(&dir.path().join("outside").join("f.png"), 1);
     let through_file = file(&dir.path().join("outside").join("g.png"), 2);
     let linked_folder = originals(&dir).join("linked");
-    std::fs::create_dir_all(&linked_folder.parent().unwrap().join("h")).unwrap();
+    std::fs::create_dir_all(linked_folder.parent().unwrap().join("h")).unwrap();
     symlink(through_folder.parent().unwrap(), &linked_folder).unwrap();
     let linked_file = originals(&dir).join("h").join("g.png");
     symlink(&through_file, &linked_file).unwrap();
