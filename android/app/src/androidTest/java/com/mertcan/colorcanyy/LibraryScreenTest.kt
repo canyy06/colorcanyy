@@ -3,14 +3,21 @@ package com.mertcan.colorcanyy
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -34,6 +41,7 @@ import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +50,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -223,6 +232,36 @@ class LibraryScreenTest {
         Screen.await("three.png, Edited")
         assertEquals(listOf(1.5, 1.5, 1.5), listOf("one.png", "two.png", "three.png").map(::exposure))
         assertEquals("one step in each", listOf(1, 1, 1), listOf("one.png", "two.png", "three.png").map(::steps))
+    }
+
+    /** The photos can still be on their way out when the next ones are chosen. */
+    @Test
+    fun whatGoesOutOfSightIsNotChosenAnyMore() {
+        val (started, goOn) = CountDownLatch(1) to CountDownLatch(1)
+        var blocks = false
+        show({
+            object : EditorInterface by it {
+                override fun execute(photoId: ULong?, command: String, paramsJson: String): String {
+                    if (command == "photo.flag" && blocks) {
+                        started.countDown()
+                        goOn.await(20, TimeUnit.SECONDS)
+                    }
+                    return it.execute(photoId, command, paramsJson)
+                }
+            }
+        }, photos = listOf("one.png", "two.png")) { it.setFavorite(listOf(ids.getValue("one.png"), ids.getValue("two.png")), true) }
+        blocks = true
+        Screen.await("Favorites").click()
+        select("one.png, Favorite")
+        button("Remove from favorites").click()
+        assertTrue(started.await(8, TimeUnit.SECONDS))
+        select("one.png, Favorite", "two.png, Favorite")
+        goOn.countDown()
+        Screen.awaitGone("one.png, Favorite")
+        Screen.await("1 selected")
+        button("Remove from favorites").click()
+        Screen.await("No favorites yet. Select photos and tap the heart to add them here.")
+        assertEquals(listOf(false, false), listOf("one.png", "two.png").map { photo(it).favorite })
     }
 
     @Test
