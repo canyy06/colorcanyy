@@ -139,7 +139,8 @@ fazında gelir. Presetler gelene kadar ilk kullanımda Işık açılır (Mert, 2
 Motorda olup bu belgede olmayan kontroller (ör. Vinyet "Açık tonlar") v1'de gösterilmez. Bunları kullanan bir preset yine doğru
 görünür, yalnızca ayrı slider'ı olmaz (Mert, 2026-12-24).
 
-Birden fazla alt bölümü olan panellerin üstünde Material 3 segmentli düğme durur. Böylece panel kısa kalır ve uzun kaydırma gerekmez.
+Birden fazla alt bölümü olan panellerin üstünde Material 3 segmentli düğme durur; büyük yazıda ya da dar ekranda kelimeler
+bölünmez, düğmeler yatay kayar. Böylece panel kısa kalır ve uzun kaydırma gerekmez.
 İngilizce etiketler motorun kendi bölüm adlarıyla aynıdır (`crates/develop/src/controls.rs`: Light, Tone Curve, Color, Color Mixer,
 Color Grading, Effects, Vignette, Grain, Detail). Yeni eklediğimiz adlar (Presets, Crop, Masks, Retouch, Brightness) sıradan,
 betimleyici kelimelerdir; başka bir ürünün özellik adı kullanılmaz (`AGENTS.md` 22. madde, `docs/feature-names.md`).
@@ -159,6 +160,9 @@ Arayüzde sabit sayı yazılmaz.
 - **Çift dokunma = sıfırla:** varsayılana döner (`develop.resetControl`), hafif titreşim; TalkBack duyurusu
   EN "Exposure reset to 0.00" / TR "Pozlama sıfırlandı: 0,00" (değer değişken olduğu için Türkçe ek almayan bir cümle).
 - **Değere dokunma = sayı girişi:** değer metnine dokununca küçük bir sayı alanı açılır; aralık dışı değer motorun sınırına çekilir.
+  Değere çift dokunmak da sıfırlar; bu yüzden alan, çift dokunma süresi (yaklaşık 0,3 sn) dolunca açılır.
+- **Aynı anda tek slider:** biri tutulurken diğerleri yerinde kalır ve bırakılınca sıçramaz.
+- **Ekran kenarı:** ray şeridinde sistemin geri hareketi kapalıdır; en uçtaki tutamak sürüklenebilir.
 - **Titreşim:** sürüklerken varsayılan değerden geçerken ve uçlara gelince tek kısa tık. Ayarlar'dan kapatılabilir.
 - **Erişilebilirlik:** rolü slider, adı etiketiyle başlar, durum metni biçimli değerdir; TalkBack ile yukarı/aşağı kaydırma motorun
   adımı kadar değiştirir.
