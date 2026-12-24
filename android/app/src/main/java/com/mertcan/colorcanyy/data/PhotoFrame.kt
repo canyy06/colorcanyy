@@ -6,6 +6,8 @@ import com.mertcan.colorcanyy.engine.PointSpace
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 
 /** Where the photo on the screen lies on the whole one, which the tools count on: that one is not cropped, turned or bent straight. */
 data class PhotoFrame(
@@ -76,7 +78,10 @@ fun EditorInterface.frame(photoId: ULong, space: PointSpace): PhotoFrame {
     val isPlain = toPhoto(photoId, probes, space).zip(probes).all { (point, at) -> plain.onPhoto(at.x, at.y).run { abs(x - point.x) < 1e-5 && abs(y - point.y) < 1e-5 } }
     if (isPlain) return plain
     val onPhoto = toPhoto(photoId, grid(shown, CELLS), space)
-    val photo = CropRect(onPhoto.minOf { it.x }, onPhoto.minOf { it.y }, onPhoto.maxOf { it.x }, onPhoto.maxOf { it.y })
+    // a strong perspective has places far beside the photo in the empty corners of the screen
+    val photo = CropRect(
+        max(onPhoto.minOf { it.x }, shown.left), max(onPhoto.minOf { it.y }, shown.top), min(onPhoto.maxOf { it.x }, shown.right), min(onPhoto.maxOf { it.y }, shown.bottom),
+    )
     val onShown = toScreen(photoId, grid(photo, CELLS), space)
     return plain.copy(lens = Lens(Places(shown, onPhoto.map { PhotoPoint(it.x, it.y) }), Places(photo, onShown.map { it?.run { PhotoPoint(x, y) } })))
 }

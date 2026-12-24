@@ -67,8 +67,8 @@ class PhotoFrameTest {
 
     private fun import(name: String, bytes: ByteArray) = File(dir, name).apply { writeBytes(bytes) }.let { engine.importPhoto(it.path).photo.id }
 
-    private fun png(color: (x: Int, y: Int) -> Int) = ByteArrayOutputStream().also { out ->
-        Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).apply { for (x in 0 until width) for (y in 0 until height) setPixel(x, y, color(x, y)) }
+    private fun png(width: Int = WIDTH, height: Int = HEIGHT, color: (x: Int, y: Int) -> Int) = ByteArrayOutputStream().also { out ->
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { for (x in 0 until width) for (y in 0 until height) setPixel(x, y, color(x, y)) }
             .compress(Bitmap.CompressFormat.PNG, 100, out)
     }.toByteArray()
 
@@ -131,6 +131,20 @@ class PhotoFrameTest {
             // a finger that has left the photo does not have to be that exact
             check("$name, $space, beside", id, space, frame, points(-0.12, 1.12), 2e-3)
         }
+    }
+
+    /** A photo from another program can come with this. Its empty edges reach far away: the table is not for them. */
+    @Test
+    fun aPhotoInAStrongPerspectiveIsWhereTheEngineSaysToo() {
+        val id = import("tall.png", png(HEIGHT, WIDTH) { _, _ -> Color.GRAY })
+        for ((control, value) in listOf("vertical" to -80, "horizontal" to -80, "scale" to 50)) engine.execute(id, "develop.set", """{"control": "geometry.$control", "value": $value}""")
+        val frame = engine.frame(id, PointSpace.MASK)
+        assertTrue(frame.isBent)
+        val shown = points(0.0, 1.0)
+        val onPhoto = engine.toPhoto(id, shown, PointSpace.MASK)
+        val seen = shown.zip(onPhoto).filter { (_, point) -> point.x in 0.0..1.0 && point.y in 0.0..1.0 }
+        assertTrue("${seen.size}", seen.size > 20)
+        for ((at, point) in seen) assertNear("$point, to the screen", at, frame.onShown(PhotoPoint(point.x, point.y)), 1e-3)
     }
 
     /** With a correction as strong as this the corners of the photo are nowhere on the screen. */
