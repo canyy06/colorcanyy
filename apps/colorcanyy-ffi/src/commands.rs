@@ -55,6 +55,8 @@ pub(crate) const ALLOWED: &[(&str, Needs)] = &[
     ("redeye.add", Needs::Photo),
     ("redeye.delete", Needs::Photo),
     ("history.list", Needs::Photo),
+    ("history.previous", Needs::Photo),
+    ("history.next", Needs::Photo),
     ("history.restore", Needs::Photo),
 ];
 

@@ -99,3 +99,97 @@ fn an_empty_paste_keeps_the_steps_that_can_be_redone() {
     run(&editor, a, "develop.paste", json!({}));
     assert_eq!(history(&editor, a), (steps, json!(last_copied)));
 }
+
+#[test]
+fn undo_and_redo_touch_only_the_named_photo() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let a = import(&editor, &dir, "a.png", 1);
+    let b = import(&editor, &dir, "b.png", 2);
+    set(&editor, a, "light.exposure", 1.0);
+    set(&editor, b, "light.exposure", 2.0);
+    exec(&editor, None, "album.create", json!({"name": "Holiday"})).unwrap();
+    let c = import(&editor, &dir, "c.png", 3);
+    let (b_before, b_history) = (develop(&editor, b), history(&editor, b));
+
+    // the newest changes are the import, the album and the edit of b: none of them is what goes back
+    run(&editor, a, "history.previous", json!({}));
+    assert_eq!(develop(&editor, a).light.exposure, 0.0);
+    let first = exec(&editor, Some(a), "history.previous", json!({}));
+    assert!(matches!(first, Err(EditorError::InvalidRequest(_))), "{first:?}");
+    run(&editor, a, "history.next", json!({}));
+    assert_eq!(develop(&editor, a).light.exposure, 1.0);
+    let last = exec(&editor, Some(a), "history.next", json!({}));
+    assert!(matches!(last, Err(EditorError::InvalidRequest(_))), "{last:?}");
+
+    assert_eq!((develop(&editor, b), history(&editor, b)), (b_before, b_history));
+    let session = editor.session.lock().unwrap();
+    assert!(session.catalog.photo(PhotoId(c)).is_some_and(|p| p.in_library()));
+    assert_eq!(session.catalog.albums().count(), 1);
+}
+
+#[test]
+fn undo_does_not_bring_back_a_deleted_photo() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let a = import(&editor, &dir, "a.png", 1);
+    let b = import(&editor, &dir, "b.png", 2);
+    set(&editor, a, "light.exposure", 1.0);
+    editor.delete_photos(vec![b]).unwrap();
+    run(&editor, a, "history.previous", json!({}));
+    assert_eq!(editor.photos().unwrap().iter().map(|p| p.id).collect::<Vec<_>>(), [a]);
+}
+
+#[test]
+fn every_kind_of_edit_is_one_step_and_goes_back_whole() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let a = import(&editor, &dir, "a.png", 1);
+    let preset = {
+        let session = editor.session.lock().unwrap();
+        session.presets.iter().next().unwrap().id.clone()
+    };
+    let edits: [(&str, &[(&str, Value)]); 6] = [
+        (
+            "drag",
+            &[
+                ("develop.beginInteraction", json!({"label": "Exposure"})),
+                ("develop.set", json!({"control": "light.exposure", "value": 0.5})),
+                ("develop.set", json!({"control": "light.exposure", "value": 1.0})),
+                ("develop.endInteraction", json!({})),
+            ],
+        ),
+        ("preset", &[("preset.apply", json!({"id": preset}))]),
+        ("crop", &[("crop.set", json!({"rect": [0.0, 0.0, 0.5, 0.5]}))]),
+        ("rotation", &[("photo.rotateRight", json!({}))]),
+        ("mask", &[("mask.add", json!({"kind": "linear"}))]),
+        ("spot", &[("spot.add", json!({"points": [[0.4, 0.4]], "size": 0.1}))]),
+    ];
+    let steps = || history(&editor, a).0.as_array().unwrap().len();
+    for (kind, commands) in edits {
+        let (before, count) = (develop(&editor, a), steps());
+        for (command, params) in commands {
+            run(&editor, a, command, params.clone());
+        }
+        let after = develop(&editor, a);
+        assert_ne!(after, before, "{kind}");
+        // the first edit also lists the state the photo came in with
+        assert_eq!(steps(), count.max(1) + 1, "{kind}");
+        run(&editor, a, "history.previous", json!({}));
+        assert_eq!(develop(&editor, a), before, "{kind}");
+        run(&editor, a, "history.next", json!({}));
+        assert_eq!(develop(&editor, a), after, "{kind}");
+    }
+}
+
+#[test]
+fn undo_still_works_after_the_app_was_closed() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let a = import(&editor, &dir, "a.png", 1);
+    set(&editor, a, "light.exposure", 1.0);
+    drop(editor);
+    let editor = dir.open();
+    run(&editor, a, "history.previous", json!({}));
+    assert_eq!(develop(&editor, a).light.exposure, 0.0);
+}

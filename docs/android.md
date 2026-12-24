@@ -232,8 +232,8 @@ sealed class EditorException(message: String) : Exception(message) {
   dosyanın uzantısı jpg, jpeg, png, webp, tif ya da tiff ise `Corrupt`, değilse `Unsupported` olur. Boyut, pikseller açılmadan önce dosya
   başlığından okunur. Sınırın değeri düşük bellekli emülatörde ölçülerek seçilecek.
 - Şimdiki sınırlar (geçici, `limits.rs`): dosya en çok RAM/16 (en fazla 512 MiB), piksel sayısı en çok RAM/60 (en fazla 150 milyon).
-- Kayıt diske yazılamazsa fotoğraf eklenmez ve `Internal` döner; `importPhoto` hiçbir zaman `NotSaved` vermez.
 - Çoklu seçimde Kotlin dosyaları tek tek verir; ilerleme çubuğu ve hata listesi böylece Kotlin'de kalır.
+- Kayıt diske yazılamazsa fotoğraf eklenmez ve `Internal` döner; `importPhoto` hiçbir zaman `NotSaved` vermez.
 - `photos()` fotoğrafları eklenme sırasına göre, yeniden eskiye verir. `width` ve `height`, yönü düzeltilmiş özgün boyuttur;
   uygulamada yapılan döndürme ve kırpmayı yansıtmaz.
 - `revision`, fotoğrafın görünümünü değiştiren her düzenlemede değişir: ayar, preset, kırpma, döndürme, maske, rötuş ve bunların geri
@@ -305,8 +305,8 @@ silinen fotoğraf geri gelmez, uygulama yeniden açılınca da çalışır. Dü�
 uzunluğundan bulunur.
 
 - Favori ve albüm değişiklikleri bu geçmişe girmez, yani geri al düğmesi onları geri almaz.
-- Kod okunarak çıkarıldı, denenmedi. Faz 3'ün ilk işi bunu testle doğrulamak: sürükleme, preset, kırpma, döndürme, maske ve rötuş birer adım
-  olmalı.
+- Testle doğrulandı (`history_tests.rs`): geri al yalnızca adı verilen fotoğrafı etkiler; sürükleme, preset, kırpma, döndürme, maske ve rötuş
+  birer adımdır. Geri alınacak ya da yinelenecek adım yoksa komut `InvalidRequest` verir.
 
 ### 6.4 Sonraki fazlarda eklenecekler
 
@@ -314,7 +314,7 @@ Komutların hepsi motorda var; yazıldıkları fazda izin listesine girer.
 
 | Faz | Eklenecek |
 |---|---|
-| 3 | `controls()`, `PreviewRequest.before`, yakınlaştırılmış bölge önizlemesi, `develop.get`, `history.previous`, `history.next` |
+| 3 | `controls()`, `PreviewRequest.before`, yakınlaştırılmış bölge önizlemesi, `develop.get` (`history.previous` ve `history.next` eklendi) |
 | 4 | `PreviewRequest.applyCrop`, `crop.rotateAspect` |
 | 5 | Preset listesi ve küçük resmi, `preset.import` (Faz 2 köprüsünde kapalı), `preset.rename`, `preset.delete` |
 | 6 | `mask.rename`, `mask.component` (maskeden tek bileşen silme) |
