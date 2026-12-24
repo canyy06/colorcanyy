@@ -432,8 +432,10 @@ class SlidersTest {
         for (forward in listOf(true, false)) {
             for (attempt in 1..12) {
                 Screen.find(text)?.takeIf { it.there && it.bounds.height() > 40 * density }?.let { return it }
-                if (!Screen.scroll(forward)) break
+                val moved = Screen.scroll(forward)
                 SystemClock.sleep(600) // a finger that comes down on a moving list only stops it
+                Screen.lookAgain()
+                if (!moved && Screen.find(text) == null) break
             }
         }
         return Screen.await(text)
@@ -549,5 +551,8 @@ class SlidersTest {
         Screen.await("Orta tonlar sıfırlandı")
         scrollTo("Karışım, Bütün bölgeler")
         scrollTo("Denge, Bütün bölgeler")
+    }
+        val rim = contrast(Rect(x - dp(2), y - dp(2), x + dp(2), y + dp(2)), PANEL)
+        assertTrue("the rim has $rim", rim >= 3)
     }
 }

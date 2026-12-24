@@ -163,6 +163,11 @@ object Screen {
         return nodes().any { it.perform(action) }
     }
 
+    /** What scrolled by itself can still be missing from Android's copy of the screen. */
+    fun lookAgain() {
+        if (android.os.Build.VERSION.SDK_INT >= 34) InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
+    }
+
     fun find(text: String): Node? = nodes().firstOrNull { node -> node.texts.any { it == text } }
 
     fun await(text: String): Node = awaitThat("\"$text\"") { find(text) }
