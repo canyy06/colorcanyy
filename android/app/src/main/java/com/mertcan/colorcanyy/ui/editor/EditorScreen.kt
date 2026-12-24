@@ -147,7 +147,8 @@ fun EditorScreen(
             if (maxWidth > maxHeight) {
                 Row {
                     BoxWithConstraints(Modifier.weight(1f)) {
-                        val width = min(size.width, maxWidth / 2)
+                        // a color wheel and room to scroll beside it at least
+                        val width = min(size.width, (maxWidth / 2).coerceAtLeast(160.dp))
                         Row {
                             Photo(state, snackbars, viewModel::fit, Modifier.weight(1f).fillMaxHeight())
                             panel(Modifier.width(width).fillMaxHeight())
