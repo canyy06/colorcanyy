@@ -321,6 +321,26 @@ class RetouchTest : EditorOnScreen() {
         assertEquals(before, engineSpots())
     }
 
+    /** Two fingers: one holds the slider, the other one taps on the next spot. */
+    @Test
+    fun aSliderThatIsHeldDoesNotChangeTheNextSpot() {
+        open(Section.Retouch, wall()) { for (x in listOf(0.3, 0.7)) engine.execute(id, "spot.add", """{"mode": "heal", "points": [[$x, 0.5]], "size": 0.02}""") }
+        val before = awaitSpots(2)
+        awaitPlaced()
+        instrumentation.runOnMainSync {
+            viewModel.select(0)
+            assertTrue(viewModel.drag(SPOT_SIZE, 60.0))
+            viewModel.select(1)
+            assertFalse(viewModel.drag(SPOT_SIZE, 61.0))
+            viewModel.endDrag(SPOT_SIZE)
+        }
+        Screen.awaitThat("the first one is larger") { true.takeIf { steps() == 3 } }
+        assertEquals(before[1], awaitSpots(2)[1])
+        instrumentation.runOnMainSync { assertTrue("the next finger does", viewModel.drag(SPOT_SIZE, 61.0)) }
+        instrumentation.runOnMainSync { viewModel.endDrag(SPOT_SIZE) }
+        Screen.awaitThat("the second one is larger") { true.takeIf { steps() == 4 } }
+    }
+
     /** The tool was open the last time, and what it has of its own is there before the photo is. */
     @Test
     fun tryingAgainReadsEverythingThatWasMissed() {

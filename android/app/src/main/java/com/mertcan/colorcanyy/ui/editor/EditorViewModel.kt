@@ -763,7 +763,7 @@ class EditorViewModel(
         if (mode == retouch.mode || shuffling.get() > 0) return
         // spots can be made into each other
         if (selected == null || retouch.spot == null || mode == RetouchMode.RedEye) {
-            endDrag()
+            cutDrag()
             return _state.update { it.copy(retouch = it.retouch.copy(mode = mode, selected = null)).withLocal() }
         }
         editSpots(null, { it.copy(mode = mode, spots = it.spots.mapIndexed { index, spot -> if (index == selected) spot.copy(mode = mode) else spot }) }) {
@@ -774,7 +774,8 @@ class EditorViewModel(
     /** One of the spots, or of the eyes in their mode; null for none. */
     fun select(index: Int?) {
         if (shuffling.get() > 0) return
-        endDrag()
+        // a finger that still holds a slider would go on with that of the other one
+        cutDrag()
         _state.update {
             val retouch = it.retouch.copy(selected = index)
             it.copy(retouch = retouch.copy(mode = retouch.spot?.mode ?: retouch.mode)).withLocal()
