@@ -1,8 +1,9 @@
 //! What an export must not carry out of the phone, must not leave behind, and must not attempt.
 
 use crate::tests::Scratch;
-use crate::{Editor, EditorError, ExportFormat, ExportListener, ExportMetadata, ExportSettings, ExportStage, ExportedFile};
+use crate::{Editor, EditorError, ExportFormat, ExportListener, ExportMetadata, ExportSettings, ExportStage, ExportedFile, limits};
 use lightcraft_codecs::{ChromaSubsampling, EncodeImage, EncodeMeta, Samples, encode_jpeg, encode_png};
+use lightcraft_engine::catalog::PhotoId;
 use lightcraft_meta::{Metadata, extract, write_exif};
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -212,9 +213,11 @@ fn check_limit(editor: &Editor, dir: &Scratch, id: u64) -> u32 {
 #[test]
 fn an_export_larger_than_the_memory_is_refused_at_the_advertised_size() {
     let dir = Scratch::new();
-    let small_phone = || Editor::open(dir.path().to_str().unwrap().into(), 16 << 20).unwrap();
+    let small_phone = || Editor::open(dir.path().to_str().unwrap().into(), 32 << 20).unwrap();
     let editor = small_phone();
     let id = import(&editor, &dir, 520, 520);
+    let untouched = editor.session.lock().unwrap().catalog.photo(PhotoId(id)).map(|p| limits::bytes_per_output_pixel(&p.develop));
+    assert_eq!(untouched, Some(30), "a photo as it was imported counts as edited");
     let whole = check_limit(&editor, &dir, id);
     // a tight crop needs the source at more than twice the output's size
     set(&editor, id, "crop.set", json!({"rect": [0.3, 0.3, 0.7, 0.7]}));
@@ -232,7 +235,7 @@ fn an_export_larger_than_the_memory_is_refused_at_the_advertised_size() {
 #[test]
 fn the_advertised_size_holds_where_the_source_changes() {
     let dir = Scratch::new();
-    let editor = Editor::open(dir.path().to_str().unwrap().into(), 16 << 20).unwrap();
+    let editor = Editor::open(dir.path().to_str().unwrap().into(), 32 << 20).unwrap();
     let id = import(&editor, &dir, 3000, 90);
     check_limit(&editor, &dir, id);
 }

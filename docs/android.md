@@ -266,11 +266,11 @@ sealed class EditorException(message: String) : Exception(message) {
 - **İlerleme yüzde değil, aşamadır.** Motor tek bir fotoğrafın içinde ilerleme bildirmiyor.
 - **İptal, başlamış render'ı durdurmaz.** `onStage` `false` dönünce bir sonraki aşamaya geçilmez, dosya yazılmaz ve `Cancelled` fırlatılır.
   Arayüz sayfayı hemen kapatabilir, ama iş bitene kadar işlemci ve bellek kullanımda kalır; bu sırada yeni dışa aktarma başlatılmaz.
-- **Bellek:** Motorun kendi notuna göre 24 MP'lik tam boy dışa aktarma yaklaşık 1,2 GB, uzun kenarı 2048 olan yaklaşık 150 MB ister
-  (`crates/engine/src/export/prepare.rs`, `render_weight`). Motorun bellek denetimi Android'de çalışmaz, çünkü RAM miktarını okuyamıyor.
+- **Bellek:** Gereken miktar düzenlemeye göre değişir (6.9): 24 MP'lik tam boy, düzenlenmemiş JPEG'de 0,9 GiB, RAW'da ya da ayrıntı ve maske
+  ayarlarıyla 1,8 GiB'a kadar. Motorun bellek denetimi Android'de çalışmaz, çünkü RAM miktarını okuyamıyor.
   Denetimi köprü yapar: sığmıyorsa başlamadan `OutOfMemory` verir. Bu durumda uygun mesaj "daha küçük bir boyut seç" olmalı.
 - `maxExportLongEdge`, bu fotoğrafın geçerli kırpmasıyla cihazın belleğine sığan en büyük uzun kenarı verir; `null`, tam boyutun sığdığı
-  anlamına gelir; hiçbir boyut sığmıyorsa `0` döner. Denetim (geçici): kaynak piksel × 12 + çıktı pikseli × 36 ≤ RAM/4. Aynı denetimi `exportPhoto` da kullanır, yani izin verilen bir boyut bu denetimden dönmez. Dışa aktarma sayfası her
+  anlamına gelir; hiçbir boyut sığmıyorsa `0` döner. Denetim: 6.9'daki hesap ≤ RAM/4 (sınır geçici). Değer düzenlemeyle de değişir. Aynı denetimi `exportPhoto` da kullanır, yani izin verilen bir boyut bu denetimden dönmez. Dışa aktarma sayfası her
   açıldığında çağrılır; sığmayan boyutlar baştan kapatılır, özel boyutun üst sınırı da bu değerdir. Render sırasında bellek yine de
   yetmeyebilir.
 - Diskte yer yoksa `StorageFull`.
@@ -357,6 +357,29 @@ bellek, sürecin ölçüm sırasındaki tepe değeridir (`VmHWM`).
 - Cihaz testleri: 14 testin 14'ü geçti (Mert'in `EditorContractTest`'i gerçek köprüyle).
 - **Ölçülmedi:** dik fotoğraf (3:4 önizleme 1080×1440, piksel sayısı yaklaşık iki kat), gerçek çekim (yapay dosyalar çok küçük, içe aktarma
   iyimser), RAW, 4 GB'lık cihaz ya da emülatör. Sınırlar bu yüzden geçici.
+
+### 6.9 Dışa aktarmanın bellek hesabı (2026-12-24)
+
+Bilgisayarda, her bellek ayırmayı sayan geçici bir programla ölçüldü (6-50 MP; JPEG, PNG, WebP, DNG). Telefonda ölçülen sürecin tepesi daha
+yüksektir: uygulamanın kendi belleği üstüne eklenir.
+
+Hesap, iki adımın büyüğüdür (`limits.rs`, `export_bytes`):
+
+- Çözme: kaynak piksel × 24. Dik çekilmiş fotoğraf döndürülürken bellekte iki kopya durur. Eski hesap tek kopya sayıyordu: 24 MP dik fotoğraf
+  2048 px'e aktarılırken 370 MiB hesaplanıyor, 537 MiB kullanılıyordu.
+- İşleme: kaynak piksel × 12 + çıktı pikseli × katsayı.
+
+| Düzenleme | Katsayı | 24 MP tam boy, ölçülen |
+|---|---|---|
+| Yok, pozlama, kontrast, beyazlar, siyahlar, renk, eğri, vinyet, gren, kırpma, geometri | 30 | 910 MiB |
+| Bunlarla birlikte Parlak Alanlar ya da Gölgeler | 50 | 1,4 GiB |
+| Diğer hepsi (netlik, doku, ayrıntı, maske, rötuş, saçak giderme) ve bütün RAW'lar | 82 | 1,8 GiB |
+
+- Uzun kenarı 1280'e kadar olan dışa aktarmalar hesaptan fazlasını isteyebilir (en çok 390 MiB ölçüldü), ama fotoğrafı ekranda açmak da aynı
+  belleği ister.
+- **Denendi, eklenmedi:** çıktıyı yatay parçalar halinde işlemek. Belleği yarıya indiriyor, ama Parlak Alanlar, Gölgeler, netlik ve pus giderme
+  geniş bir komşuluğa baktığı için sert kenarlı fotoğrafta parça sınırında 15/255'e varan fark kalıyor. Farkı yok edecek kadar geniş pay,
+  kazancın çoğunu geri alıyor.
 
 ## 7. Sürümler (2026-12-18'de resmi depolardan okundu)
 

@@ -1,5 +1,6 @@
 //! Writing a photo out as a JPEG, PNG or WebP file.
 
+use crate::preview::trim;
 use crate::{Editor, EditorError, catch, check_photo, limits};
 use lightcraft_engine::Session;
 use lightcraft_engine::catalog::PhotoId;
@@ -91,7 +92,8 @@ impl Editor {
         let job = session.export_job(id, w, h, OutputSpace::Srgb, OutputDepth::U8).map_err(EditorError::Corrupt)?;
         let edge = (job.level.max_edge() as u128).min(long);
         let source = u64::try_from(full * edge * edge / (long * long)).unwrap_or(u64::MAX);
-        Ok(limits::export_fits(self.device_ram_bytes, source, (w as u64).saturating_mul(h as u64)))
+        let bytes = limits::export_bytes(source, (w as u64).saturating_mul(h as u64), &job.settings);
+        Ok(limits::export_fits(self.device_ram_bytes, bytes))
     }
 }
 
@@ -151,6 +153,8 @@ impl Editor {
                 if !self.export_fits(&mut session, PhotoId(photo_id), &o)? {
                     return Err(EditorError::OutOfMemory("not enough memory for this size; choose a smaller one".into()));
                 }
+                // what the photos looked at before left in memory would come on top
+                trim(&mut session);
                 prepare_export(&mut session, PhotoId(photo_id), &o, 1).map_err(EditorError::Corrupt)?
             };
             go_on(ExportStage::Rendering)?;
