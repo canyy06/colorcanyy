@@ -78,6 +78,16 @@ class EditorScreenTest {
         Screen.await("Saved to gallery")
     }
 
+    /** The message about the last one is no reason to wait. */
+    @Test
+    @SdkSuppress(minSdkVersion = 29)
+    fun theNextExportCanStartWhileTheMessageIsUp() {
+        open()
+        saveToGallery()
+        Screen.await("Export").click()
+        Screen.await("Save to gallery")
+    }
+
     @Test
     @SdkSuppress(minSdkVersion = 29)
     fun theMessageGoesByItself() {

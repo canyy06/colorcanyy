@@ -52,6 +52,11 @@ fun EditorScreen(viewModel: EditorViewModel, exportViewModel: ExportViewModel, o
     val snackbars = remember { SnackbarHostState() }
     var exporting by rememberSaveable { mutableStateOf(false) }
 
+    val startExport = {
+        snackbars.currentSnackbarData?.dismiss() // the sheet waits for the message about the last export
+        exporting = true
+    }
+
     if (state.gone) LaunchedEffect(Unit) { onBack() }
 
     Scaffold(
@@ -59,7 +64,7 @@ fun EditorScreen(viewModel: EditorViewModel, exportViewModel: ExportViewModel, o
             TopAppBar(
                 title = {},
                 navigationIcon = { IconAction(R.drawable.ic_arrow_back, R.string.back, onClick = onBack) },
-                actions = { TextButton({ exporting = true }, enabled = state.photo != null) { Text(stringResource(R.string.export)) } },
+                actions = { TextButton(startExport, enabled = state.photo != null) { Text(stringResource(R.string.export)) } },
             )
         },
         snackbarHost = { SnackbarHost(snackbars) },
@@ -95,11 +100,6 @@ private fun Loading(isRaw: Boolean) {
     }
 }
 
-@Composable
-private fun ErrorDialog(error: EditorException, onRetry: () -> Unit, onBack: () -> Unit) {
-    // trying again cannot help with a file that is damaged, too large or of an unknown kind
-    val final = error is EditorException.Corrupt || error is EditorException.TooLarge || error is EditorException.Unsupported
-    AlertDialog(
 /** A thin line over the photo, once a new preview takes long. */
 @Composable
 private fun Refreshing(modifier: Modifier) {
@@ -111,6 +111,11 @@ private fun Refreshing(modifier: Modifier) {
     if (slow) LinearProgressIndicator(modifier.fillMaxWidth().clearAndSetSemantics { })
 }
 
+@Composable
+private fun ErrorDialog(error: EditorException, onRetry: () -> Unit, onBack: () -> Unit) {
+    // trying again cannot help with a file that is damaged, too large or of an unknown kind
+    val final = error is EditorException.Corrupt || error is EditorException.TooLarge || error is EditorException.Unsupported
+    AlertDialog(
         onDismissRequest = onBack,
         text = { Text(stringResource(error.text)) },
         confirmButton = { if (!final) TextButton(onRetry) { Text(stringResource(R.string.try_again)) } },
