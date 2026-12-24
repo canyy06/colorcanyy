@@ -136,14 +136,14 @@ fun NumberDialog(control: Control, onDone: (Double) -> Unit, onClose: () -> Unit
     LaunchedEffect(Unit) { focus.requestFocus() }
     AlertDialog(
         onDismissRequest = onClose,
-        title = {
-            Section.entries.flatMap { it.groups.asList() }.forEach { group ->
-                group.sliders.firstOrNull { it.id == spec.id }?.let { Text(fullName(it, group)) }
-            }
-        },
         text = {
             OutlinedTextField(
                 value = field,
+                label = {
+                    Section.entries.flatMap { it.groups.asList() }.forEach { group ->
+                        group.sliders.firstOrNull { it.id == spec.id }?.let { Text(fullName(it, group)) }
+                    }
+                },
                 onValueChange = { field = it },
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 // many number keyboards have no minus key
@@ -161,7 +161,7 @@ fun NumberDialog(control: Control, onDone: (Double) -> Unit, onClose: () -> Unit
                         ) { Text("±") }
                     }
                 },
-                supportingText = { Text(stringResource(R.string.value_range, spec.format(spec.min, locale), spec.format(spec.max, locale))) },
+                supportingText = { Text(stringResource(if (number == null) R.string.value_invalid else R.string.value_range, spec.format(spec.min, locale), spec.format(spec.max, locale))) },
                 isError = number == null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { done() }),

@@ -103,6 +103,7 @@
     <string name="reset_done">%1$s sıfırlandı: %2$s</string>
     <string name="type_value">Değer yaz</string>
     <string name="value_range">%1$s ile %2$s arası</string>
+    <string name="value_invalid">%1$s ile %2$s arasında bir sayı yaz</string>
     <string name="change_sign">İşareti değiştir</string>
 
     <string name="tool_light">Işık</string>

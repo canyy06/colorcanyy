@@ -113,6 +113,7 @@
     <string name="reset_done">%1$s reset to %2$s</string>
     <string name="type_value">Type a value</string>
     <string name="value_range">From %1$s to %2$s</string>
+    <string name="value_invalid">Type a number from %1$s to %2$s</string>
     <string name="change_sign">Change sign</string>
 
     <string name="tool_light">Light</string>

@@ -300,4 +300,27 @@ class SlidersTest {
         // nor does it stay for someone who reads the screen later
         Screen.awaitThat("the announcement to go") { true.takeIf { Screen.find(announcement) == null } }
     }
+
+    @Test
+    fun theNumberFieldKeepsTheKeyboardWhenThePhoneTurns() {
+        open()
+        // through the app's own way in, which keeps what was open
+        Screen.await("Exposure").act("Type a value")
+        Screen.awaitThat("the number field") { Screen.nodes().firstOrNull { it.editable && it.focused } }
+        var landscape = false
+        scenario!!.onActivity { landscape = it.resources.configuration.screenWidthDp > it.resources.configuration.screenHeightDp }
+        assertFalse(landscape)
+        instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_90)
+        try {
+            Screen.awaitThat("the turned screen") {
+                scenario!!.onActivity { landscape = it.resources.configuration.screenWidthDp > it.resources.configuration.screenHeightDp }
+                true.takeIf { landscape }
+            }
+            show()
+            Screen.awaitThat("the field with the keyboard") { Screen.nodes().firstOrNull { it.editable && it.focused } }
+            Screen.await("OK")
+        } finally {
+            instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
+        }
+    }
 }
