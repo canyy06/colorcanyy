@@ -261,24 +261,28 @@ Arayüzde sabit sayı yazılmaz.
 - Nokta eğrisi: kare düzenleme alanı (panel yüksekliğine göre en az 160dp; sığmazsa panel kayar), köşegen taban çizgisi, ızgara.
   Boş yere dokunmak nokta ekler; nokta sürüklenir; noktaya çift dokunmak ya da kutunun dışına sürüklemek siler. Seçili noktanın giriş
   ve çıkış değeri sayı olarak yazılır. "Eğriyi sıfırla" düğmesi.
+- Köprü eğrinin noktalarını ve çizimini henüz vermiyor (2026-12-24). O gelene kadar yalnızca dört parametrik slider görünür; kanal
+  çipleri, eğri resmi ve nokta eğrisi görünmez.
 
 ### 4.4 Renk
 
 **Temel:**
 
-- Siyah-beyaz anahtarı (`develop.treatment`), en üstte.
+- Siyah-beyaz anahtarı (`develop.treatment`), en üstte. Köprü o anki durumu henüz okutmuyor (2026-12-24); gelene kadar anahtar ve gri
+  tonu karıştırıcısı görünmez.
 - Beyaz dengesi: Sıcaklık, Renk tonu ve damlalık düğmesi. RAW'da sıcaklık Kelvin'dir (2000–50000 K); JPEG ve PNG'de motorun göreli
   ölçeği kullanılır. Bu fark arayüzde birimle görünür ("5500 K" ya da "+12").
   - Damlalık: düğmeye basınca tuvalde büyüteç açılır, parmak kalkınca o nokta nötr kabul edilir (`develop.wbPick`). Geri ya da düğmeye
     tekrar basmak iptal eder. Yardım satırı: EN "Tap something that should be neutral grey" / TR "Nötr gri olması gereken bir yere dokun".
 - Canlılık, Doygunluk.
 
-**Karıştırıcı:** 8 bant seçici: Kırmızı, Turuncu, Sarı, Yeşil, Su yeşili, Mavi, Mor, Macenta. Her bant renkli bir daire ve altında adın
-kısaltmasıdır; seçili olanın etrafında halka vardır. Seçili bandın üç slider'ı: Ton, Doygunluk, Parlaklık (`mixer.<bant>.hue|sat|lum`).
+**Karıştırıcı:** 8 bant seçici: Kırmızı, Turuncu, Sarı, Yeşil, Su yeşili, Mavi, Mor, Macenta. Her bant renkli bir daire ve altında tam
+adıdır (kısaltma yok; dar ekranda ve büyük yazıda sıra yatay kayar); seçili olanın etrafında halka vardır. Seçili bandın üç slider'ı: Ton, Doygunluk, Parlaklık (`mixer.<bant>.hue|sat|lum`).
 Siyah-beyaz açıksa bu bölüm aynı bantlarla gri tonu karıştırıcısına döner (`bw.<bant>`), başlık "Gri tonu karıştırıcı" olur.
 
 **Derecelendirme:** bölge çipleri: Gölgeler / Orta tonlar / Açık tonlar. Seçili bölge için renk tekerleği: açı tonu, merkeze uzaklık
-doygunluğu belirler; puck sürüklenir, çift dokunma bölgeyi sıfırlar. Tekerleğin altında aynı bölgenin Ton, Doygunluk ve Parlaklık
+doygunluğu belirler. Puck, slider'lar gibi göreli sürüklenir: dokunmak onu atlatmaz. Bir sürükleme ton ve doygunluğu tek geri alma
+adımında değiştirir; doygunluk sıfıra inince ton korunur. Çift dokunma bölgenin üç değerini birlikte sıfırlar. Tekerleğin altında aynı bölgenin Ton, Doygunluk ve Parlaklık
 slider'ları durur; bunlar hem hassas ayar hem de erişilebilir yoldur. En altta bütün bölgeler için Karışım ve Denge
 (`grading.blending`, `grading.balance`).
 

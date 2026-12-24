@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -56,17 +57,35 @@ import kotlinx.coroutines.delay
 
 /** The sliders of [section], and the buttons for the other sections of its tool. */
 @Composable
-fun ToolPanel(section: Section, controls: Map<String, Control>, actions: SliderActions, onSection: (Section) -> Unit, modifier: Modifier = Modifier) {
+fun ToolPanel(
+    section: Section,
+    controls: Map<String, Control>,
+    actions: SliderActions,
+    onSection: (Section) -> Unit,
+    modifier: Modifier = Modifier,
+    /** Which of the section's choices is open. */
+    chosen: Int = 0,
+    onChosen: (Int) -> Unit = {},
+) {
     val locale = LocalConfiguration.current.locales[0]
     val resources = LocalResources.current
     var announcement by remember { mutableStateOf("") }
-    /** The slider the announcement is about. */
-    var announced by remember { mutableStateOf<String?>(null) }
+    /** The adjustments the announcement is about. */
+    var announced by remember { mutableStateOf(emptySet<String>()) }
     // cleared once it was read out or is not true any more: the same words again would be no change to announce
-    val outdated = controls[announced]?.let { it.value != it.spec.default } == true
+    val outdated = announced.any { id -> controls[id]?.let { it.value != it.spec.default } == true }
     LaunchedEffect(announcement, outdated) {
         if (!outdated) delay(3000)
         announcement = ""
+    }
+
+    fun announcing(done: String) = object : SliderActions by actions {
+        override fun reset(ids: Set<String>): Boolean {
+            if (!actions.reset(ids)) return false
+            announced = ids
+            announcement = done
+            return true
+        }
     }
 
     Column(modifier) {
@@ -92,8 +111,20 @@ fun ToolPanel(section: Section, controls: Map<String, Control>, actions: SliderA
         }
         key(section) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = Spacing.small)) {
-                section.groups.forEach { group ->
-                    val title = group.title?.let { stringResource(it) }
+                val choice = section.choices.getOrNull(chosen)
+                if (choice != null) {
+                    GroupPicker(section.choices, BandColors.takeIf { section == Section.Mixer }, chosen, onChosen)
+                    val region = stringResource(checkNotNull(choice.title))
+                    val (hue, saturation) = choice.sliders.map { controls[it.id] }
+                    if (section == Section.Grading && hue != null && saturation != null) {
+                        val actionsForAll = announcing(resources.getString(R.string.region_reset, region))
+                        val all = choice.sliders.map { it.id }.toSet()
+                        val name = stringResource(R.string.color_wheel, region)
+                        ColorWheel(name, hue, saturation, all, locale, actionsForAll, Modifier.align(Alignment.CenterHorizontally).padding(vertical = Spacing.small))
+                    }
+                }
+                (listOfNotNull(choice) + section.groups).forEach { group ->
+                    val title = group.title?.takeIf { group !== choice }?.let { stringResource(it) }
                     if (title != null) {
                         Text(
                             title,
@@ -105,15 +136,9 @@ fun ToolPanel(section: Section, controls: Map<String, Control>, actions: SliderA
                     group.sliders.forEach { slider ->
                         val control = controls[slider.id] ?: return@forEach
                         val fullName = fullName(slider, group)
-                        val announcing = object : SliderActions by actions {
-                            override fun reset(id: String): Boolean {
-                                if (!actions.reset(id)) return false
-                                announced = id
-                                announcement = resources.getString(R.string.reset_done, fullName, control.spec.format(control.spec.default, locale))
-                                return true
-                            }
-                        }
-                        ValueSlider(stringResource(slider.name), control, locale, announcing, fullName = fullName)
+                        val done = resources.getString(R.string.reset_done, fullName, control.spec.format(control.spec.default, locale))
+                        // a finger or key that holds one band's slider has nothing to do with the next band's
+                        key(slider.id) { ValueSlider(stringResource(slider.name), control, locale, announcing(done), fullName = fullName) }
                     }
                 }
             }
@@ -158,7 +183,7 @@ fun NumberDialog(control: Control, onDone: (Double) -> Unit, onClose: () -> Unit
             OutlinedTextField(
                 value = field,
                 label = {
-                    Section.entries.flatMap { it.groups.asList() }.forEach { group ->
+                    Section.entries.flatMap { it.choices + it.groups }.forEach { group ->
                         group.sliders.firstOrNull { it.id == spec.id }?.let { Text(fullName(it, group)) }
                     }
                 },

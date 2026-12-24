@@ -249,7 +249,7 @@ class SlidersTest {
     fun aTabOpensWhereItWasLeft() {
         open()
         assertTrue(Screen.await("Light").control().selected)
-        for (notReady in listOf("Presets", "Crop", "Masks", "Retouch", "Curve", "Brightness")) assertNull(Screen.find(notReady))
+        for (notReady in listOf("Presets", "Crop", "Masks", "Retouch", "Brightness")) assertNull(Screen.find(notReady))
         Screen.await("Effects").click()
         Screen.await("Dehaze")
         Screen.await("Grain").click()
@@ -425,5 +425,129 @@ class SlidersTest {
                 assertTrue("$word at $width: $button", button.width() >= paint.measureText(word) + 24 * density)
             }
         }
+    }
+
+    /** What is outside the open part of the panel is not on the screen. */
+    private fun scrollTo(text: String): Screen.Node {
+        for (forward in listOf(true, false)) {
+            for (attempt in 1..12) {
+                Screen.find(text)?.takeIf { it.there && it.bounds.height() > 40 * density }?.let { return it }
+                if (!Screen.scroll(forward)) break
+                SystemClock.sleep(600) // a finger that comes down on a moving list only stops it
+            }
+        }
+        return Screen.await(text)
+    }
+
+    private fun wheel(region: String = "Shadows") = Screen.await("Color wheel, $region")
+
+    private fun shown(control: String) = viewModel.state.value.controls.getValue(control).value
+
+    @Test
+    fun eachBandOfTheMixerHasItsOwnSliders() {
+        open()
+        Screen.await("Color").click()
+        Screen.await("Mixer").click()
+        assertTrue(Screen.await("Red").control().checked)
+        Screen.await("Hue, Red")
+        Screen.await("Green").click()
+        scrollTo("Saturation, Green").setProgress(40f)
+        awaitEngine(40.0, "mixer.green.sat")
+        assertEquals(0.0, engineHas("mixer.red.sat"), 0.0)
+        Screen.await("Blue").click()
+        assertTrue("0" in scrollTo("Saturation, Blue").texts)
+
+        // the open band stays when the phone turns
+        scenario!!.recreate()
+        show()
+        scrollTo("Luminance, Blue")
+        scrollTo("Green").click()
+        assertTrue("+40" in scrollTo("Saturation, Green").texts)
+    }
+
+    @Test
+    fun aFingerOnTheWheelSetsHueAndSaturationInOneStep() {
+        sections = listOf(Section.Grading)
+        open(slider = "Midtones")
+        val before = steps()
+        val bounds = wheel().bounds
+        Screen.tap(bounds.left + 30, bounds.centerY())
+        SystemClock.sleep(500)
+        assertEquals("a tap changes nothing", 0.0, engineHas("grading.shadows.sat"), 0.0)
+
+        val finger = Screen.Finger(bounds.exactCenterX(), bounds.exactCenterY())
+        finger.move(dx = 0f, dy = -40 * density)
+        finger.lift()
+        Screen.awaitThat("the step") { true.takeIf { steps() == before + 1 } }
+        assertEquals("up is a yellow green", 90.0, engineHas("grading.shadows.hue"), 3.0)
+        val saturation = engineHas("grading.shadows.sat")
+        assertTrue("$saturation", saturation > 10 && saturation < 70)
+        assertEquals(0.0, engineHas("grading.midtones.sat"), 0.0)
+        assertTrue("%.0f".format(saturation) in scrollTo("Saturation, Shadows").texts)
+
+        // far past the rim is the strongest there is
+        scrollTo("Color wheel, Shadows")
+        val again = wheel().finger()
+        again.move(dx = 300 * density)
+        again.lift()
+        awaitEngine(100.0, "grading.shadows.sat")
+        assertEquals(before + 2, Screen.awaitThat("the second step") { steps().takeIf { it > before + 1 } })
+    }
+
+    @Test
+    fun aDoubleTapOnTheWheelResetsItsRegionOnly() {
+        sections = listOf(Section.Grading)
+        open(slider = "Midtones")
+        instrumentation.runOnMainSync {
+            for (part in listOf("hue", "sat", "lum")) viewModel.set("grading.shadows.$part", 50.0)
+            viewModel.set("grading.midtones.sat", 20.0)
+        }
+        awaitEngine(20.0, "grading.midtones.sat")
+        val before = steps()
+        val bounds = wheel().bounds
+        Screen.tap(bounds.centerX(), bounds.centerY())
+        SystemClock.sleep(80)
+        Screen.tap(bounds.centerX(), bounds.centerY())
+        assertTrue(Screen.await("Shadows reset").live)
+        for (part in listOf("hue", "sat", "lum")) awaitEngine(0.0, "grading.shadows.$part")
+        Screen.awaitThat("one step") { true.takeIf { steps() == before + 1 } }
+        assertEquals(20.0, engineHas("grading.midtones.sat"), 0.0)
+        assertTrue("Hue 0, saturation 0" in wheel().texts)
+    }
+
+    /** The middle of the wheel has no angle. */
+    @Test
+    fun theHueStaysWhenTheSaturationGoesToZero() {
+        sections = listOf(Section.Grading)
+        open(slider = "Midtones")
+        instrumentation.runOnMainSync {
+            viewModel.set("grading.shadows.hue", 90.0)
+            viewModel.set("grading.shadows.sat", 20.0)
+        }
+        awaitEngine(20.0, "grading.shadows.sat")
+        val finger = wheel().finger()
+        repeat(200) { if (shown("grading.shadows.sat") > 0) finger.move(dx = 0f, dy = 1f, steps = 1) }
+        finger.lift()
+        awaitEngine(0.0, "grading.shadows.sat")
+        assertEquals(90.0, engineHas("grading.shadows.hue"), 0.0)
+    }
+
+    @Test
+    fun theColorToolsAreInTurkishToo() {
+        open("tr", slider = "Pozlama")
+        Screen.await("Eğri").click()
+        for (name in listOf("Açık tonlar", "Açıklar", "Koyular", "Gölgeler")) Screen.await(name)
+        Screen.await("Renk").click()
+        Screen.await("Karıştırıcı").click()
+        for (name in listOf("Kırmızı", "Turuncu", "Sarı", "Yeşil", "Su yeşili", "Mavi", "Mor", "Macenta")) Screen.await(name)
+        scrollTo("Parlaklık, Kırmızı")
+        Screen.await("Derecelendirme").click()
+        Screen.await("Orta tonlar").click()
+        val wheel = Screen.await("Renk tekerleği, Orta tonlar")
+        assertTrue(wheel.texts.toString(), "Ton 0, doygunluk 0" in wheel.texts)
+        wheel.act("Sıfırla")
+        Screen.await("Orta tonlar sıfırlandı")
+        scrollTo("Karışım, Bütün bölgeler")
+        scrollTo("Denge, Bütün bölgeler")
     }
 }

@@ -111,6 +111,11 @@
     <string name="reset">Reset</string>
     <!-- Exposure reset to 0.00 -->
     <string name="reset_done">%1$s reset to %2$s</string>
+    <!-- Shadows reset -->
+    <string name="region_reset">%1$s reset</string>
+    <!-- Color wheel, Shadows -->
+    <string name="color_wheel">Color wheel, %1$s</string>
+    <string name="wheel_state">Hue %1$s, saturation %2$s</string>
     <string name="type_value">Type a value</string>
     <string name="value_range">From %1$s to %2$s</string>
     <string name="value_invalid">Type a number from %1$s to %2$s</string>
@@ -120,6 +125,10 @@
     <string name="tool_color">Color</string>
     <string name="tool_effects">Effects</string>
     <string name="tool_detail">Detail</string>
+    <string name="section_adjust">Adjust</string>
+    <string name="section_curve">Curve</string>
+    <string name="section_mixer">Mixer</string>
+    <string name="section_grading">Grading</string>
     <string name="section_basic">Basic</string>
     <string name="section_vignette">Vignette</string>
     <string name="section_grain">Grain</string>
@@ -127,6 +136,22 @@
     <string name="section_noise">Noise</string>
     <string name="group_luminance_noise">Luminance noise</string>
     <string name="group_color_noise">Color noise</string>
+    <string name="group_all_regions">All regions</string>
+    <string name="region_midtones">Midtones</string>
+    <string name="band_red">Red</string>
+    <string name="band_orange">Orange</string>
+    <string name="band_yellow">Yellow</string>
+    <string name="band_green">Green</string>
+    <string name="band_aqua">Aqua</string>
+    <string name="band_blue">Blue</string>
+    <string name="band_purple">Purple</string>
+    <string name="band_magenta">Magenta</string>
+    <string name="control_hue">Hue</string>
+    <string name="control_luminance">Luminance</string>
+    <string name="control_lights">Lights</string>
+    <string name="control_darks">Darks</string>
+    <string name="control_blending">Blending</string>
+    <string name="control_balance">Balance</string>
     <string name="control_exposure">Exposure</string>
     <string name="control_contrast">Contrast</string>
     <string name="control_highlights">Highlights</string>

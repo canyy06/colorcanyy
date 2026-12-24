@@ -101,6 +101,10 @@
     <string name="reset">Sıfırla</string>
     <!-- Pozlama sıfırlandı: 0,00 -->
     <string name="reset_done">%1$s sıfırlandı: %2$s</string>
+    <!-- Gölgeler sıfırlandı -->
+    <string name="region_reset">%1$s sıfırlandı</string>
+    <string name="color_wheel">Renk tekerleği, %1$s</string>
+    <string name="wheel_state">Ton %1$s, doygunluk %2$s</string>
     <string name="type_value">Değer yaz</string>
     <string name="value_range">%1$s ile %2$s arası</string>
     <string name="value_invalid">%1$s ile %2$s arasında bir sayı yaz</string>
@@ -110,6 +114,10 @@
     <string name="tool_color">Renk</string>
     <string name="tool_effects">Efektler</string>
     <string name="tool_detail">Detay</string>
+    <string name="section_adjust">Ayarlar</string>
+    <string name="section_curve">Eğri</string>
+    <string name="section_mixer">Karıştırıcı</string>
+    <string name="section_grading">Derecelendirme</string>
     <string name="section_basic">Temel</string>
     <string name="section_vignette">Vinyet</string>
     <string name="section_grain">Gren</string>
@@ -117,6 +125,22 @@
     <string name="section_noise">Gürültü</string>
     <string name="group_luminance_noise">Parlaklık gürültüsü</string>
     <string name="group_color_noise">Renk gürültüsü</string>
+    <string name="group_all_regions">Bütün bölgeler</string>
+    <string name="region_midtones">Orta tonlar</string>
+    <string name="band_red">Kırmızı</string>
+    <string name="band_orange">Turuncu</string>
+    <string name="band_yellow">Sarı</string>
+    <string name="band_green">Yeşil</string>
+    <string name="band_aqua">Su yeşili</string>
+    <string name="band_blue">Mavi</string>
+    <string name="band_purple">Mor</string>
+    <string name="band_magenta">Macenta</string>
+    <string name="control_hue">Ton</string>
+    <string name="control_luminance">Parlaklık</string>
+    <string name="control_lights">Açıklar</string>
+    <string name="control_darks">Koyular</string>
+    <string name="control_blending">Karışım</string>
+    <string name="control_balance">Denge</string>
     <string name="control_exposure">Pozlama</string>
     <string name="control_contrast">Kontrast</string>
     <string name="control_highlights">Açık tonlar</string>

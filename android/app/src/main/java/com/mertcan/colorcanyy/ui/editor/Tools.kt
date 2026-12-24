@@ -10,10 +10,25 @@ data class SliderEntry(val id: String, @StringRes val name: Int)
 /** Sliders under one heading, which tells apart those of the same name. */
 class SliderGroup(@StringRes val title: Int?, vararg val sliders: SliderEntry)
 
-/** What the panel shows at a time. */
-enum class Section(@StringRes val label: Int, vararg val groups: SliderGroup) {
+private fun band(@StringRes name: Int, id: String) = SliderGroup(
+    name,
+    SliderEntry("mixer.$id.hue", R.string.control_hue),
+    SliderEntry("mixer.$id.sat", R.string.control_saturation),
+    SliderEntry("mixer.$id.lum", R.string.control_luminance),
+)
+
+/** The hue and the saturation first: the color wheel takes them from here. */
+private fun region(@StringRes name: Int, id: String) = SliderGroup(
+    name,
+    SliderEntry("grading.$id.hue", R.string.control_hue),
+    SliderEntry("grading.$id.sat", R.string.control_saturation),
+    SliderEntry("grading.$id.lum", R.string.control_luminance),
+)
+
+/** What the panel shows at a time: one of the [choices], which all have a title, and below it all of the [groups]. */
+enum class Section(@StringRes val label: Int, vararg val groups: SliderGroup, val choices: List<SliderGroup> = emptyList()) {
     Light(
-        R.string.tool_light,
+        R.string.section_adjust,
         SliderGroup(
             null,
             SliderEntry("light.exposure", R.string.control_exposure),
@@ -24,12 +39,48 @@ enum class Section(@StringRes val label: Int, vararg val groups: SliderGroup) {
             SliderEntry("light.blacks", R.string.control_blacks),
         ),
     ),
+    Curve(
+        R.string.section_curve,
+        SliderGroup(
+            null,
+            SliderEntry("curve.highlights", R.string.control_highlights),
+            SliderEntry("curve.lights", R.string.control_lights),
+            SliderEntry("curve.darks", R.string.control_darks),
+            SliderEntry("curve.shadows", R.string.control_shadows),
+        ),
+    ),
     Color(
-        R.string.tool_color,
+        R.string.section_basic,
         SliderGroup(
             null,
             SliderEntry("color.vibrance", R.string.control_vibrance),
             SliderEntry("color.saturation", R.string.control_saturation),
+        ),
+    ),
+    Mixer(
+        R.string.section_mixer,
+        choices = listOf(
+            band(R.string.band_red, "red"),
+            band(R.string.band_orange, "orange"),
+            band(R.string.band_yellow, "yellow"),
+            band(R.string.band_green, "green"),
+            band(R.string.band_aqua, "aqua"),
+            band(R.string.band_blue, "blue"),
+            band(R.string.band_purple, "purple"),
+            band(R.string.band_magenta, "magenta"),
+        ),
+    ),
+    Grading(
+        R.string.section_grading,
+        SliderGroup(
+            R.string.group_all_regions,
+            SliderEntry("grading.blending", R.string.control_blending),
+            SliderEntry("grading.balance", R.string.control_balance),
+        ),
+        choices = listOf(
+            region(R.string.control_shadows, "shadows"),
+            region(R.string.region_midtones, "midtones"),
+            region(R.string.control_highlights, "highlights"),
         ),
     ),
     Effects(
@@ -89,8 +140,8 @@ enum class Section(@StringRes val label: Int, vararg val groups: SliderGroup) {
 
 /** The tabs under the photo. Only the ones that work are here. */
 enum class Tool(@StringRes val label: Int, @DrawableRes val icon: Int, vararg val sections: Section) {
-    Light(R.string.tool_light, R.drawable.ic_light_mode, Section.Light),
-    Color(R.string.tool_color, R.drawable.ic_palette, Section.Color),
+    Light(R.string.tool_light, R.drawable.ic_light_mode, Section.Light, Section.Curve),
+    Color(R.string.tool_color, R.drawable.ic_palette, Section.Color, Section.Mixer, Section.Grading),
     Effects(R.string.tool_effects, R.drawable.ic_grain, Section.Effects, Section.Vignette, Section.Grain),
     Detail(R.string.tool_detail, R.drawable.ic_details, Section.Sharpening, Section.Noise),
 }

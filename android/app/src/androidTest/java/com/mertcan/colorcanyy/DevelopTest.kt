@@ -67,7 +67,7 @@ class DevelopTest {
             val photo = File(dir, "a.png")
             photo.outputStream().use { Bitmap.createBitmap(30, 20, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
             val controls = Editor.open(dir.path, (4L shl 30).toULong()).use { it.controls(it.importPhoto(photo.path).photo.id) }
-            for (slider in Section.entries.flatMap { it.groups.asList() }.flatMap { it.sliders.asList() }) {
+            for (slider in Section.entries.flatMap { it.choices + it.groups }.flatMap { it.sliders.asList() }) {
                 val control = controls[slider.id]
                 assertNotNull(slider.id, control)
                 val spec = control!!.spec

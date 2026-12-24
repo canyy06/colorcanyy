@@ -15,11 +15,15 @@ object Screen {
     class Node(private val info: AccessibilityNodeInfo) {
         val texts = listOfNotNull(info.text?.toString(), info.contentDescription?.toString(), info.stateDescriptionOrNull())
         val enabled get() = info.isEnabled
+        @Suppress("DEPRECATION") // the new one needs Android 16
         val checked get() = info.isChecked
 
         /** Announced by itself whenever it changes. */
         val live get() = info.liveRegion != 0
         val progress: Float? get() = info.rangeInfo?.current
+
+        /** False for one that has left the screen since. */
+        val there get() = info.refresh()
 
         /** Asked again, as Android's copy of the node can be from before a scroll. */
         val bounds get() = Rect().also {
@@ -31,6 +35,8 @@ object Screen {
             AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id,
             Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, value) },
         )
+
+        fun perform(action: AccessibilityNodeInfo.AccessibilityAction) = action in info.actionList && info.performAction(action.id)
 
         /** Runs one of the actions TalkBack offers in its menu. */
         fun act(name: String) = info.performAction(checkNotNull(info.actionList.firstOrNull { it.label?.toString() == name }) { "no action $name" }.id)
@@ -150,6 +156,12 @@ object Screen {
     }
 
     fun tap(x: Int, y: Int) = Finger(x.toFloat(), y.toFloat()).lift()
+
+    /** Moves the list that scrolls up and down by a page; false at its end. */
+    fun scroll(forward: Boolean): Boolean {
+        val action = if (forward) AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN else AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP
+        return nodes().any { it.perform(action) }
+    }
 
     fun find(text: String): Node? = nodes().firstOrNull { node -> node.texts.any { it == text } }
 

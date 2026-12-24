@@ -74,12 +74,14 @@ fun EditorScreen(
     var exporting by rememberSaveable { mutableStateOf(false) }
     /** The slider whose number is being typed. */
     var typing by rememberSaveable { mutableStateOf<String?>(null) }
+    /** The band or region that is open in a section with a choice of them. */
+    var chosen by rememberSaveable { mutableStateOf(mapOf<Section, Int>()) }
     val actions = remember(viewModel) {
         object : SliderActions {
-            override fun drag(id: String, value: Double) = viewModel.drag(id, value)
-            override fun endDrag(id: String) = viewModel.endDrag(id)
+            override fun drag(values: Map<String, Double>) = viewModel.drag(values)
+            override fun endDrag(ids: Set<String>) = viewModel.endDrag(ids)
             override fun set(id: String, value: Double) = viewModel.set(id, value)
-            override fun reset(id: String) = viewModel.reset(id)
+            override fun reset(ids: Set<String>) = viewModel.reset(ids)
             override fun type(id: String) {
                 typing = id
             }
@@ -119,7 +121,10 @@ fun EditorScreen(
         val section = sections.lastOrNull() ?: Section.Light
         val onTool = { tool: Tool -> onSections(sections.open(sections.latestOf(tool))) }
         val panel = @Composable { modifier: Modifier ->
-            ToolPanel(section, state.controls, actions, onSection = { onSections(sections.open(it)) }, modifier)
+            ToolPanel(
+                section, state.controls, actions, onSection = { onSections(sections.open(it)) }, modifier,
+                chosen = chosen[section] ?: 0, onChosen = { chosen = chosen + (section to it) },
+            )
         }
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             val panelWidth = min(360.dp, maxWidth / 2)

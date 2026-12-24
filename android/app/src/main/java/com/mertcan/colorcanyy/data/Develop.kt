@@ -18,6 +18,7 @@ data class ControlSpec(
     val default: Double,
     val step: Double,
     val decimals: Int,
+    val track: Track = Track("plain"),
 ) {
     /** Goes both ways from zero. */
     val signed get() = min < 0
@@ -43,6 +44,9 @@ data class ControlSpec(
             .toDoubleOrNull()?.takeIf { it.isFinite() }?.let(::snap)
 }
 
+/** How the engine describes a slider's track: "plain", "hue", …, and the color band of the mixer it is for. */
+data class Track(val kind: String, val band: Int = 0)
+
 /** An adjustment and what a photo has it at. */
 data class Control(val spec: ControlSpec, val value: Double)
 
@@ -58,6 +62,7 @@ fun EditorInterface.controls(photoId: ULong): Map<String, Control> {
             default = it.getDouble("default"),
             step = it.getDouble("step"),
             decimals = it.getInt("decimals"),
+            track = it.getJSONObject("track").let { track -> Track(track.getString("kind"), track.optInt("band")) },
         )
         spec.id to Control(spec, it.optDouble("value", spec.default))
     }
@@ -72,9 +77,11 @@ fun EditorInterface.endDrag(photoId: ULong) {
 }
 
 /** With a [drag] that something else has ended, the engine refuses this as an invalid request. */
-fun EditorInterface.setControl(photoId: ULong, id: String, value: Double, drag: Long? = null) {
-    execute(photoId, "develop.set", JSONObject().put("control", id).put("value", value).putOpt("interaction", drag).toString())
+fun EditorInterface.setControls(photoId: ULong, values: Map<String, Double>, drag: Long? = null) {
+    execute(photoId, "develop.set", JSONObject().put("values", JSONObject(values)).putOpt("interaction", drag).toString())
 }
+
+fun EditorInterface.setControl(photoId: ULong, id: String, value: Double) = setControls(photoId, mapOf(id to value))
 
 fun EditorInterface.resetControl(photoId: ULong, id: String) {
     execute(photoId, "develop.resetControl", JSONObject().put("control", id).toString())

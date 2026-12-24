@@ -12,6 +12,7 @@ import com.mertcan.colorcanyy.data.controls
 import com.mertcan.colorcanyy.data.endDrag
 import com.mertcan.colorcanyy.data.resetControl
 import com.mertcan.colorcanyy.data.setControl
+import com.mertcan.colorcanyy.data.setControls
 import com.mertcan.colorcanyy.data.toBitmap
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.EditorInterface
@@ -51,9 +52,9 @@ class EditorViewModel(
     /** [edit] counts the edits, so that each asks for a new preview. */
     private data class Request(val width: Int, val height: Int, val attempt: Int = 0, val edit: Int = 0, val draft: Boolean = false)
 
-    private class Drag(val control: String) {
+    private class Drag(val controls: Set<String>) {
         /** The newest value the engine does not have yet. Null when no edit is waiting to take it. */
-        val next = AtomicReference<Double?>(null)
+        val next = AtomicReference<Map<String, Double>?>(null)
 
         // these two are used by the edits only, which run one after the other
         var number: Long? = null
@@ -86,31 +87,34 @@ class EditorViewModel(
 
     fun retry() = request.update { it?.copy(attempt = it.attempt + 1, draft = false) }
 
-    /** A slider moves. All of it up to [endDrag] is one step in the history; meanwhile the other sliders stand still: false. */
-    fun drag(control: String, value: Double): Boolean {
-        val spec = state.value.controls[control]?.spec ?: return false
-        val drag = drag ?: Drag(control).also { drag = it }
-        if (drag.control != control) return false
+    /**
+     * A slider moves, or a color wheel with its two [values]. All of it up to [endDrag] is one step in the history; meanwhile
+     * the other sliders stand still: false.
+     */
+    fun drag(values: Map<String, Double>): Boolean {
+        val label = values.keys.map { state.value.controls[it]?.spec?.label ?: return false }.joinToString()
+        val drag = drag ?: Drag(values.keys.toSet()).also { drag = it }
+        if (drag.controls != values.keys) return false
         waiting.incrementAndGet()
-        show(control, value)
+        show(values)
         // an edit that is waiting takes this value along instead of the one it was made for
-        if (drag.next.getAndSet(value) != null) {
+        if (drag.next.getAndSet(values) != null) {
             waiting.decrementAndGet()
             return true
         }
         add {
-            val newest = drag.next.getAndSet(null) ?: value
+            val newest = drag.next.getAndSet(null) ?: values
             val failure = attempt { editor ->
-                fun begin() = editor.beginDrag(photoId, spec.label).also { drag.number = it }
+                fun begin() = editor.beginDrag(photoId, label).also { drag.number = it }
                 val running = drag.number
                 if (running == null) begin()
                 try {
-                    editor.setControl(photoId, control, newest, running)
+                    editor.setControls(photoId, newest, running)
                 } catch (e: EditorException.InvalidRequest) {
                     // removing another photo ends the drag; without a new one every move would be a step of its own
                     if (running == null) throw e
                     begin()
-                    editor.setControl(photoId, control, newest)
+                    editor.setControls(photoId, newest)
                 }
             }
             if (failure != null) drag.failed = true
@@ -119,9 +123,11 @@ class EditorViewModel(
         return true
     }
 
-    /** Lets go of [control], or of whatever slider is held. */
-    fun endDrag(control: String? = null) {
-        val drag = drag?.takeIf { control == null || it.control == control } ?: return
+    fun drag(control: String, value: Double) = drag(mapOf(control to value))
+
+    /** Lets go of the slider or wheel for [controls], or of whatever is held. */
+    fun endDrag(controls: Set<String>? = null) {
+        val drag = drag?.takeIf { controls == null || it.controls == controls } ?: return
         this.drag = null
         waiting.incrementAndGet()
         add {
@@ -130,24 +136,30 @@ class EditorViewModel(
         }
     }
 
-    fun set(control: String, value: Double) = change(control, value) { it.setControl(photoId, control, value) }
+    fun endDrag(control: String) = endDrag(setOf(control))
 
-    /** False while a slider is held. */
-    fun reset(control: String): Boolean {
-        val spec = state.value.controls[control]?.spec?.takeIf { drag == null } ?: return false
-        change(control, spec.default) { it.resetControl(photoId, control) }
+    fun set(control: String, value: Double) = change(mapOf(control to value)) { it.setControl(photoId, control, value) }
+
+    /** Brings [controls] back in one step. False while a slider is held. */
+    fun reset(controls: Set<String>): Boolean {
+        if (drag != null) return false
+        val defaults = controls.associateWith { state.value.controls[it]?.spec?.default ?: return false }
+        change(defaults) { if (controls.size == 1) it.resetControl(photoId, controls.first()) else it.setControls(photoId, defaults) }
         return true
     }
+
+    fun reset(control: String) = reset(setOf(control))
 
     fun noticeShown(notice: EditorException) = _state.update { if (it.notice == notice) it.copy(notice = null) else it }
 
     /** The photo was left with a finger still on a slider. */
     override fun onCleared() = endDrag()
 
-    private fun change(control: String, value: Double, command: (EditorInterface) -> Unit) {
-        if (drag != null || state.value.controls[control]?.value.let { it == null || it == value }) return
+    private fun change(values: Map<String, Double>, command: (EditorInterface) -> Unit) {
+        val now = state.value.controls
+        if (drag != null || values.keys.any { it !in now } || values.all { (control, value) -> now[control]?.value == value }) return
         waiting.incrementAndGet()
-        show(control, value)
+        show(values)
         add { settle(reload = attempt(command) != null) }
     }
 
@@ -156,9 +168,8 @@ class EditorViewModel(
         waiting.decrementAndGet()
     }
 
-    private fun show(control: String, value: Double) = _state.update {
-        val shown = it.controls[control] ?: return@update it
-        it.copy(controls = it.controls + (control to shown.copy(value = value)))
+    private fun show(values: Map<String, Double>) = _state.update {
+        it.copy(controls = it.controls + values.mapNotNull { (control, value) -> it.controls[control]?.let { shown -> control to shown.copy(value = value) } })
     }
 
     private suspend fun attempt(command: (EditorInterface) -> Unit): EditorException? = try {
@@ -183,8 +194,8 @@ class EditorViewModel(
             _state.update {
                 val current = controls?.takeIf { waiting.get() == 1 }
                 astray = astray && current == null
-                val held = drag?.control?.let { id -> it.controls[id]?.let { control -> id to control } }
-                it.copy(photo = photo, controls = if (current == null) it.controls else current + listOfNotNull(held))
+                val held = it.controls.filterKeys { id -> drag?.controls?.contains(id) == true }
+                it.copy(photo = photo, controls = if (current == null) it.controls else current + held)
             }
         } catch (_: EditorException) {
             // it was told already, or the preview will

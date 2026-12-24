@@ -1,5 +1,6 @@
 package com.mertcan.colorcanyy.ui.editor
 
+import android.view.View
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -25,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.key.Key
@@ -55,18 +57,27 @@ import com.mertcan.colorcanyy.ui.theme.Spacing
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** What a slider can ask for. */
+/** What a slider or a color wheel can ask for. */
 interface SliderActions {
-    /** The value moves with a finger or a held key, until [endDrag]. False when it stays: another slider is held. */
-    fun drag(id: String, value: Double): Boolean
-    fun endDrag(id: String)
+    /** The values move with a finger or a held key, until [endDrag]. False when they stay: another slider is held. */
+    fun drag(values: Map<String, Double>): Boolean
+    fun endDrag(ids: Set<String>)
     fun set(id: String, value: Double)
 
     /** False when nothing happens because a slider is held. */
-    fun reset(id: String): Boolean
+    fun reset(ids: Set<String>): Boolean
 
     /** Opens the field a number is typed into. */
     fun type(id: String)
+}
+
+private fun SliderActions.drag(id: String, value: Double) = drag(mapOf(id to value))
+private fun SliderActions.endDrag(id: String) = endDrag(setOf(id))
+private fun SliderActions.reset(id: String) = reset(setOf(id))
+
+/** The one short click for reaching a [isLandmark] and for a reset. */
+fun View.tick() {
+    ViewCompat.performHapticFeedback(this, HapticFeedbackConstantsCompat.SEGMENT_TICK)
 }
 
 /**
@@ -79,9 +90,6 @@ fun ValueSlider(name: String, control: Control, locale: Locale, actions: SliderA
     val value by rememberUpdatedState(control.value)
     val currentActions by rememberUpdatedState(actions)
     val view = LocalView.current
-    fun tick() {
-        ViewCompat.performHapticFeedback(view, HapticFeedbackConstantsCompat.SEGMENT_TICK)
-    }
     var hasFocus by remember { mutableStateOf(false) }
     /** Where a held arrow key has brought the value: its repeats can be faster than the screen. */
     var held by remember { mutableStateOf<Double?>(null) }
@@ -145,7 +153,7 @@ fun ValueSlider(name: String, control: Control, locale: Locale, actions: SliderA
                         if (fromNumberEdge < 96.dp.toPx() && it.y < 48.dp.toPx()) currentActions.type(spec.id)
                     },
                     onDoubleTap = {
-                        if (currentActions.reset(spec.id)) tick()
+                        if (currentActions.reset(spec.id)) view.tick()
                     },
                 )
             }
@@ -167,7 +175,7 @@ fun ValueSlider(name: String, control: Control, locale: Locale, actions: SliderA
                         val next = spec.snap(position)
                         if (next != shown) {
                             if (currentActions.drag(spec.id, next)) {
-                                if (spec.isLandmark(shown, next)) tick()
+                                if (spec.isLandmark(shown, next)) view.tick()
                                 shown = next
                             } else {
                                 // or it would jump by all of this once the other slider is let go
@@ -190,22 +198,28 @@ fun ValueSlider(name: String, control: Control, locale: Locale, actions: SliderA
                 style = style.copy(fontFeatureSettings = "tnum"),
             )
         }
-        Track(spec, control.value, accent, MaterialTheme.colorScheme.outline)
+        Track(spec, control.value, accent, MaterialTheme.colorScheme.outline, behind = MaterialTheme.colorScheme.surfaceContainer)
     }
 }
 
 /** Reaching or passing the default, and arriving at an end. */
-private fun ControlSpec.isLandmark(from: Double, to: Double) =
+fun ControlSpec.isLandmark(from: Double, to: Double) =
     to == min || to == max || (from != default && (from - default) * (to - default) <= 0)
 
 @Composable
-private fun Track(spec: ControlSpec, value: Double, filled: Color, empty: Color) {
+private fun Track(spec: ControlSpec, value: Double, filled: Color, empty: Color, behind: Color) {
+    val colors = remember(spec.track) { spec.track.colors() }
     // Up to the edges of the screen, where Android would take a finger on the handle for its back gesture. No higher than this:
     // an app gets no more than 200 dp of an edge.
     Canvas(Modifier.fillMaxWidth().height(24.dp).systemGestureExclusion().padding(horizontal = Spacing.medium)) {
         fun at(value: Double) = Offset(((value - spec.min) / (spec.max - spec.min)).toFloat() * size.width, size.height / 2)
-        drawLine(empty, at(spec.min), at(spec.max), 4.dp.toPx(), StrokeCap.Round)
-        drawLine(filled, at(if (spec.signed) 0.0 else spec.min), at(value), 4.dp.toPx(), StrokeCap.Round)
+        if (colors == null) {
+            drawLine(empty, at(spec.min), at(spec.max), 4.dp.toPx(), StrokeCap.Round)
+            drawLine(filled, at(if (spec.signed) 0.0 else spec.min), at(value), 4.dp.toPx(), StrokeCap.Round)
+        } else {
+            drawLine(Brush.horizontalGradient(colors), at(spec.min), at(spec.max), 6.dp.toPx(), StrokeCap.Round)
+            drawCircle(behind, 12.dp.toPx(), at(value)) // keeps the handle apart from a color like its own
+        }
         drawCircle(filled, 10.dp.toPx(), at(value))
     }
 }

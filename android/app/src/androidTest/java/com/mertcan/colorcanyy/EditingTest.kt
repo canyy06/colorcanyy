@@ -39,6 +39,8 @@ import org.junit.runner.RunWith
 
 private const val EXPOSURE = "light.exposure"
 private const val CONTRAST = "light.contrast"
+private const val HUE = "grading.shadows.hue"
+private const val SATURATION = "grading.shadows.sat"
 
 /** What sliders do to a photo, with the real engine behind them. */
 @RunWith(AndroidJUnit4::class)
@@ -415,5 +417,26 @@ class EditingTest {
         go.countDown()
         val photos = Screen.awaitThat("the photos") { library.state.value.photos }
         assertNotEquals(old, photos.single().revision)
+    }
+
+    /** A color wheel moves two adjustments with one finger. */
+    @Test
+    fun twoValuesMoveTogetherInOneStep() {
+        val id = photo()
+        val viewModel = open(id)
+        val (before, previews) = steps(id) to requests.size
+        repeat(100) { onUi { viewModel.drag(mapOf(HUE to it + 1.0, SATURATION to it / 2.0)) } }
+        assertEquals("another slider stands still", false, onUi { viewModel.drag(HUE, 5.0) })
+        // letting go of something else does not end it
+        onUi { viewModel.endDrag(HUE) }
+        onUi { viewModel.drag(mapOf(HUE to 200.0, SATURATION to 60.0)) }
+        onUi { viewModel.endDrag(setOf(HUE, SATURATION)) }
+        awaitSettled(previews)
+        assertEquals(200.0 to 60.0, engineHas(id, HUE) to engineHas(id, SATURATION))
+        assertEquals(before + 1, steps(id))
+
+        onUi { viewModel.reset(setOf(HUE, SATURATION)) }
+        Screen.awaitThat("the reset") { true.takeIf { engineHas(id, HUE) == 0.0 && engineHas(id, SATURATION) == 0.0 } }
+        assertEquals(before + 2, steps(id))
     }
 }
