@@ -716,6 +716,15 @@ class SlidersTest {
     }
 
     @Test
+    fun theLargestPanelIsNotLargerThanThePhoto() {
+        panel = PanelSize.Large
+        open()
+        val photo = Screen.awaitThat("the photo") { Screen.nodes().firstOrNull { node -> node.texts.any { it.endsWith(".png") || it.endsWith(".jpg") } } }.bounds
+        val panel = Screen.await("Effects").control().bounds.top - photo.bottom
+        assertTrue("panel $panel, photo ${photo.height()}", panel <= photo.height() + 1)
+    }
+
+    @Test
     fun thePanelStaysWhereItIsWhenThePhoneTurns() {
         sections = listOf(Section.Grading)
         open(slider = "Midtones")

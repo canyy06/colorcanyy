@@ -143,20 +143,29 @@ fun EditorScreen(
         }
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             val size = LocalSettings.current.panel
-            val panelWidth = min(size.width, maxWidth / 2)
+            // the panel never takes more than the photo has: half of what the tabs leave
             if (maxWidth > maxHeight) {
                 Row {
-                    Photo(state, snackbars, viewModel::fit, Modifier.weight(1f).fillMaxHeight())
-                    panel(Modifier.width(panelWidth).fillMaxHeight())
+                    BoxWithConstraints(Modifier.weight(1f)) {
+                        val width = min(size.width, maxWidth / 2)
+                        Row {
+                            Photo(state, snackbars, viewModel::fit, Modifier.weight(1f).fillMaxHeight())
+                            panel(Modifier.width(width).fillMaxHeight())
+                        }
+                    }
                     ToolRail(section.tool, onTool, Modifier.fillMaxHeight())
                 }
             } else {
                 val screen = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
-                // two sliders under the section buttons at least, but never more than the photo has
-                val height = (screen * size.heightShare).coerceAtLeast(200.dp).coerceAtMost(maxHeight / 2)
                 Column {
-                    Photo(state, snackbars, viewModel::fit, Modifier.weight(1f).fillMaxWidth())
-                    panel(Modifier.height(height).fillMaxWidth())
+                    BoxWithConstraints(Modifier.weight(1f)) {
+                        // two sliders under the section buttons at least
+                        val height = (screen * size.heightShare).coerceAtLeast(200.dp).coerceAtMost(maxHeight / 2)
+                        Column {
+                            Photo(state, snackbars, viewModel::fit, Modifier.weight(1f).fillMaxWidth())
+                            panel(Modifier.height(height).fillMaxWidth())
+                        }
+                    }
                     ToolTabs(section.tool, onTool, Modifier.fillMaxWidth())
                 }
             }
