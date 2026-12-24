@@ -108,7 +108,10 @@ abstract class VerifyPermissionsTask : DefaultTask() {
         val manifest = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(mergedManifest.get().asFile)
         val asked = listOf("uses-permission", "uses-permission-sdk-23").flatMap { tag ->
             val nodes = manifest.getElementsByTagName(tag)
-            (0 until nodes.length).map { nodes.item(it).attributes.getNamedItem("android:name").nodeValue }
+            (0 until nodes.length).map { nodes.item(it).attributes }.map { attributes ->
+                val upTo = attributes.getNamedItem("android:maxSdkVersion")?.let { " up to API ${it.nodeValue}" }.orEmpty()
+                attributes.getNamedItem("android:name").nodeValue + upTo
+            }
         }
         val extra = asked - allowed.get()
         if (extra.isNotEmpty()) throw GradleException("The merged manifest asks for permissions the app must not have: $extra")
@@ -140,7 +143,8 @@ androidComponents {
         val verifyPermissions = tasks.register<VerifyPermissionsTask>("verify${suffix}Permissions") {
             mergedManifest = variant.artifacts.get(SingleArtifact.MERGED_MANIFEST)
             // androidx.core declares this one for the app itself; it gives access to nothing outside it
-            allowed = setOf("$appId.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+            // saving to the gallery needs the other one before Android 10
+            allowed = setOf("$appId.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION", "android.permission.WRITE_EXTERNAL_STORAGE up to API 28")
         }
         // every APK and AAB goes through a package task, however it is asked for
         tasks.matching { it.name == "check" || it.name == "package$suffix" || it.name == "package${suffix}Bundle" }
