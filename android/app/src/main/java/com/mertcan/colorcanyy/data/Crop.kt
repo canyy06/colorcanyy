@@ -341,7 +341,13 @@ private fun <T> EditorInterface.borrowing(photoId: ULong, crop: Crop, work: (dra
 fun EditorInterface.pickNeutral(photoId: ULong, x: Double, y: Double) {
     val crop = crop(photoId)
     val (photoX, photoY) = photo(photoId).let { crop.onPhoto(x, y, crop.size(it.width.toInt(), it.height.toInt())) }
-    execute(photoId, "develop.wbPick", JSONObject().put("x", photoX).put("y", photoY).toString())
+    // as a drag: one that changes nothing, as for the same point again, is no step
+    beginDrag(photoId, editLabel(setOf(TEMPERATURE, TINT)))
+    try {
+        execute(photoId, "develop.wbPick", JSONObject().put("x", photoX).put("y", photoY).toString())
+    } finally {
+        endDrag(photoId)
+    }
 }
 
 fun EditorInterface.resetCrop(photoId: ULong) {

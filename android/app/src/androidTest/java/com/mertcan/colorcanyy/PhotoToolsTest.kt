@@ -94,6 +94,22 @@ class PhotoToolsTest : EditorOnScreen() {
         Screen.awaitThat("a warmer photo") { true.takeIf { value(TEMPERATURE) > 5 } }
     }
 
+    @Test
+    fun theSameNeutralPointTwiceIsOneStep() {
+        open(Section.Color)
+        repeat(2) {
+            // the second one has to wait for the photo of the first
+            Screen.awaitThat("the point to be taken") {
+                var taken = false
+                instrumentation.runOnMainSync { taken = viewModel.pickNeutral(0.75, 0.5) }
+                true.takeIf { taken }
+            }
+            runBlocking { edits.awaitEarlier() }
+        }
+        assertTrue(value(TEMPERATURE) > 5)
+        assertEquals(1, steps())
+    }
+
     /** The white balance that a point gives is seldom one of the slider's steps. */
     @Test
     fun aNumberThatIsNotChangedChangesNothing() {
