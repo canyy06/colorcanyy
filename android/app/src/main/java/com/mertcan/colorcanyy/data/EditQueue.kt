@@ -21,9 +21,28 @@ class EditQueue(scope: CoroutineScope) {
     }
 
     /** Returns once every edit made before this call is done, so that what is read next has them. */
-    suspend fun awaitEarlier() {
+    suspend fun awaitEarlier() = run { }
+
+    /** Runs [work] as if it were an edit: with every one made before this call, and while no other runs. */
+    suspend fun <T> run(work: suspend () -> T): T {
+        val result = CompletableDeferred<Result<T>>()
+        add { result.complete(runCatching { work() }) }
+        return result.await().getOrThrow()
+    }
+
+    /** Runs [work] with every edit made before this call. The later ones wait until it calls `goOn`, or has ended. */
+    suspend fun <T> runBefore(work: suspend (goOn: () -> Unit) -> T): T {
         val reached = CompletableDeferred<Unit>()
-        add { reached.complete(Unit) }
-        reached.await()
+        val passed = CompletableDeferred<Unit>()
+        add {
+            reached.complete(Unit)
+            passed.await()
+        }
+        try {
+            reached.await()
+            return work { passed.complete(Unit) }
+        } finally {
+            passed.complete(Unit)
+        }
     }
 }

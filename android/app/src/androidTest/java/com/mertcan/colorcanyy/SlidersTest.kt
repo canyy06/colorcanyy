@@ -96,7 +96,7 @@ class SlidersTest {
         id = runBlocking { host.call { it.importPhoto(source.path) } }.photo.id
         val edits = EditQueue(scope)
         viewModel = EditorViewModel(id, host, Thumbnails(host), edits)
-        exports = ExportViewModel(id, host, Exporter(scope, host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) })
+        exports = ExportViewModel(id, Exporter(scope, host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) })
         scenario = ActivityScenario.launch(MainActivity::class.java)
         show()
         Screen.await(slider)

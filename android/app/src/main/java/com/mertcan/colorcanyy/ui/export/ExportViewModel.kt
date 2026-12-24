@@ -2,7 +2,6 @@ package com.mertcan.colorcanyy.ui.export
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.ExportResult
 import com.mertcan.colorcanyy.data.ExportState
 import com.mertcan.colorcanyy.data.ExportTarget
@@ -23,7 +22,7 @@ sealed interface SizeLimit {
     data class Known(val longEdge: Int?) : SizeLimit
 }
 
-class ExportViewModel(val photoId: ULong, private val editor: EditorHost, private val exporter: Exporter) : ViewModel() {
+class ExportViewModel(val photoId: ULong, private val exporter: Exporter) : ViewModel() {
     private val _limit = MutableStateFlow<SizeLimit>(SizeLimit.Loading)
     val limit = _limit.asStateFlow()
 
@@ -34,7 +33,7 @@ class ExportViewModel(val photoId: ULong, private val editor: EditorHost, privat
         _limit.value = SizeLimit.Loading
         viewModelScope.launch {
             _limit.value = try {
-                SizeLimit.Known(editor.call { it.maxExportLongEdge(photoId) }?.toInt())
+                SizeLimit.Known(exporter.maxLongEdge(photoId))
             } catch (_: EditorException) {
                 SizeLimit.Unknown
             }

@@ -62,9 +62,11 @@ class Exporter(
         if (before.isBusy) return false
         scope.launch(Dispatchers.IO) {
             val result = try {
-                edits.awaitEarlier()
-                if (!proceed()) throw EditorException.Cancelled("cancelled")
-                export(photoId, settings, target)
+                // the engine takes the photo's settings before the first step: an edit in between would be in the file, or half of one
+                edits.runBefore { goOn ->
+                    if (!proceed()) throw EditorException.Cancelled("cancelled")
+                    export(photoId, settings, target, onSettingsTaken = goOn)
+                }
             } catch (_: EditorException.Cancelled) {
                 null
             } catch (_: EditorException.OutOfMemory) {
@@ -93,13 +95,19 @@ class Exporter(
 
     fun resultShown(result: ExportResult) = _state.update { if (it is ExportState.Done && it.result == result) ExportState.Idle else it }
 
-    private suspend fun export(photoId: ULong, settings: ExportSettings, target: ExportTarget): ExportResult {
+    /** The longest edge the memory lets the photo have, with every edit made before this call; null when full size fits. */
+    suspend fun maxLongEdge(photoId: ULong): Int? = edits.run { editor.call { it.maxExportLongEdge(photoId) }?.toInt() }
+
+    private suspend fun export(photoId: ULong, settings: ExportSettings, target: ExportTarget, onSettingsTaken: () -> Unit): ExportResult {
         // opens the library first, because opening empties the folders below
         editor.call { }
         work.deleteRecursively()
         work.mkdirs()
         val listener = object : ExportListener {
-            override fun onStage(stage: ExportStage) = enter(if (stage == ExportStage.RENDERING) ExportStep.Rendering else ExportStep.Saving)
+            override fun onStage(stage: ExportStage): Boolean {
+                onSettingsTaken()
+                return enter(if (stage == ExportStage.RENDERING) ExportStep.Rendering else ExportStep.Saving)
+            }
         }
         val file = editor.call { it.exportPhoto(photoId, settings, work.path, listener) }
         return when (target) {

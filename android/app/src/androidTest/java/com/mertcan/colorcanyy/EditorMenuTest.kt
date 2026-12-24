@@ -81,7 +81,7 @@ class EditorMenuTest {
 
     private fun open(id: ULong) {
         viewModel = EditorViewModel(id, host, Thumbnails(host), edits, copied)
-        val exports = ExportViewModel(id, host, Exporter(CoroutineScope(Dispatchers.Default), host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) })
+        val exports = ExportViewModel(id, Exporter(CoroutineScope(Dispatchers.Default), host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) })
         if (scenario == null) scenario = ActivityScenario.launch(MainActivity::class.java)
         scenario!!.onActivity { it.setContent { ColorCanyyTheme { EditorScreen(viewModel, exports, emptyList(), onSections = {}, onBack = {}) } } }
         Screen.awaitThat("the photo") { true.takeIf { viewModel.state.value.controls.isNotEmpty() } }

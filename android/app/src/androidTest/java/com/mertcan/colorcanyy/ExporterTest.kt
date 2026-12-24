@@ -17,6 +17,9 @@ import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.data.Crop
+import com.mertcan.colorcanyy.data.CropEdit
+import com.mertcan.colorcanyy.data.CropRect
 import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.ExportResult
@@ -26,6 +29,10 @@ import com.mertcan.colorcanyy.data.ExportTarget
 import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
 import com.mertcan.colorcanyy.data.Thumbnails
+import com.mertcan.colorcanyy.data.controls
+import com.mertcan.colorcanyy.data.crop
+import com.mertcan.colorcanyy.data.history
+import com.mertcan.colorcanyy.data.setCrop
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.EditorInterface
@@ -34,6 +41,7 @@ import com.mertcan.colorcanyy.engine.ExportListener
 import com.mertcan.colorcanyy.engine.ExportMetadata
 import com.mertcan.colorcanyy.engine.ExportSettings
 import com.mertcan.colorcanyy.engine.ExportedFile
+import com.mertcan.colorcanyy.engine.PreviewRequest
 import com.mertcan.colorcanyy.ui.editor.EditorViewModel
 import java.io.File
 import java.io.IOException
@@ -44,6 +52,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -330,6 +339,46 @@ class ExporterTest {
         assertEquals(0, exports)
         assertNothingLeft()
         assertTrue(exporter.export(id, ExportTarget.Gallery) is ExportResult.Saved)
+    }
+
+    private val left = Crop(CropRect(0.0, 0.0, 0.5, 1.0))
+
+    /** A crop makes the photo smaller, so another size can fit. */
+    @Test
+    fun theLargestSizeIsAskedForWithTheCropMadeJustBefore() = runBlocking {
+        var width = 0u
+        val (exporter, id) = exporter {
+            object : EditorInterface by it {
+                override fun maxExportLongEdge(photoId: ULong): UInt? {
+                    width = it.renderPreview(PreviewRequest(photoId, 60u, 40u, false)).width
+                    return 12u
+                }
+            }
+        }
+        edits.add {
+            delay(300)
+            host.call { it.setCrop(id, left, CropEdit.Frame) }
+        }
+        assertEquals(12, exporter.maxLongEdge(id))
+        assertEquals(30u, width)
+    }
+
+    /** The Crop tool takes the crop away for a moment to show the whole photo: an export must never have that. */
+    @Test
+    fun whatChangesAfterTheExportHasBegunIsNotInTheFile() {
+        val (exporter, id) = exporter {
+            object : EditorInterface by it {
+                override fun exportPhoto(photoId: ULong, settings: ExportSettings, outputDir: String, listener: ExportListener): ExportedFile {
+                    edits.add { host.call { editor -> editor.setCrop(photoId, left, CropEdit.Frame) } }
+                    Thread.sleep(300)
+                    return it.exportPhoto(photoId, settings, outputDir, listener)
+                }
+            }
+        }
+        val saved = exporter.export(id, ExportTarget.Gallery) as ExportResult.Saved
+        assertEquals(60, resolver.openInputStream(saved.uri).use { BitmapFactory.decodeStream(it) }.width)
+        runBlocking { edits.awaitEarlier() }
+        assertEquals(left, opened!!.history(id).crop(opened!!.controls(id).keys))
     }
 
     private fun editorViewModel(id: ULong): EditorViewModel {

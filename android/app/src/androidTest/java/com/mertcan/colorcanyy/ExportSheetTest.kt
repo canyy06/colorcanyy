@@ -80,7 +80,7 @@ class ExportSheetTest {
         val photo = runBlocking { host.call { it.importPhoto(source.path) } }.photo
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val exporter = Exporter(scope, host, EditQueue(scope), Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) }
-        val viewModel = ExportViewModel(photo.id, host, exporter)
+        val viewModel = ExportViewModel(photo.id, exporter)
         scenario = ActivityScenario.launch(MainActivity::class.java).onActivity {
             it.setContent {
                 CompositionLocalProvider(LocalSettings provides settings) {

@@ -64,7 +64,7 @@ fun ColorCanyyApp() {
             ColorCanyyTheme(dark = true) {
                 EditorScreen(
                     viewModel = viewModel { EditorViewModel(id, app.editor, app.thumbnails, app.edits, app.copied) },
-                    exportViewModel = viewModel { ExportViewModel(id, app.editor, app.exporter) },
+                    exportViewModel = viewModel { ExportViewModel(id, app.exporter) },
                     sections = sections,
                     onSections = { sections = it },
                     onBack = backToLibrary,

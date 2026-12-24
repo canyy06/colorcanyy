@@ -112,7 +112,7 @@ class BeforeAndroid10Test {
         val photo = runBlocking { host.call { it.importPhoto(photo().path) } }.photo
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val exporter = Exporter(scope, host, EditQueue(scope), gallery, File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) }
-        val viewModel = ExportViewModel(photo.id, host, exporter)
+        val viewModel = ExportViewModel(photo.id, exporter)
         var shown by mutableStateOf(true)
         scenario = ActivityScenario.launch(MainActivity::class.java).onActivity { activity ->
             val refusing = object : ContextWrapper(activity) {
