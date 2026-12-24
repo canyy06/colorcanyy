@@ -4,7 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PointF
 import android.os.SystemClock
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mertcan.colorcanyy.data.Brush
 import com.mertcan.colorcanyy.data.Crop
@@ -309,6 +311,32 @@ class RetouchTest : EditorOnScreen() {
         Screen.back()
         Screen.awaitThat("none again") { true.takeIf { retouch.selected == null } }
         assertFalse(left)
+    }
+
+    /** The finger is faster than the screen is drawn: the list it still shows has the deleted spot. */
+    @Test
+    fun aTapRightAfterADeleteSelectsWhatItIsOn() {
+        open(Section.Retouch, wall()) {
+            for (x in listOf(0.3, 0.7)) engine.addSpot(id, Spot(RetouchMode.Remove, listOf(PhotoPoint(x, 0.5)), 0.02, 50.0, 100.0))
+        }
+        awaitPlaced()
+        Screen.awaitStill()
+        val area = canvas().bounds
+        val photo = placeOf(area)
+        instrumentation.runOnMainSync { viewModel.select(0) }
+        Screen.await("Delete")
+        scenario!!.onActivity { activity ->
+            viewModel.deleteSelected()
+            val now = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(now, now, action, area.left + photo.left + photo.width * 0.7f, area.exactCenterY(), 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                activity.window.decorView.dispatchTouchEvent(event)
+                event.recycle()
+            }
+        }
+        awaitSpots(1)
+        assertEquals(0, retouch.selected)
     }
 
     @Test

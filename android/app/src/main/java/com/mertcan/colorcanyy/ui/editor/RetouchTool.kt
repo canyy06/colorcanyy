@@ -89,7 +89,8 @@ private val Source = setOf(SOURCE_X, SOURCE_Y)
 fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier = Modifier) {
     val area = zoom.area
     val place = remember(area, zoom.now, retouch.crop, size) { area?.let { PhotoPlace(it.place(zoom.now), retouch.crop, size) } }
-    val current by rememberUpdatedState(retouch)
+    /** For a finger, which can be faster than what it did is shown. */
+    fun now() = viewModel.state.value.retouch
     val currentPlace by rememberUpdatedState(place)
     val currentZoom by rememberUpdatedState(zoom)
     val reach = with(LocalDensity.current) { Reach.toPx() }
@@ -103,18 +104,18 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
     fun hit(at: Offset, place: PhotoPlace): Int? {
         fun distances(points: List<PhotoPoint>, radius: Double) =
             points.minOf { (place.toScreen(it) - at).getDistance() }.takeIf { it <= maxOf((radius * place.scale).toFloat(), reach / 2) }
-        val all = if (current.mode == RetouchMode.RedEye) current.eyes.map { distances(listOf(it.center), it.rx) } else current.spots.map { distances(it.points, it.size) }
+        val all = if (now().mode == RetouchMode.RedEye) now().eyes.map { distances(listOf(it.center), it.rx) } else now().spots.map { distances(it.points, it.size) }
         return all.withIndex().filter { it.value != null }.minByOrNull { it.value!! }?.index
     }
 
     /** Selects what is there, or lets go of it; where nothing is, that is repaired. */
     fun work(at: Offset) {
         val place = currentPlace ?: return
-        if (!current.placed || !place.place.contains(at)) return
+        if (!now().placed || !place.place.contains(at)) return
         val there = hit(at, place)
         when {
-            there != null -> viewModel.select(there.takeIf { it != current.selected })
-            current.mode == RetouchMode.RedEye -> viewModel.repairEye(eyeAt(place.toPhoto(at), place))
+            there != null -> viewModel.select(there.takeIf { it != now().selected })
+            now().mode == RetouchMode.RedEye -> viewModel.repairEye(eyeAt(place.toPhoto(at), place))
             else -> viewModel.repair(listOf(place.toPhoto(at)))
         }
     }
@@ -132,7 +133,7 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
     }
     fun crossOnScreen() = currentPlace?.place?.run { cross.onScreen().let { Offset(left + it.x * width, top + it.y * height) } }
     val count = if (isEye) retouch.eyes.size else retouch.spots.size
-    fun selectNext() = viewModel.select(((retouch.selected ?: -1) + 1).mod(count))
+    fun selectNext() = now().run { if (mode == RetouchMode.RedEye) eyes.size else spots.size }.let { if (it > 0) viewModel.select(((now().selected ?: -1) + 1).mod(it)) }
     val help = stringResource(if (isEye) R.string.retouch_tap_eye else R.string.retouch_tap)
     val state = listOfNotNull(
         stringResource(R.string.point_state, (shownCross.x * 100).roundToInt(), (shownCross.y * 100).roundToInt()),
@@ -196,8 +197,8 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
                         private var painting = false
 
                         override fun down(at: Offset) {
-                            if (place == null || !current.placed) return
-                            val spot = current.spot
+                            if (place == null || !now().placed) return
+                            val spot = now().spot
                             val source = spot?.source?.let { place.toScreen(PhotoPoint(spot.points[0].x + it.x, spot.points[0].y + it.y)) - at }
                             // the two can be so close that a finger is on both
                             val isNearer = source != null && spot.points.all { (place.toScreen(it) - at).getDistance() > source.getDistance() }
@@ -213,13 +214,13 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
                             val place = place ?: return
                             val offset = held
                             if (offset != null) {
-                                val target = current.spot?.points?.get(0) ?: return
+                                val target = now().spot?.points?.get(0) ?: return
                                 val source = place.toPhoto(to + offset)
                                 viewModel.drag(mapOf(SOURCE_X to source.x - target.x, SOURCE_Y to source.y - target.y))
-                            } else if (stroke.isNotEmpty() && current.mode != RetouchMode.RedEye) {
+                            } else if (stroke.isNotEmpty() && now().mode != RetouchMode.RedEye) {
                                 painting = true
                                 // closer together they would only make the outline slower
-                                val least = maxOf(current.brush.size.toFloat() * place.scale / 4, viewConfiguration.touchSlop / 4)
+                                val least = maxOf(now().brush.size.toFloat() * place.scale / 4, viewConfiguration.touchSlop / 4)
                                 if ((place.toScreen(stroke.last()) - to).getDistance() >= least) stroke = stroke + place.toPhoto(to)
                             }
                         }
