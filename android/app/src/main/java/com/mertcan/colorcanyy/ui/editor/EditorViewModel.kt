@@ -169,6 +169,11 @@ class EditorViewModel(
     /** Commands on their way that change any adjustment. Until the sliders show what came of it, an edit would start from old values. */
     private val replacing = AtomicInteger()
 
+    /** The edits after the last command that can have changed the crop too, and those the [EditorState.image] has. */
+    @Volatile
+    private var replacedAt = 0
+    private var shownEdit = 0
+
     /** An edit went wrong and the sliders have not been brought back yet. Used by the edits only. */
     private var astray = false
 
@@ -383,8 +388,15 @@ class EditorViewModel(
 
     fun paste() = replace(R.string.paste_done) { it.pasteSettings(photoId) }
 
-    /** What shows at [x], [y] of the photo is meant to be grey; both from 0 to 1. */
-    fun pickNeutral(x: Double, y: Double) = replace(null) { it.pickNeutral(photoId, x, y) }
+    /**
+     * What shows at [x], [y] of the photo is meant to be grey; both from 0 to 1. False when it shows a crop that is not there any
+     * more, as just after an undo: it would be another place.
+     */
+    fun pickNeutral(x: Double, y: Double): Boolean {
+        if (replacing.get() > 0 || shownEdit < replacedAt) return false
+        replace(null) { it.pickNeutral(photoId, x, y) }
+        return true
+    }
 
     /** Shows on the switch at once. */
     fun setBlackAndWhite(on: Boolean) {
@@ -439,6 +451,7 @@ class EditorViewModel(
             if (attempt(command) == null && done != null) _state.update { it.copy(done = Done(done)) }
             forgetCrop()
             settle(reload = true)
+            replacedAt = request.value?.edit ?: 0
             replacing.decrementAndGet()
         }
     }
@@ -709,6 +722,7 @@ class EditorViewModel(
             val size = PreviewRequest(photoId, request.width.dividedBy(scale), request.height.dividedBy(scale), request.draft)
             val (image, photo) = editor.call { it.renderPreview(size).toBitmap() to it.photo(photoId) }
             val full = IntSize(photo.outputWidth.toInt(), photo.outputHeight.toInt())
+            shownEdit = request.edit
             _state.update { it.copy(image = image, full = full, detail = it.detail?.takeIf { it.edit == request.edit }, opened = true, loading = false, error = null, crop = it.crop.takeIf { cropping }) }
         } catch (_: EditorException.InvalidRequest) {
             // the size is never what is wrong, see fit()

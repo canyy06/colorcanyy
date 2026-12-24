@@ -179,9 +179,10 @@ fun EditorScreen(
         BackHandler(picking) { picking = false }
         val (help, picked) = stringResource(R.string.pick_neutral_help) to stringResource(R.string.neutral_picked)
         val onPick: ((Double, Double) -> Unit)? = if (!picking || section != Section.Color) null else { x, y ->
-            viewModel.pickNeutral(x, y)
-            picking = false
-            say(picked)
+            if (viewModel.pickNeutral(x, y)) {
+                picking = false
+                say(picked)
+            }
         }
         val onTool = { tool: Tool -> onSections(sections.open(sections.latestOf(tool))) }
         val panel = @Composable { modifier: Modifier ->

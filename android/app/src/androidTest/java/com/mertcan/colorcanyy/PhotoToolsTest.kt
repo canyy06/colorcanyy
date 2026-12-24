@@ -94,6 +94,27 @@ class PhotoToolsTest : EditorOnScreen() {
         Screen.awaitThat("a warmer photo") { true.takeIf { value(TEMPERATURE) > 5 } }
     }
 
+    /** Until the new preview is there, a point of the old one would be another place in the photo. */
+    @Test
+    fun theEyedropperWaitsForThePhotoAfterAnUndo() {
+        open(Section.Color) { engine.setCrop(id, Crop(CropRect(0.5, 0.0, 1.0, 1.0)), CropEdit.Frame) }
+        Screen.await("Eyedropper").click()
+        val cold = photoIn(HELP)
+        val go = CountDownLatch(1)
+        beforePreview = { go.await() }
+        awaitButton("Undo").click()
+        Screen.awaitThat("the undone crop") { true.takeIf { !viewModel.state.value.canUndo } }
+        Screen.tap((cold.left + 10).toInt(), cold.centerY().toInt())
+        SystemClock.sleep(500)
+        go.countDown()
+        runBlocking { edits.awaitEarlier() }
+        assertEquals("what was tapped was cold", 0.0, value(TEMPERATURE), 0.0)
+        Screen.awaitThat("all of the photo") { true.takeIf { viewModel.state.value.run { !loading && full?.width == 300 } } }
+        val photo = photoIn(HELP)
+        Screen.tap((photo.left + 10).toInt(), photo.centerY().toInt())
+        Screen.awaitThat("a colder photo") { true.takeIf { value(TEMPERATURE) < -5 } }
+    }
+
     @Test
     fun theSameNeutralPointTwiceIsOneStep() {
         open(Section.Color)
