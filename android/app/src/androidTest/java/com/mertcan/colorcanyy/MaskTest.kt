@@ -597,6 +597,25 @@ class MaskTest : EditorOnScreen() {
         awaitButton("Redo")
     }
 
+    /** The point that makes its edge softer is there too. */
+    @Test
+    fun aSoftEllipseIsMovedByItsMiddle() {
+        open(Section.MaskShape, grey())
+        add("Radial gradient")
+        change { viewModel.set(MASK_FEATHER, 100.0) }
+        awaitSteps(2)
+        awaitPlaced()
+        val from = onScreen(shape<RadialGradient>().center, radialHelp)
+        drag(from, -60f, -40f)
+        awaitSteps(3)
+        val now = shape<RadialGradient>()
+        assertEquals(100.0, now.feather, 0.0)
+        onScreen(now.center, radialHelp).let {
+            assertEquals(from.x - 60, it.x, 3f)
+            assertEquals(from.y - 40, it.y, 3f)
+        }
+    }
+
     /** It was to zoom, and the first one was only there earlier. */
     @Test
     fun aSecondFingerTakesTheDragOfAShapeBack() {

@@ -336,7 +336,10 @@ private fun HandleCanvas(masks: Masks, shape: MaskShape, size: PhotoSize, zoom: 
                                 side = turnSide(place, beside / place.scale, currentSize, currentScreen)
                                 turnHandle(side, beside / place.scale, currentSize)
                             }
-                            val near = shape.handles(currentSize, turnedBy).withIndex().minByOrNull { it.value.distance(at, place) }?.takeIf { it.value.distance(at, place) <= reach }
+                            // in the middle it is held as a whole, also where the points of a small or soft one are close to that
+                            val middle = if (shape is RadialGradient) (place.toScreen(shape.center) - at).getDistance() else Float.MAX_VALUE
+                            val near = shape.handles(currentSize, turnedBy).withIndex().minByOrNull { it.value.distance(at, place) }
+                                ?.takeIf { it.value.distance(at, place).run { this <= reach && this < middle } }
                             held = near?.index
                             moved = near?.value?.moved ?: { shape.shifted(it, currentSize) }
                         }
