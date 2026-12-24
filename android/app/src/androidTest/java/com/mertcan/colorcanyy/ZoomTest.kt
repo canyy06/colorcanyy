@@ -99,6 +99,24 @@ class ZoomTest : EditorOnScreen() {
         assertEquals(0.0, part.left * 6000 % 1, 0.001)
     }
 
+    /** When the phone is turned, or the tools take another part of the screen. */
+    @Test
+    fun aHundredPercentStaysThatOnAnotherScreen() {
+        val zoom = PhotoZoom(mutableStateOf(Zoom(scale = 0f)), mutableStateOf(IntSize.Zero), IntSize(6000, 4000), scope)
+        zoom.fit(1080, 1500)
+        zoom.change(zoom.area!!.full, at = Offset(200f, 700f))
+        assertEquals(100, zoom.percent)
+        val at = zoom.now.x
+        zoom.fit(1000, 760)
+        assertEquals(100, zoom.percent)
+        assertTrue(zoom.isFull)
+        assertEquals(at, zoom.now.x, 0.02f)
+        zoom.reset()
+        assertEquals("all of it stays all of it", 1f, zoom.now.scale, 0f)
+        zoom.fit(1080, 1500)
+        assertTrue(!zoom.isClose)
+    }
+
     @Test
     fun twoTapsShowAllTheDetailAndTheScreenIsNeverEmpty() {
         val go = CountDownLatch(1)

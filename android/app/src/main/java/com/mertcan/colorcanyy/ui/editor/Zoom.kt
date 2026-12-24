@@ -104,20 +104,27 @@ data class ZoomArea(val screen: Size, val photo: IntSize) {
 /** A photo can be so long that its width is next to nothing on the screen. */
 private val Float.pixels get() = roundToInt().coerceAtLeast(1)
 
-/** The zoom of the [photo] that is open, for the photo itself and the buttons that change it. */
+/**
+ * The zoom of the [photo] that is open, for the photo itself and the buttons that change it. In [zoom] a scale of 1 is 100 %, and 0 is
+ * all of the photo: both stay that when the phone is turned.
+ */
 @Stable
 class PhotoZoom(private val zoom: MutableState<Zoom>, private val screen: MutableState<IntSize>, val photo: IntSize?, private val scope: CoroutineScope) {
     private var gliding: Job? = null
 
     /** Null until the photo and the screen are there. */
     val area get() = photo?.let { photo -> screen.value.takeIf { it.width > 0 && it.height > 0 }?.let { ZoomArea(Size(it.width.toFloat(), it.height.toFloat()), photo) } }
-    val now get() = area?.within(zoom.value) ?: Zoom()
+    val now get() = area?.run { within(zoom.value.copy(scale = zoom.value.scale * full)) } ?: Zoom()
     val isClose get() = now.scale > 1
     private val middle get() = Offset(screen.value.width / 2f, screen.value.height / 2f)
 
     /** Of the photo's own size; null while that is not known. */
     val percent get() = area?.let { (now.scale / it.full * 100).roundToInt() }
     val isFull get() = area?.let { abs(now.scale / it.full - 1) < 0.005f } == true
+
+    private fun ZoomArea.keep(next: Zoom) {
+        zoom.value = next.copy(scale = if (next.scale > 1) next.scale / full else 0f)
+    }
 
     fun fit(width: Int, height: Int) {
         screen.value = IntSize(width, height)
@@ -126,8 +133,11 @@ class PhotoZoom(private val zoom: MutableState<Zoom>, private val screen: Mutabl
     /** False when it stays where it is: at an edge, or as close as can be. */
     fun change(by: Float, at: Offset = middle, pan: Offset = Offset.Zero): Boolean {
         gliding?.cancel()
-        val next = area?.changed(now, at, by, pan) ?: return false
-        return (next != now).also { zoom.value = next }
+        val area = area ?: return false
+        val before = area.place(now)
+        area.keep(area.changed(now, at, by, pan))
+        val after = area.place(now)
+        return after.topLeft != before.topLeft || abs(after.width - before.width) > 0.5f
     }
 
     /** Goes there smoothly, where animations are not switched off. */
@@ -136,7 +146,7 @@ class PhotoZoom(private val zoom: MutableState<Zoom>, private val screen: Mutabl
         val area = area ?: return
         val from = now
         val to = area.changed(from, at, scale / from.scale)
-        gliding = scope.launch { animate(0f, 1f) { part, _ -> zoom.value = area.between(from, to, part) } }
+        gliding = scope.launch { animate(0f, 1f) { part, _ -> area.keep(area.between(from, to, part)) } }
     }
 
     /** Between all of the photo and 100 %, or twice as large where that is hardly closer. */
@@ -144,15 +154,17 @@ class PhotoZoom(private val zoom: MutableState<Zoom>, private val screen: Mutabl
 
     fun reset() {
         gliding?.cancel()
-        zoom.value = Zoom()
+        zoom.value = All
     }
 }
+
+private val All = Zoom(scale = 0f)
 
 /** Starts again with all of the photo when that has another size, as after a crop. */
 @Composable
 fun rememberPhotoZoom(photo: IntSize?): PhotoZoom {
     val scope = rememberCoroutineScope()
     val screen = remember { mutableStateOf(IntSize.Zero) }
-    val zoom = rememberSaveable(photo?.width, photo?.height, stateSaver = Zoom.Saver) { mutableStateOf(Zoom()) }
+    val zoom = rememberSaveable(photo?.width, photo?.height, stateSaver = Zoom.Saver) { mutableStateOf(All) }
     return remember(zoom, photo) { PhotoZoom(zoom, screen, photo, scope) }
 }
