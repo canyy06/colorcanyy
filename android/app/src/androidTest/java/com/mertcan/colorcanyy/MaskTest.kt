@@ -637,6 +637,54 @@ class MaskTest : EditorOnScreen() {
         Screen.awaitThat("the first one moved") { true.takeIf { engineMasks()[0].parts.single().shape == moved } }
     }
 
+    /** The engine gives a new mask the number of the last one that was deleted. */
+    @Test
+    fun aMaskWithTheNumberOfADeletedOneIsANewOne() {
+        open(Section.MaskShape, grey())
+        add("Radial gradient")
+        change { viewModel.set(MASK_FEATHER, 0.0) }
+        change { viewModel.set("mask.exposure", 2.0) }
+        awaitSteps(3)
+        val before = awaitImage("it is light in the middle") { it.light(0.5, 0.5) > it.light(0.02, 0.02) + 40 }.light(0.02, 0.02)
+        Screen.scroll(forward = true)
+        Screen.click("Delete mask")
+        awaitMasks(0)
+        add("Linear gradient")
+        assertEquals(1L, masks.mask?.id)
+        awaitImage("it changes nothing yet") { it.light(0.5, 0.5) in before - 3..before + 3 }
+        assertEquals(0.0, viewModel.state.value.controls.getValue("mask.exposure").value, 0.0)
+        assertNull(viewModel.state.value.controls[MASK_FEATHER])
+        Screen.await("Mask 1, Linear gradient")
+        repeat(2) { awaitButton("Undo").click().also { SystemClock.sleep(300) } }
+        Screen.awaitThat("the first one again") { true.takeIf { (masks.shape as? RadialGradient)?.feather == 0.0 && engineMasks() == masks.all } }
+        assertEquals(2.0, viewModel.state.value.controls.getValue("mask.exposure").value, 0.0)
+        Screen.await("Mask 1, Radial gradient")
+    }
+
+    /** With the number of the one it came down on. */
+    @Test
+    fun aFingerOnADeletedMaskDoesNotMoveTheNewOne() {
+        open(Section.MaskShape, grey())
+        add("Linear gradient")
+        change { assertTrue(viewModel.moveShape(LinearGradient(PhotoPoint(0.5, 0.6), PhotoPoint(0.5, 0.9)))) }
+        change { viewModel.endShape() }
+        awaitSteps(2)
+        val at = onScreen(PhotoPoint(0.3, 0.9), linearHelp)
+        val finger = Screen.Finger(at.x, at.y)
+        change { viewModel.deleteMask() }
+        change { viewModel.addMask(MaskKind.Linear, CropRect.Full) }
+        awaitSteps(4)
+        awaitPlaced()
+        val new = shape<LinearGradient>()
+        finger.move(0f, -80f)
+        finger.lift()
+        SystemClock.sleep(300)
+        assertEquals(new, awaitMasks(1).single().parts.single().shape)
+        assertEquals(4, steps())
+        drag(onScreen(PhotoPoint(0.3, new.end.y), linearHelp), 0f, 60f)
+        awaitSteps(5)
+    }
+
     @Test
     fun theKeyboardAndAScreenReaderMoveItToo() {
         open(Section.MaskShape, grey())
