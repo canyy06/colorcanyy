@@ -45,6 +45,7 @@ import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.Control
 import com.mertcan.colorcanyy.ui.theme.Spacing
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /** The sliders of [section], and the buttons for the other sections of its tool. */
 @Composable
@@ -52,6 +53,14 @@ fun ToolPanel(section: Section, controls: Map<String, Control>, actions: SliderA
     val locale = LocalConfiguration.current.locales[0]
     val resources = LocalResources.current
     var announcement by remember { mutableStateOf("") }
+    /** The slider the announcement is about. */
+    var announced by remember { mutableStateOf<String?>(null) }
+    // cleared once it was read out or is not true any more: the same words again would be no change to announce
+    val outdated = controls[announced]?.let { it.value != it.spec.default } == true
+    LaunchedEffect(announcement, outdated) {
+        if (!outdated) delay(3000)
+        announcement = ""
+    }
 
     Column(modifier) {
         val sections = section.tool.sections
@@ -82,6 +91,7 @@ fun ToolPanel(section: Section, controls: Map<String, Control>, actions: SliderA
                         val announcing = object : SliderActions by actions {
                             override fun reset(id: String) {
                                 actions.reset(id)
+                                announced = id
                                 announcement = resources.getString(R.string.reset_done, fullName, control.spec.format(control.spec.default, locale))
                             }
                         }

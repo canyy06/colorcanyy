@@ -1,16 +1,28 @@
 package com.mertcan.colorcanyy
 
 import android.app.LocaleManager
+import android.app.UiAutomation
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
 import android.net.Uri
 import android.os.LocaleList
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.ViewGroup
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.core.view.children
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -52,6 +64,7 @@ class SlidersTest {
         deleteRecursively()
         mkdirs()
     }
+    private val density = context.resources.displayMetrics.density
     private val languages = context.getSystemService(LocaleManager::class.java)
     private val engine = Editor.open(dir.path, (4L shl 30).toULong())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -270,5 +283,21 @@ class SlidersTest {
         Screen.await("Maskeleme")
         Screen.await("Gürültü").click()
         Screen.await("Miktar, Parlaklık gürültüsü")
+    }
+
+    /** The same sentence twice is no change that a screen reader would read out, so it goes when it is not true any more. */
+    @Test
+    fun everyResetIsAnnounced() {
+        open()
+        val announcement = "Exposure reset to 0.00"
+        repeat(2) {
+            instrumentation.runOnMainSync { viewModel.set("light.exposure", 2.0) }
+            awaitEngine(2.0)
+            Screen.awaitThat("the announcement to go") { true.takeIf { Screen.find(announcement) == null } }
+            Screen.await("Exposure").act("Reset")
+            assertTrue(Screen.await(announcement).live)
+        }
+        // nor does it stay for someone who reads the screen later
+        Screen.awaitThat("the announcement to go") { true.takeIf { Screen.find(announcement) == null } }
     }
 }
