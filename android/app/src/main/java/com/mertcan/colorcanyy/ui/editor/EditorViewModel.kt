@@ -190,9 +190,13 @@ class EditorViewModel(
     fun restore(step: Int) = replace(null) { it.restoreStep(photoId, step) }
 
     fun setFavorite(favorite: Boolean) = tell(if (favorite) R.string.favorite_added else R.string.favorite_removed) { editor ->
-        editor.setFavorite(photoId, favorite)
-        val photo = editor.photo(photoId)
-        _state.update { it.copy(photo = photo) }
+        try {
+            editor.setFavorite(photoId, favorite)
+        } finally {
+            // the engine keeps what it could not save yet
+            val photo = editor.photo(photoId)
+            _state.update { it.copy(photo = photo) }
+        }
     }
 
     /** With every edit made before this call, the one that is held included. Null when it could not be read, which is told as a notice. */

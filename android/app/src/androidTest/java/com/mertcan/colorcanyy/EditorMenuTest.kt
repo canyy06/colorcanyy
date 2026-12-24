@@ -49,11 +49,14 @@ class EditorMenuTest {
 
     @Volatile
     private var before: (String) -> Unit = {}
+
+    @Volatile
+    private var after: (String) -> Unit = {}
     private val host = EditorHost {
         object : EditorInterface by engine {
             override fun execute(photoId: ULong?, command: String, paramsJson: String): String {
                 before(command)
-                return engine.execute(photoId, command, paramsJson)
+                return engine.execute(photoId, command, paramsJson).also { after(command) }
             }
         }
     }
@@ -196,6 +199,18 @@ class EditorMenuTest {
         Screen.await("Removed from favorites")
         assertFalse(engine.photo(id).favorite)
         assertEquals("not a step", 0, engine.history(id).labels.size)
+    }
+
+    /** The engine has it and saves it later: the menu offers the way back. */
+    @Test
+    fun aFavoriteThatIsNotSavedYetIsOne() {
+        val id = photo(Color.GRAY)
+        open(id)
+        after = { if (it == "photo.flag") throw EditorException.NotSaved("disk") }
+        menu("Add to favorites").click()
+        Screen.await("Your last change couldn't be saved.")
+        assertTrue(engine.photo(id).favorite)
+        menu("Remove from favorites")
     }
 
     @Test
