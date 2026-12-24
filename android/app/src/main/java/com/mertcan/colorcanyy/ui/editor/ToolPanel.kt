@@ -51,6 +51,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.Control
+import com.mertcan.colorcanyy.ui.FollowHaptics
 import com.mertcan.colorcanyy.ui.theme.Spacing
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -184,6 +185,7 @@ fun NumberDialog(control: Control, onDone: (Double) -> Unit, onClose: () -> Unit
     AlertDialog(
         onDismissRequest = onClose,
         text = {
+            FollowHaptics()
             OutlinedTextField(
                 value = field,
                 label = {

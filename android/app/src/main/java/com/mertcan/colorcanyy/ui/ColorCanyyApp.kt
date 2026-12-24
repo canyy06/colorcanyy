@@ -1,7 +1,6 @@
 package com.mertcan.colorcanyy.ui
 
 import androidx.activity.compose.LocalActivity
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -26,8 +25,10 @@ import com.mertcan.colorcanyy.ui.editor.Section
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
 import com.mertcan.colorcanyy.ui.library.LibraryScreen
 import com.mertcan.colorcanyy.ui.library.LibraryViewModel
+import com.mertcan.colorcanyy.ui.settings.LocalSettings
 import com.mertcan.colorcanyy.ui.settings.SettingsScreen
 import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
+import com.mertcan.colorcanyy.ui.theme.colorScheme
 import com.mertcan.colorcanyy.ui.theme.isDark
 
 private const val LIBRARY = "library"
@@ -78,7 +79,8 @@ fun ColorCanyyApp() {
 @Composable
 private fun SystemBars(dark: Boolean) {
     val window = LocalActivity.current?.window ?: return
-    val background = MaterialTheme.colorScheme.background.toArgb()
+    // not the theme around this: the editor has its own
+    val background = colorScheme(dark, LocalSettings.current.accent).background.toArgb()
     SideEffect {
         window.setBackgroundDrawable(background.toDrawable())
         WindowCompat.getInsetsController(window, window.decorView).run {

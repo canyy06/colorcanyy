@@ -68,6 +68,7 @@ import com.mertcan.colorcanyy.data.ExportStep
 import com.mertcan.colorcanyy.data.ExportTarget
 import com.mertcan.colorcanyy.engine.ExportFormat
 import com.mertcan.colorcanyy.engine.PhotoInfo
+import com.mertcan.colorcanyy.ui.FollowHaptics
 import com.mertcan.colorcanyy.ui.Note
 import com.mertcan.colorcanyy.ui.Quality
 import com.mertcan.colorcanyy.ui.SwitchRow
@@ -111,6 +112,7 @@ fun ExportSheet(photo: PhotoInfo, limit: SizeLimit, exports: ExportState, viewMo
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
+        FollowHaptics()
         Options(photo, choice, sizes, enabled = running == null, scroll, sizeHeading, onChange = { choice = it })
         Column(
             Modifier.fillMaxWidth().padding(horizontal = Spacing.medium, vertical = Spacing.small),

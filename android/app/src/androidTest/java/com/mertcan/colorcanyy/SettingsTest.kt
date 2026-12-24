@@ -2,11 +2,14 @@ package com.mertcan.colorcanyy
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inspector.WindowInspector
 import androidx.activity.compose.setContent
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -20,8 +23,10 @@ import androidx.compose.ui.platform.UriHandler
 import androidx.core.content.edit
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
+import androidx.core.view.children
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.engine.ExportFormat
 import com.mertcan.colorcanyy.ui.export.ExportChoice
@@ -35,6 +40,8 @@ import com.mertcan.colorcanyy.ui.settings.ThemeChoice
 import com.mertcan.colorcanyy.ui.theme.Accent
 import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
 import com.mertcan.colorcanyy.ui.theme.colorScheme
+import java.io.File
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -234,6 +241,40 @@ class SettingsTest {
         assertEquals(1, Screen.nodes().count { text(R.string.export_quality) in it.texts || "90" in it.texts })
         quality.setProgress(40f)
         Screen.awaitThat("the new quality") { true.takeIf { store.state.value.export.quality == 40 } }
+    }
+
+    /** Behind the editor the window is dark too, or it would flash while the phone turns. A long press in a window of its own does not tick either. */
+    @Test
+    @SdkSuppress(minSdkVersion = 29)
+    fun theEditorIsDarkAndQuietInAllItsWindows() {
+        val app = context.applicationContext as ColorCanyyApplication
+        val before = app.settings.state.value
+        val file = File(context.cacheDir, "settings-test.png")
+        file.outputStream().use { Bitmap.createBitmap(60, 41, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val id = runBlocking { app.editor.call { it.importPhoto(file.path) } }.photo.id
+        try {
+            instrumentation.runOnMainSync { app.settings.update { Settings(ThemeChoice.Light, haptics = false) } }
+            scenario = ActivityScenario.launch(MainActivity::class.java)
+            Screen.await("settings-test.png").click()
+            val slider = Screen.await(text(R.string.control_exposure))
+            scenario!!.onActivity {
+                val background = (it.window.decorView.background as ColorDrawable).color
+                assertEquals(colorScheme(true, Accent.Amber).background.toArgb(), background)
+            }
+            slider.act(text(R.string.type_value))
+            Screen.awaitThat("the number field") { Screen.nodes().firstOrNull { it.editable } }
+            instrumentation.runOnMainSync {
+                fun composed(view: View): List<View> =
+                    if (view.javaClass.simpleName == "AndroidComposeView") listOf(view) else (view as? ViewGroup)?.children.orEmpty().flatMap(::composed).toList()
+                val views = WindowInspector.getGlobalWindowViews().flatMap(::composed)
+                assertTrue("a window for the dialog", views.size > 1)
+                assertTrue(views.none { it.isHapticFeedbackEnabled })
+            }
+        } finally {
+            instrumentation.runOnMainSync { app.settings.update { before } }
+            runBlocking { app.editor.call { it.deletePhotos(listOf(id)) } }
+            file.delete()
+        }
     }
 
     /** The app itself, with its own settings. */
