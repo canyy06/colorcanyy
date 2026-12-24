@@ -54,6 +54,9 @@ impl Editor {
                 })
                 .collect();
 
+            // The log has a thread of its own: the records leave the disk before their files do, or closing the app now
+            // would bring them back without one.
+            session.flush_log()?;
             for canonical in candidates {
                 if still_used.contains(&canonical) {
                     continue;
