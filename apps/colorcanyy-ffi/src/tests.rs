@@ -24,6 +24,16 @@ impl Scratch {
     pub(crate) fn open(&self) -> Arc<Editor> {
         Editor::open(self.0.to_str().unwrap().into(), BUDGET).unwrap()
     }
+
+    /// The library as the next start finds it when Android kills the app now: what is on disk, without what closing saves.
+    pub(crate) fn open_as_after_a_kill(&self) -> Arc<Editor> {
+        let killed = self.0.join("killed");
+        std::fs::create_dir_all(killed.join("library")).unwrap();
+        for name in ["catalog.snap", "catalog.log"] {
+            let _ = std::fs::copy(self.0.join("library").join(name), killed.join("library").join(name));
+        }
+        Editor::open(killed.to_str().unwrap().into(), BUDGET).unwrap()
+    }
 }
 
 impl Drop for Scratch {
