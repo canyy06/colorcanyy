@@ -280,6 +280,27 @@ class ZoomTest : EditorOnScreen() {
         awaitZoom(fitPercent(photoIn("photo.png")))
     }
 
+    /** The photo before a step can lie the other way round. */
+    @Test
+    fun anUndoneFlipLeavesNoDetailOfThePhotoBefore() {
+        open(Section.Light, lines()) { engine.flip(id, true) }
+        val photo = photoIn("photo.png")
+        doubleTap(photo.left + photo.width() * 0.2f, photo.centerY())
+        awaitDetail()
+        val (region, undo) = CountDownLatch(1) to CountDownLatch(1)
+        beforeRegion = { region.await() }
+        instrumentation.runOnMainSync { viewModel.compare(true) }
+        Screen.awaitThat("the engine to be asked") { true.takeIf { regions.last().before } }
+        edits.add { undo.await() }
+        instrumentation.runOnMainSync { viewModel.undo() }
+        region.countDown()
+        Screen.awaitThat("the region") { true.takeIf { !viewModel.state.value.detailing } }
+        beforeRegion = {}
+        undo.countDown()
+        Screen.awaitThat("the undone photo") { true.takeIf { viewModel.state.value.run { !canUndo && !loading } && awaitDetail() === viewModel.state.value.detail } }
+        assertNull(viewModel.state.value.detailBefore)
+    }
+
     /** An export needs the memory; when it is over there is room again. */
     @Test
     fun theDetailIsCompletedAfterAnExport() {

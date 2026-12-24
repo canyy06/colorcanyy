@@ -730,7 +730,12 @@ class EditorViewModel(
             val (image, photo) = editor.call { it.renderPreview(size).toBitmap() to it.photo(photoId) }
             val full = IntSize(photo.outputWidth.toInt(), photo.outputHeight.toInt())
             shownEdit = request.edit
-            _state.update { it.copy(image = image, full = full, detail = it.detail?.takeIf { it.edit == request.edit }, opened = true, loading = false, error = null, crop = it.crop.takeIf { cropping }) }
+            _state.update {
+                it.copy(
+                    image = image, full = full, detail = it.detail?.takeIf { it.edit == request.edit }, detailBefore = it.detailBefore?.takeIf { it.edit == request.edit },
+                    opened = true, loading = false, error = null, crop = it.crop.takeIf { cropping },
+                )
+            }
         } catch (_: EditorException.InvalidRequest) {
             // the size is never what is wrong, see fit()
             _state.update { it.copy(loading = false, gone = true) }
