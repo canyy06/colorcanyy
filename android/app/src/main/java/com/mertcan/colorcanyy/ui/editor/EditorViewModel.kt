@@ -41,6 +41,7 @@ import com.mertcan.colorcanyy.data.copySettings
 import com.mertcan.colorcanyy.data.crop
 import com.mertcan.colorcanyy.data.deleteEye
 import com.mertcan.colorcanyy.data.deleteMask
+import com.mertcan.colorcanyy.data.renameMask
 import com.mertcan.colorcanyy.data.deleteSpot
 import com.mertcan.colorcanyy.data.editLabel
 import com.mertcan.colorcanyy.data.endDrag
@@ -747,6 +748,11 @@ class EditorViewModel(
     fun deleteMask() {
         val id = state.value.masks.mask?.id?.takeIf { masksRead } ?: return
         edit(R.string.mask_deleted, { it.copy(masks = it.masks.run { copy(all = all.filter { it.id != id }, erasing = false) }) }) { it.deleteMask(photoId, id) }
+    }
+
+    fun renameMask(id: Long, name: String) {
+        if (!masksRead || state.value.masks.all.none { it.id == id }) return
+        edit(R.string.mask_renamed, { it.copy(masks = it.masks.renamed(id, name)) }) { it.renameMask(photoId, id, name) }
     }
 
     /** A finger or key changes the shape of the mask. All of it up to [endShape] is one step in the history. */

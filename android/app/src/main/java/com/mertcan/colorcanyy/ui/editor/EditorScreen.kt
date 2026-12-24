@@ -93,6 +93,8 @@ fun EditorScreen(
     var exporting by rememberSaveable { mutableStateOf(false) }
     /** The slider whose number is being typed. */
     var typing by rememberSaveable { mutableStateOf<String?>(null) }
+    /** The mask that is getting a name. */
+    var naming by rememberSaveable { mutableStateOf<Long?>(null) }
     /** The band or region that is open in a section with a choice of them. */
     var chosen by rememberSaveable { mutableStateOf(mapOf<Section, Int>()) }
     var guides by rememberSaveable { mutableStateOf(Guides.Thirds) }
@@ -231,7 +233,7 @@ fun EditorScreen(
                 below = {
                     if (section == Section.Crop) CropButtons(state.crop, viewModel, say, guides, onGuides = { guides = it })
                     if (section == Section.Retouch) RetouchFooter(marksHidden, onHidden = { marksHidden = it })
-                    if (section == Section.MaskShape && state.masks.mask != null) MaskActions(viewModel, onAdd = { op, kind -> viewModel.addMaskPart(op, kind, zoom.seen()) })
+                    if (section == Section.MaskShape && state.masks.mask != null) MaskActions(viewModel, onName = { naming = state.masks.mask?.id }, onAdd = { op, kind -> viewModel.addMaskPart(op, kind, zoom.seen()) })
                 },
                 said = said,
             )
@@ -269,6 +271,9 @@ fun EditorScreen(
         }
     }
 
+    state.masks.all.firstOrNull { it.id == naming }?.let { mask ->
+        MaskNameDialog(mask.name ?: stringResource(R.string.mask_name, mask.id), onDone = { viewModel.renameMask(mask.id, it) }, onClose = { naming = null })
+    }
     typing?.let { id ->
         val control = state.controls[id]
         if (control != null) NumberDialog(control, onDone = { viewModel.set(id, it) }, onClose = { typing = null })

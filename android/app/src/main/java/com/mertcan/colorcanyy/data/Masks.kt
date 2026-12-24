@@ -74,6 +74,14 @@ data class Mask(
     val adjust: Map<String, Double> = emptyMap(),
 )
 
+const val MASK_NAME_LENGTH = 100
+
+/** What a mask can be called when this [text] is typed. Null when the engine would not take it. */
+fun maskName(text: String) = text.trim().takeIf { it.codePointCount(0, it.length) in 1..MASK_NAME_LENGTH }
+
+/** Null for the name the engine gives it itself. */
+private fun ownName(id: Long, name: String) = name.takeIf { it != "Mask $id" }
+
 private const val MASK_PREFIX = "mask."
 
 const val MASK_FEATHER = "mask.feather"
@@ -174,6 +182,8 @@ data class Masks(
     /** With another part of the chosen one. */
     fun plus(part: MaskPart) = changed { it.copy(parts = it.parts + part) }.copy(chosenPart = null, erasing = false)
 
+    fun renamed(id: Long, name: String) = copy(all = all.map { if (it.id == id) it.copy(name = ownName(id, name)) else it })
+
     /** What an edit of the [controls] changes in the engine. Null for the brush: that is for the next stroke only. */
     fun localEdit(controls: Set<String>): LocalEdit? = mask?.takeUnless { controls.all(::isOfBrush) }?.let { mask ->
         if (controls.all(::isOfShape)) {
@@ -220,7 +230,7 @@ fun EditorInterface.masks(photoId: ULong): Masks {
         val adjust = mask.getJSONObject("adjust")
         Mask(
             mask.getLong("id"),
-            mask.getString("name").takeIf { it != "Mask ${mask.getLong("id")}" },
+            ownName(mask.getLong("id"), mask.getString("name")),
             mask.getJSONArray("components").objects().map { part ->
                 MaskPart(part.getJSONObject("shape").maskShape(), MaskOp.entries.firstOrNull { it.id == part.getString("op") } ?: MaskOp.Add)
             },
@@ -262,6 +272,7 @@ private fun MaskShape.json(): JSONObject? = when (this) {
 
 private const val NEW_PREFIX = "mask new "
 const val MASK_DELETE_LABEL = "mask delete"
+const val MASK_RENAME_LABEL = "mask rename"
 const val MASK_SHAPE_LABEL = "mask shape"
 const val MASK_PAINT_LABEL = "mask paint"
 const val MASK_ERASE_LABEL = "mask erase"
@@ -289,6 +300,12 @@ fun EditorInterface.addPart(photoId: ULong, mask: Long, count: Int, op: MaskOp, 
 /** Within a [drag] this only shows, see [setControls]. */
 fun EditorInterface.setShape(photoId: ULong, mask: Long, part: Int, shape: MaskShape, drag: Long? = null) {
     execute(photoId, "mask.update", JSONObject().put("id", mask).put("component", part).put("shape", shape.json()).putOpt("interaction", drag).toString())
+}
+
+/** The [name] is one that [maskName] gives. */
+fun EditorInterface.renameMask(photoId: ULong, mask: Long, name: String) = step(photoId, MASK_RENAME_LABEL) {
+    execute(photoId, "mask.rename", JSONObject().put("id", mask).put("name", name).toString())
+    Unit
 }
 
 fun EditorInterface.deleteMask(photoId: ULong, mask: Long) = step(photoId, MASK_DELETE_LABEL) {

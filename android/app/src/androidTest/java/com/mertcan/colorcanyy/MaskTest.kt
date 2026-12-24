@@ -25,6 +25,7 @@ import com.mertcan.colorcanyy.data.MASK_FEATHER
 import com.mertcan.colorcanyy.data.MaskKind
 import com.mertcan.colorcanyy.data.MaskOp
 import com.mertcan.colorcanyy.data.MaskShape
+import com.mertcan.colorcanyy.data.OtherShape
 import com.mertcan.colorcanyy.data.Painted
 import com.mertcan.colorcanyy.data.PhotoFrame
 import com.mertcan.colorcanyy.data.PhotoPoint
@@ -1077,6 +1078,51 @@ class MaskTest : EditorOnScreen() {
     }
 
     @Test
+    fun aMaskCanBeGivenAName() {
+        open(Section.MaskShape, grey()) { repeat(2) { engine.addMask(id, MaskKind.Sky, OtherShape(MaskKind.Sky)) } }
+        val steps = steps()
+        Screen.click("Mask 1, Sky")
+        fun field() = Screen.awaitThat("the field for the name") { Screen.nodes().firstOrNull { it.editable } }
+        fun awaitOk(enabled: Boolean) = Screen.awaitThat("OK, enabled: $enabled") { Screen.find("OK")?.control()?.takeIf { it.enabled == enabled } }
+        fun rename(to: String) {
+            Screen.click("Rename mask")
+            field().type(to)
+        }
+
+        Screen.click("Rename mask")
+        assertTrue("it has the name it is called by", "Mask 1" in field().texts)
+        for (name in listOf("", "   ", "a".repeat(101))) {
+            field().type(name)
+            awaitOk(enabled = false)
+        }
+        // a hundred, though each takes two of Java's characters
+        val longest = "\uD83C\uDF05".repeat(100)
+        field().type(longest)
+        awaitOk(enabled = true)
+        field().type("  G\u00F6ky\u00FCz\u00FC \"\u0130\" ")
+        awaitOk(enabled = true).click()
+        Screen.await("G\u00F6ky\u00FCz\u00FC \"\u0130\", Sky")
+        assertEquals(listOf("G\u00F6ky\u00FCz\u00FC \"\u0130\"", null), awaitMasks(2).map { it.name })
+        assertEquals("one step", steps + 1, steps())
+
+        rename(longest)
+        awaitOk(enabled = true).click()
+        Screen.awaitThat("the long name in the engine") { true.takeIf { engineMasks()[0].name == longest } }
+
+        // left as it is, or given up
+        Screen.click("Rename mask")
+        awaitOk(enabled = true).click()
+        rename("Another")
+        Screen.click("Cancel")
+        Screen.awaitThat("the dialog closed") { true.takeIf { Screen.find("Cancel") == null } }
+        assertEquals(steps + 2, steps())
+        awaitButton("Undo").click()
+        awaitButton("Undo").click()
+        Screen.await("Mask 1, Sky")
+        assertNull(awaitMasks(2)[0].name)
+    }
+
+    @Test
     fun theHistoryNamesWhatWasDoneWithMasks() {
         open(Section.MaskShape, grey())
         add("Linear gradient")
@@ -1084,11 +1130,13 @@ class MaskTest : EditorOnScreen() {
         Screen.awaitThat("a second step") { true.takeIf { steps() == 2 } }
         change { viewModel.set("mask.noise", 40.0) }
         Screen.awaitThat("a third step") { true.takeIf { steps() == 3 } }
+        change { viewModel.renameMask(1, "Above") }
+        Screen.awaitThat("a fourth step") { true.takeIf { steps() == 4 } }
         Screen.click("Delete mask")
         awaitMasks(0)
         Screen.click("More options")
         Screen.click("History")
-        for (name in listOf("Linear gradient", "Shape", "Noise, Detail", "Masks · Adjust", "Delete mask")) assertNotNull(Screen.await(name))
+        for (name in listOf("Linear gradient", "Shape", "Noise, Detail", "Masks · Adjust", "Rename mask", "Delete mask")) assertNotNull(Screen.await(name))
         assertFalse("each step has a name: ${engine.history(id).labels}", Screen.nodes().any { "Edit" in it.texts })
     }
 }

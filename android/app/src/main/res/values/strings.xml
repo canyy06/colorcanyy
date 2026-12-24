@@ -326,6 +326,10 @@
     <string name="mask_added">Mask added</string>
     <string name="mask_part_added">Shape added</string>
     <string name="mask_show">Show mask</string>
+    <string name="mask_rename">Rename mask</string>
+    <string name="mask_renamed">Mask renamed</string>
+    <string name="mask_name_label">Name of the mask</string>
+    <string name="mask_name_rule">1 to %1$d characters</string>
     <string name="mask_delete">Delete mask</string>
     <string name="mask_deleted">Mask deleted</string>
     <string name="mask_brush">Brush</string>

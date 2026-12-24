@@ -351,7 +351,9 @@ slider'ları durur; bunlar hem hassas ayar hem de erişilebilir yoldur. En altta
   Durum bilgisi yeri, gradyanın boyutunu ve açısını, fırçada çizgi sayısını söyler.
 - **Gökyüzü / Konu:** motor hemen bulur, bekleme göstergesi yoktur. Fotoğrafta sürüklenecek bir şey olmadığı için yeni maskede doğrudan
   Ayarlar açılır. "Bulunamadı" bilgisi köprüden gelince bilgi mesajı (Bölüm 10) gösterilir.
-- Yeniden adlandırma ve tek bileşen silme köprüyü bekliyor. İlk bileşenden sonraki "Çıkar" ya da "Kesiştir" ise ilk bileşen silinemez:
+- **Maskeyi yeniden adlandır** (EN "Rename mask", Şekil bölümünün altında): 1–100 karakterlik ad ister; boş ya da daha uzun adda "Tamam"
+  pasiftir. Tek geri alma adımıdır. Uzun ad kartta kısaltılır, TalkBack tamamını okur.
+- Tek bileşen silme köprüyü bekliyor. İlk bileşenden sonraki "Çıkar" ya da "Kesiştir" ise ilk bileşen silinemez:
   maske, seçilmemiş alana dönüşürdü.
 
 ### 4.8 Rötuş

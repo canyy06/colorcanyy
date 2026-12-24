@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /** One of several, of which exactly one is chosen. */
@@ -24,7 +25,7 @@ fun ChoiceChip(
 ) {
     val edge = MaterialTheme.colorScheme.outline
     FilterChip(
-        selected, onSelect, { Text(name, maxLines = 1) },
+        selected, onSelect, { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier.focusRing().semantics { role = Role.RadioButton },
         enabled = enabled,
         leadingIcon = icon,

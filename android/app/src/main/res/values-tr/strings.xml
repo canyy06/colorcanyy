@@ -313,6 +313,10 @@
     <string name="mask_added">Maske eklendi</string>
     <string name="mask_part_added">Şekil eklendi</string>
     <string name="mask_show">Maskeyi göster</string>
+    <string name="mask_rename">Maskeyi yeniden adlandır</string>
+    <string name="mask_renamed">Maskenin adı değişti</string>
+    <string name="mask_name_label">Maskenin adı</string>
+    <string name="mask_name_rule">1–%1$d karakter</string>
     <string name="mask_delete">Maskeyi sil</string>
     <string name="mask_deleted">Maske silindi</string>
     <string name="mask_brush">Fırça</string>
