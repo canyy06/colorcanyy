@@ -146,6 +146,9 @@ class EditorMenuTest {
             viewModel.reset("grain.amount")
         }
         menu("History").click()
+        // it opens with a movement
+        Screen.await("Amount reset")
+        Screen.awaitStill()
         // four steps and what the photo was before them, the latest first
         val names = listOf("Amount reset", "Shadows", "Amount", "Exposure", "Original")
         val tops = names.map { name -> Screen.awaitThat(name) { Screen.nodes().firstOrNull { name in it.texts && it.control().checkable } }.bounds.top }

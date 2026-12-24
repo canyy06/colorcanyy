@@ -329,7 +329,7 @@ class ZoomTest : EditorOnScreen() {
         open(Section.Light, lines()) { engine.flip(id, true) }
         val photo = photoIn("photo.png")
         doubleTap(photo.left + photo.width() * 0.2f, photo.centerY())
-        awaitDetail()
+        val old = awaitDetail()
         val (region, undo) = CountDownLatch(1) to CountDownLatch(1)
         beforeRegion = { region.await() }
         instrumentation.runOnMainSync { viewModel.compare(true) }
@@ -340,8 +340,9 @@ class ZoomTest : EditorOnScreen() {
         Screen.awaitThat("the region") { true.takeIf { !viewModel.state.value.detailing } }
         beforeRegion = {}
         undo.countDown()
-        Screen.awaitThat("the undone photo") { true.takeIf { viewModel.state.value.run { !canUndo && !loading } && awaitDetail() === viewModel.state.value.detail } }
-        assertNull(viewModel.state.value.detailBefore)
+        awaitDetail("the detail of the undone photo") { it !== old }
+        // the step is told a moment before the photo without it is asked for
+        Screen.awaitThat("no detail of the photo before") { true.takeIf { viewModel.state.value.detailBefore == null } }
     }
 
     /** An export needs the memory; when it is over there is room again. */
