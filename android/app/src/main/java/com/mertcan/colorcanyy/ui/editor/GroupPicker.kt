@@ -50,7 +50,7 @@ fun GroupPicker(groups: List<SliderGroup>, colors: List<Color>?, selected: Int, 
                 val view = remember { BringIntoViewRequester() }
                 if (index == selected) LaunchedEffect(Unit) { view.bringIntoView() }
                 val name = stringResource(checkNotNull(group.title))
-                val modifier = Modifier.bringIntoViewRequester(view)
+                val modifier = Modifier.bringIntoViewRequester(view).focusRing()
                 if (colors == null) {
                     val edge = MaterialTheme.colorScheme.outline
                     FilterChip(

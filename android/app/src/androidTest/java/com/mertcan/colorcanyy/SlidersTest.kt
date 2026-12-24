@@ -613,6 +613,34 @@ class SlidersTest {
         val rim = contrast(Rect(x - dp(2), y - dp(2), x + dp(2), y + dp(2)), PANEL)
         assertTrue("the rim has $rim", rim >= 3)
     }
+
+    @Test
+    fun theKeyboardIsSeenOnBandsAndRegions() {
+        sections = listOf(Section.Mixer)
+        open(slider = "Green")
+        for (name in listOf("Green", "Effects", "Midtones")) {
+            if (name == "Midtones") {
+                instrumentation.runOnMainSync { sections = listOf(Section.Grading) }
+                Screen.await("Midtones")
+            }
+            val before = Screen.await(name).control().bounds.let { contrastWithAccent(it) }
+            Screen.awaitThat("the keyboard on $name") {
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+                SystemClock.sleep(200)
+                true.takeIf { Screen.find(name)?.control()?.focused == true }
+            }
+            SystemClock.sleep(300)
+            val after = Screen.await(name).control().bounds.let { contrastWithAccent(it) }
+            assertTrue("$name: $before accent pixels, with the keyboard $after", after > before + 100)
+        }
+    }
+
+    /** How many pixels have the accent color, which the focus ring has. */
+    private fun contrastWithAccent(part: Rect): Int {
+        val picture = instrumentation.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        return (part.left until part.right).sumOf { x -> (part.top until part.bottom).count { y -> picture.getPixel(x, y) == ACCENT } }
+    }
 }
 
 private const val PANEL = 0xFF23272C.toInt()
+private const val ACCENT = 0xFFF2B441.toInt()

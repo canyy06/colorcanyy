@@ -62,6 +62,7 @@ private fun ToolTab(tool: Tool, selected: Boolean, onSelect: (Tool) -> Unit, mod
         modifier
             .heightIn(min = 64.dp)
             .bringIntoViewRequester(view)
+            .focusRing()
             .selectable(selected, role = Role.Tab) { onSelect(tool) }
             .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
