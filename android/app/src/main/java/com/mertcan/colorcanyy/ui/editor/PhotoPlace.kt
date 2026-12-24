@@ -27,11 +27,13 @@ import com.mertcan.colorcanyy.data.PhotoPoint
 import com.mertcan.colorcanyy.data.PhotoSize
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sqrt
 
 /** Lengths on the photo are parts of its longer side. A [Path] on it has so many units for that, or its curves would be coarse. */
 private const val UNITS = 2000
 
-/** On a photo that a lens has bent a line is made of pieces of this length. */
+/** On a photo that a lens has bent a line is made of pieces of this length, and of shorter ones when it is closer. */
 private const val PIECE = 0.02f
 
 /** Where the whole photo is on the [screen], of which the shown one lies at [place]: turned, mirrored and larger than that. */
@@ -41,6 +43,9 @@ class PhotoPlace(val place: Rect, private val frame: PhotoFrame, private val scr
 
     /** The longer side of the whole photo in pixels of the screen. */
     val scale = (place.width / (frame.crop.rect.width * size.width) * long).toFloat()
+
+    /** As long as it can be without its corners being seen. */
+    private val piece = PIECE * sqrt(min(1f, screen.maxDimension / scale))
 
     /** Null where the photo has no place for it, see [PhotoFrame.onShown]. */
     fun toScreen(point: PhotoPoint): Offset? =
@@ -79,7 +84,7 @@ class PhotoPlace(val place: Rect, private val frame: PhotoFrame, private val scr
         if (!frame.isBent) return points.map(::toScreen)
         return points.zipWithNext().flatMap { (from, to) ->
             val (start, way) = size.measure(from).let { it to size.measure(to) - it }
-            val pieces = ceil(way.getDistance() / PIECE).toInt().coerceAtLeast(1)
+            val pieces = ceil(way.getDistance() / piece).toInt().coerceAtLeast(1)
             (0 until pieces).map { onScreen(start + way * (it.toFloat() / pieces)) }
         } + toScreen(points.last())
     }
@@ -93,6 +98,12 @@ class PhotoPlace(val place: Rect, private val frame: PhotoFrame, private val scr
         Matrix().apply { setPolyToPoly(floatArrayOf(0f, 0f, width, 0f, 0f, height), 0, corners.toFloatArray(), 0, 3) }
     }
 
+    /** The same for the [line] of a brush, which on a bent photo is made of places on the shown one. */
+    private val lineMatrix = matrix ?: Matrix().apply {
+        setScale(place.width / UNITS.toFloat(), place.height / UNITS.toFloat())
+        postTranslate(place.left, place.top)
+    }
+
     private fun transformed(path: Path) = android.graphics.Path().also { if (matrix == null) bent(path, it) else path.asAndroidPath().transform(matrix, it) }
 
     /** Each point of the [path] goes to its own place. */
@@ -100,7 +111,7 @@ class PhotoPlace(val place: Rect, private val frame: PhotoFrame, private val scr
         val contour = PathMeasure(path.asAndroidPath(), false)
         val at = FloatArray(2)
         do {
-            val pieces = ceil(contour.length / (PIECE * UNITS)).toInt().coerceIn(48, 2000)
+            val pieces = ceil(contour.length / (piece * UNITS)).toInt().coerceIn(48, 2000)
             var drawing = false
             for (piece in 0..pieces) {
                 val point = if (contour.getPosTan(contour.length * piece / pieces, at, null)) onScreen(Offset(at[0], at[1]) / UNITS.toFloat()) else null
@@ -123,12 +134,10 @@ class PhotoPlace(val place: Rect, private val frame: PhotoFrame, private val scr
         if (isTooLarge()) op(android.graphics.Path().apply { addRect(near.left, near.top, near.right, near.bottom, android.graphics.Path.Direction.CW) }, android.graphics.Path.Op.INTERSECT)
     }.asComposePath()
 
-    /**
-     * The [line] through these [points] of a brush, to be drawn with this [radius]. Without what is far from the screen, when it is long.
-     * From one point to the next the engine paints straight on the screen, also on a bent photo, and leaves out those that have no place.
-     */
+    /** The [line] through these [points] of a brush, to be drawn with this [radius]. Without what is far from the screen, when it is long. */
     fun onScreen(line: Path, points: List<PhotoPoint>, radius: Float): Path =
-        (if (frame.isBent) null else transformed(line).takeUnless { it.isTooLarge() })?.asComposePath() ?: near(points.mapNotNull(::toScreen), radius)
+        android.graphics.Path().also { line.asAndroidPath().transform(lineMatrix, it) }.takeUnless { it.isTooLarge() }?.asComposePath()
+            ?: near(points.mapNotNull(::toScreen), radius)
 
     /** The line through these [points] of the photo, as far as it is on the screen or not far from it. */
     fun onScreen(points: List<PhotoPoint>): Path = near(through(points))
@@ -163,12 +172,16 @@ class PhotoPlace(val place: Rect, private val frame: PhotoFrame, private val scr
     }
 }
 
-/** Through the [points], for [PhotoPlace.onScreen]. */
-fun line(points: List<PhotoPoint>, size: PhotoSize): Path = Path().apply {
-    points.forEachIndexed { index, point ->
-        val (x, y) = size.measure(point) * UNITS.toFloat()
+/**
+ * The way of a brush through the [points], for [PhotoPlace.onScreen]. From one to the next the engine paints straight on the shown
+ * photo, also on a bent one, where it leaves out those that have no place.
+ */
+fun line(points: List<PhotoPoint>, frame: PhotoFrame): Path = Path().apply {
+    val places = if (frame.isBent) points.mapNotNull { frame.onShown(it)?.run { Offset(x.toFloat(), y.toFloat()) } } else points.map(frame.size::measure)
+    places.forEachIndexed { index, place ->
+        val (x, y) = place * UNITS.toFloat()
         if (index == 0) moveTo(x, y)
-        if (index > 0 || points.size == 1) lineTo(x, y)
+        if (index > 0 || places.size == 1) lineTo(x, y)
     }
 }
 

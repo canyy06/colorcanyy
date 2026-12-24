@@ -225,7 +225,7 @@ class PhotoFrameTest {
             engine.addMask(id, MaskKind.Brush, Painted(listOf(stroke)))
             val painted = red(id, 2u)
             val radius = stroke.size.toFloat() * place.scale
-            val path = PathMeasure(place.onScreen(line(stroke.points, frame.size), stroke.points, radius).asAndroidPath(), false)
+            val path = PathMeasure(place.onScreen(line(stroke.points, frame), stroke.points, radius).asAndroidPath(), false)
             assertTrue("$name: ${path.length}", path.length > image.width * 0.85)
             val (at, way) = FloatArray(2) to FloatArray(2)
             for (part in 1..19) {

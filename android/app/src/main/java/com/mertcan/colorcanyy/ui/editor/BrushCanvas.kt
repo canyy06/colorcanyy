@@ -36,7 +36,6 @@ import kotlin.math.roundToLong
 @Composable
 fun BrushCanvas(masks: Masks, painted: Painted, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier = Modifier) {
     val area = zoom.area
-    val size = masks.frame.size
     val place = remember(area, zoom.now, masks.frame) { area?.let { PhotoPlace(it.place(zoom.now), masks.frame, it.screen) } }
     fun now() = viewModel.state.value.masks
     val currentPlace by rememberUpdatedState(place)
@@ -61,11 +60,11 @@ fun BrushCanvas(masks: Masks, painted: Painted, zoom: PhotoZoom, viewModel: Edit
     }
 
     // a stroke is made of many points and stays the same: only the one that a finger is on has to be made again
-    val lines = remember { IdentityHashMap<BrushStroke, Path>() }
-    val paths = remember(painted, size) {
+    val lines = remember(masks.frame) { IdentityHashMap<BrushStroke, Path>() }
+    val paths = remember(painted, masks.frame) {
         val known = IdentityHashMap(lines)
         lines.clear()
-        painted.strokes.map { stroke -> stroke to (known[stroke] ?: line(stroke.points, size)).also { lines[stroke] = it } }
+        painted.strokes.map { stroke -> stroke to (known[stroke] ?: line(stroke.points, masks.frame)).also { lines[stroke] = it } }
     }
     val erases = masks.erases
     Canvas(
