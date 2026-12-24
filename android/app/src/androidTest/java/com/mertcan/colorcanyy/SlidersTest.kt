@@ -484,7 +484,8 @@ class SlidersTest {
                 val moved = Screen.scroll(forward)
                 SystemClock.sleep(600) // a finger that comes down on a moving list only stops it
                 Screen.lookAgain()
-                if (!moved && Screen.find(text) == null) break
+                // the first try can come before the list is ready
+                if (!moved && attempt > 1 && Screen.find(text) == null) break
             }
         }
         return Screen.await(text)
