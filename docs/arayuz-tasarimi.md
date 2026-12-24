@@ -331,16 +331,20 @@ slider'ları durur; bunlar hem hassas ayar hem de erişilebilir yoldur. En altta
 
 - **Maske listesi** (panelin üstünde yatay): her maske türünün ikonu ve adıyla bir kart ("Maske 1"). Sonda "+" düğmesi; menüsü:
   Fırça, Doğrusal gradyan, Radyal gradyan, Gökyüzü, Konu. Yalnızca bu beş tür vardır, yapay zekâ modeli isteyen türler gösterilmez.
+  Maske yokken alt bölümler görünmez. Yeni şekil, fotoğrafın ekranda görünen bölümünün ortasına gelir.
 - Seçili maskenin iki alt bölümü:
-  - **Şekil:** bileşen listesi ve "Ekle / Çıkar / Kesiştir" menüsü (`mask.addComponent`, aynı beş tür). Fırça seçiliyken Boyut,
-    Yumuşaklık, Akış slider'ları ve Silgi anahtarı. "Maskeyi göster" anahtarı, maskeyi yarı saydam kırmızı bir katmanla gösterir.
+  - **Şekil:** birden çok bileşen varsa bileşen listesi; altta "Başka bir şekille birleştir": Ekle, Çıkar, Kesiştir
+    (`mask.addComponent`, aynı beş tür) ve Maskeyi sil. Fırça seçiliyken Boyut, Yumuşaklık, Akış slider'ları (sonraki çizgi için)
+    ve ilk çizgiden sonra Silgi anahtarı. "Maskeyi göster" anahtarı, maskeyi yarı saydam kırmızı bir katmanla gösterir (köprü bekliyor).
   - **Ayarlar:** maskeye özel slider'lar (`mask.adjust`): Pozlama, Kontrast, Açık tonlar, Gölgeler, Beyazlar, Siyahlar; Sıcaklık, Renk tonu,
     Doygunluk; Doku, Netlik, Pus giderme; Keskinlik, Gürültü.
-- **Tuvalde:** Fırça tek parmakla boyar (`mask.brushStroke`, boyarken `continue` ile canlı). Doğrusal gradyanda üç çizgi
-  (başlangıç, orta, bitiş); radyalde elips, kenar tutamakları, döndürme tutamağı ve yumuşaklık halkası. Kaydırma ve yakınlaştırma
-  iki parmakla yapılır.
-- **Gökyüzü / Konu:** hesaplanırken kartta dönen gösterge ve "Gökyüzü aranıyor…" yazar; bulunamazsa bilgi mesajı (Bölüm 10).
-- Maske kartının uzun basma menüsü: Yeniden adlandır, Sil.
+- **Tuvalde** (yalnızca Şekil bölümünde; Ayarlar'da dokunuşlar yine önce/sonra ve yakınlaştırmadır): Fırça tek parmakla canlı boyar,
+  boyanan alanın kenarı çizgiyle görünür. Doğrusal gradyanda üç çizgi (başlangıç, orta, bitiş); radyalde elips, kenar tutamakları,
+  döndürme tutamağı ve yumuşaklık halkası. Kaydırma ve yakınlaştırma iki parmakla yapılır; ikinci parmak gelince yarım çizgi geri alınır.
+- **Gökyüzü / Konu:** motor hemen bulur, bekleme göstergesi yoktur. Fotoğrafta sürüklenecek bir şey olmadığı için yeni maskede doğrudan
+  Ayarlar açılır. "Bulunamadı" bilgisi köprüden gelince bilgi mesajı (Bölüm 10) gösterilir.
+- Yeniden adlandırma ve tek bileşen silme köprüyü bekliyor. İlk bileşenden sonraki "Çıkar" ya da "Kesiştir" ise ilk bileşen silinemez:
+  maske, seçilmemiş alana dönüşürdü.
 
 ### 4.8 Rötuş
 
@@ -598,13 +602,14 @@ Sayılar ve çoğullar `plurals` kaynağıyla yazılır.
 | Preset Miktarı | `preset.apply` o anki ayarların üstüne uygular. Miktar değişince preset, uygulanmadan önceki ayarlara yeniden uygulanmalı ve tek geri alma adımı olmalı | Faz 5, köprü (Enes) |
 | Uygulama içi dil seçimi | Android 13 altında `androidx.appcompat` (Apache-2.0) gerekir; onaylı kütüphane listesinde yok | Faz 8 öncesi, ekip kararı |
 | Geçmiş kayıt adları | Karar (2026-12-24): uygulama her düzenlemeyi kendi etiketiyle kaydeder; etikette kontrol kimlikleri yazar, ekranda onların çevirisi ve altında araç ile bölüm görünür ("Miktar", "Efektler · Gren"). Motorun kendi etiketlerinden yalnızca başlangıç, yapıştırma ve tümünü sıfırlama çevrilir. Tanınmayan ya da eski sürümde yapılmış adım "Düzenleme / Edit" yazar | Faz 3 |
-| Kopyalanan ayarlar | Karar (2026-12-24): listede yalnızca araçları hazır olan gruplar var. Kırpma, rötuş ve kırmızı göz dışında hepsi seçili gelir: bunlar her fotoğrafa uymaz. Maskeler araçlarıyla birlikte eklenir. Kopya motorun belleğinde durur: başka fotoğrafa yapıştırılabilir, uygulama kapanınca kaybolur | Faz 6 |
+| Kopyalanan ayarlar | Karar (2026-12-24): listede yalnızca araçları hazır olan gruplar var. Kırpma, rötuş ve kırmızı göz dışında hepsi seçili gelir: bunlar her fotoğrafa uymaz. Maskeler de bu yüzden seçili gelmez. Kopya motorun belleğinde durur: başka fotoğrafa yapıştırılabilir, uygulama kapanınca kaybolur | Faz 6 |
 | Parlaklık ve kopyalama | Karar (2026-12-24): Parlaklık eğride saklandığı için yalnızca "Eğri ve Parlaklık" grubuyla kopyalanır; Işık grubu tek başına onu taşımaz. Ayırmak için motorun eğriyi parça parça kopyalaması gerekir | Uygulandı, Mert değiştirebilir |
 | Açılış ekranı | Çözüldü (2026-12-24): Android 12 ve üstünde uygulama seçilen temanın renginde açılır. Daha eski sürümler açılışta seçimi bilmediği için orada her temada koyu açılır | Kapandı |
 | Açık tema, Android 8.0 | Kod okununca sorun çıkmadı: sistem düğmelerini koyu çizme isteği API 26'dan beri var ve kullandığımız kütüphane API 26-29'da aynı yolu izliyor. Bu yol Android 9'da testle denendi, API 26 cihazda denenmedi | Kapandı |
 | Kırpılmamış önizleme | Çerçeve artık `develop.get` ile motordan okunuyor. Kırpılmamış önizleme için komut yok: uygulama kırpmayı tek etkileşim içinde kaldırıp geri koyarak alıyor, geçmişte iz kalmıyor. Seçilen oranı motor saklamadığı için oran geçmişteki adım adında yazar | Köprü (Enes) |
 | Material ölçüleri | Üst çubuk 64 dp ve sayfa köşesi 28 dp, Material'ın varsayılanları; Bölüm 3.1 ve 8.4'te 56 dp ve 16 dp yazıyor. Biri diğerine uydurulacak | Mert |
-| Gökyüzü / Konu maskesi | Gömülü maske (DNG matte) yoksa motor basit bir sezgisele düşüyor: Konu kabaca ortadaki oval, Gökyüzü üstteki parlak alan. "Bulunamadı" sonucu vermediği için Bölüm 10'daki o mesaj çıkmaz. Gerçek fotoğraflarla denenip v1'de kalıp kalmayacağına karar verilecek | Faz 6, Mert ve Enes |
+| Lens düzeltmeli RAW'da maskenin yeri | Lens bilgisi taşıyan RAW'da motor düzeltmeyi kendiliğinden açıyor; maske noktaları düzeltmeden önceki görüntüye göre olduğundan ekrandaki tutamaklar ve fırça çizgisi biraz kayar. Kotlin'de telafi edilmez, köprüdeki `toPhoto` / `toScreen` gelince bağlanacak | Faz 6, Enes sonra Mert |
+| Gökyüzü / Konu maskesi | Gömülü maske (DNG matte) yoksa motor basit bir sezgisele düşüyor: Konu kabaca ortadaki oval, Gökyüzü üstteki parlak alan. Araç `mert/faz6-maske` dalında var (2026-12-24). "Bulunamadı" sonucu vermediği için Bölüm 10'daki o mesaj çıkmaz. Gerçek fotoğraflarla denenip v1'de kalıp kalmayacağına karar verilecek | Faz 6, Mert ve Enes |
 | İkinci preset | `preset.apply` o anki ayarların üstüne uyguladığı için ikinci preset ilkinin üstüne ekleniyor. İlkinin yerine mi geçmeli? | Faz 5, Mert ve Enes |
 | Gezinme iskeleti | Faz 1 iskeletindeki üç hedefli gezinme bu belgedeki yapıya (Kütüphane ana ekran) çevrilecek | Faz 1 sonrası, Mert; Enes'e haber verilir |
 | Küçük resim önbelleği | Preset ve kütüphane küçük resimlerinin bellek ve disk bütçesi | Faz 2 / Faz 5, Enes |
