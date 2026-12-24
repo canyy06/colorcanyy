@@ -130,6 +130,17 @@ class PhotoToolsTest : EditorOnScreen() {
         assertNotNull("it still asks", Screen.find(HELP))
     }
 
+    /** The photo would be the one before its edits, and the magnifier would show the edited one. */
+    @Test
+    fun theEyedropperEndsTheComparison() {
+        open(Section.Color)
+        Screen.await("Before and after").click()
+        Screen.await("Before")
+        Screen.await("Eyedropper").click()
+        Screen.await(HELP)
+        Screen.awaitGone("Before")
+    }
+
     @Test
     fun theSameNeutralPointTwiceIsOneStep() {
         open(Section.Color)

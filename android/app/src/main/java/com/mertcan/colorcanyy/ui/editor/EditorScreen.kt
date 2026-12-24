@@ -198,7 +198,10 @@ fun EditorScreen(
                         }
                         WhiteBalanceHeader(picking, enabled = state.full != null, onPicking = {
                             picking = it
-                            if (it) say(help)
+                            if (it) {
+                                viewModel.compare(false)
+                                say(help)
+                            }
                         })
                     }
                 },
