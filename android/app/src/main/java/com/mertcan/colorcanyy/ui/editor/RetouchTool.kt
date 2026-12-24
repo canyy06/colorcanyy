@@ -87,7 +87,7 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
     /** The nearest one that a finger at [at] is on. */
     fun hit(at: Offset, place: PhotoPlace): Int? {
         fun distances(points: List<PhotoPoint>, radius: Double) =
-            points.minOf { (place.toScreen(it) - at).getDistance() }.takeIf { it <= maxOf((radius * place.scale).toFloat(), reach / 2) }
+            place.distance(points, at).takeIf { it <= maxOf((radius * place.scale).toFloat(), reach / 2) }
         val all = if (now().mode == RetouchMode.RedEye) now().eyes.map { distances(listOf(it.center), it.rx) } else now().spots.map { distances(it.points, it.size) }
         return all.withIndex().filter { it.value != null }.minByOrNull { it.value!! }?.index
     }
@@ -132,7 +132,7 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
                             val spot = now().spot
                             val source = spot?.source?.let { place.toScreen(PhotoPoint(spot.points[0].x + it.x, spot.points[0].y + it.y)) - at }
                             // the two can be so close that a finger is on both
-                            val isNearer = source != null && spot.points.all { (place.toScreen(it) - at).getDistance() > source.getDistance() }
+                            val isNearer = source != null && place.distance(spot.points, at) > source.getDistance()
                             if (isNearer && source.getDistance() <= maxOf(spot.size.toFloat() * place.scale, reach)) held = source
                             else if (at in place) stroke = listOf(place.toPhoto(at))
                         }

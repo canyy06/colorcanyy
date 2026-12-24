@@ -52,6 +52,16 @@ class PhotoPlace(val place: Rect, private val crop: Crop, private val size: Phot
     /** With its edges: the cross goes as far as there. */
     operator fun contains(at: Offset) = at in place.inflate(1f)
 
+    /** From [at] to the line through these [points], which can be far from each other. */
+    fun distance(points: List<PhotoPoint>, at: Offset): Float {
+        val line = points.map(::toScreen)
+        return line.zipWithNext { from, to ->
+            val way = to - from
+            val along = if (way == Offset.Zero) 0f else ((at - from).run { x * way.x + y * way.y } / way.getDistanceSquared()).coerceIn(0f, 1f)
+            (from + way * along - at).getDistance()
+        }.minOrNull() ?: (line[0] - at).getDistance()
+    }
+
     /** In the measure of [handles], also beside the photo. */
     fun measured(at: Offset) = size.measure(beside(at))
     fun onScreen(measured: Offset) = toScreen(size.point(measured))

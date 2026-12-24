@@ -281,6 +281,20 @@ class RetouchTest : EditorOnScreen() {
         awaitSpots(1)
     }
 
+    /** A fast finger leaves only a few points, far from each other. */
+    @Test
+    fun aStrokeIsSelectedBetweenItsPointsToo() {
+        open(Section.Retouch, wall()) { engine.execute(id, "spot.add", """{"mode": "heal", "points": [[0.2, 0.5], [0.8, 0.5]], "size": 0.02}""") }
+        awaitSpots(1)
+        awaitPlaced()
+        Screen.awaitStill()
+        val area = canvas().bounds
+        val photo = placeOf(area)
+        tap(PointF(area.left + photo.left + photo.width * 0.5f, area.top + photo.top + photo.height * 0.5f))
+        Screen.awaitThat("the stroke, selected") { true.takeIf { retouch.selected == 0 } }
+        assertEquals(1, awaitSpots(1).size)
+    }
+
     /** The place at the very edge is on the photo. */
     @Test
     fun aScreenReaderRepairsAtTheEdgeToo() {
