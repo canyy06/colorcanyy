@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -325,8 +327,12 @@ private fun Photo(
         }
         if (state.loading && !state.opened) Loading(isRaw = state.photo?.isRaw == true)
         if ((state.loading && state.opened) || (state.comparing && before == null) || state.detailing) Refreshing(Modifier.align(Alignment.TopCenter))
-        if (before != null) PhotoNote(stringResource(R.string.before), Modifier.align(Alignment.TopStart), announced = true)
-        if (detail?.reduced == true && !hasFrame) PhotoNote(stringResource(R.string.detail_reduced), Modifier.align(Alignment.TopEnd), announced = true)
+        // below each other where there is no room for both
+        FlowRow(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
+            if (before != null) PhotoNote(stringResource(R.string.before), announced = true)
+            Spacer(Modifier.weight(1f))
+            if (detail?.reduced == true && !hasFrame) PhotoNote(stringResource(R.string.detail_reduced), announced = true)
+        }
         SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter))
     }
 }

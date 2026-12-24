@@ -359,6 +359,19 @@ class ZoomTest : EditorOnScreen() {
     }
 
     @Test
+    fun beforeAndReducedAreBothToBeRead() {
+        short = true
+        open(Section.Light, lines(), textSize = 1.8f)
+        val photo = photoIn("photo.png")
+        doubleTap(photo.centerX(), photo.centerY())
+        awaitDetail()
+        Screen.await("Before and after").click()
+        awaitDetail(before = true)
+        val (before, reduced) = Screen.await("Before").bounds to Screen.await(REDUCED).bounds
+        assertTrue("$before $reduced", !android.graphics.Rect.intersects(before, reduced))
+    }
+
+    @Test
     fun theDetailToolGoesTo100Percent() {
         beforeRegion = { if (regions.size == 2) throw EditorException.OutOfMemory("no") }
         open(Section.Sharpening, lines())
