@@ -6,6 +6,11 @@
     <string name="try_again">Tekrar dene</string>
 
     <string name="library_empty">Henüz fotoğraf yok. Galerinden ekle; fotoğrafların bu telefonda kalır.</string>
+    <string name="favorites_empty">Henüz favori yok. Fotoğrafları seçip kalbe dokununca burada görünürler.</string>
+    <string name="filter_all">Tümü</string>
+    <string name="filter_favorites">Favoriler</string>
+    <string name="badge_favorite">Favori</string>
+    <string name="badge_edited">Düzenlendi</string>
     <string name="library_add">Fotoğraf ekle</string>
     <string name="library_adding">Fotoğraflar ekleniyor</string>
     <string name="library_open_photo">Aç</string>

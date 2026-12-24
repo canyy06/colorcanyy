@@ -76,18 +76,23 @@ Geçiş kuralları:
 - **Üst çubuk:** solda uygulama adı "ColorCanyy", sağda Ayarlar simgesi (EN "Settings" / TR "Ayarlar").
 - **Filtre çipleri** (üst çubuğun altında, yatay kayar): Tümü / Favoriler / Son düzenlenenler / Albümler
   (EN "All", "Favorites", "Recently edited", "Albums").
-  - Tümü: eklenme tarihine göre, yeniden eskiye (`library.sort` `importDate`).
-  - Favoriler: pick bayraklı fotoğraflar.
+  - Tümü: eklenme tarihine göre, yeniden eskiye.
+  - Favoriler: pick bayraklı fotoğraflar. Favorilerden fotoğraf eklenince Tümü'ne dönülür, yoksa eklenen görünmezdi.
+  - Seçim sürerken çipler pasiftir: seçili bir fotoğraf gözden kaybolmaz. Kütüphane boşken çip yoktur.
+  - Son düzenlenenler ve Albümler köprüyü bekliyor (Faz 7); o zamana kadar görünmezler.
   - Son düzenlenenler: düzenlenmiş fotoğraflar, son düzenleme zamanına göre (`edited` filtresi + `editDate` sıralaması).
   - Albümler: albüm kartları ızgarası (kapak, ad, fotoğraf sayısı) ve "Yeni albüm" kartı.
 - **Izgara:** kare kırpılmış küçük resimler; dikey telefonda 3 sütun, yatayda ve tablette en az 112dp genişlikte uyarlanır, 2dp boşluk.
-  Rozetler köşede ikonla gösterilir, yalnızca renkle değil: kalp (favori), kaydırıcı ikonu (düzenlenmiş).
+  Rozetler sol alt köşede ikonla gösterilir, yalnızca renkle değil: kalp (favori), kaydırıcı ikonu (düzenlenmiş). TalkBack dosya adından
+  sonra "Favori" ve "Düzenlendi" der.
 - **Fotoğraf ekle:** sağ altta genişletilmiş FAB, EN "Add photos" / TR "Fotoğraf ekle". Photo Picker yalnızca görsellerle, çoklu seçim.
   İçe aktarma ızgaranın üstünde ince bir ilerleme çubuğuyla gösterilir; bitince snackbar: "3 fotoğraf eklendi".
 - **Seçim modu:** bir fotoğrafa uzun basınca ya da üst çubuktaki "Seç" (EN "Select") düğmesiyle açılır; düğme, kütüphane boşken görünmez.
   TalkBack seçili fotoğrafta "Seç" yerine EN "Remove from selection" / TR "Seçimden çıkar" der.
   Üst çubuk seçili sayıyı gösterir. Sistemin geri tuşu ve kapatma simgesi seçimi kapatır, uygulamadan çıkmaz. İşlemler: Favori yap/kaldır, Albüme ekle, Ayarları yapıştır
-  (pano doluysa), Kütüphaneden kaldır.
+  (pano doluysa), Kütüphaneden kaldır. Her işlem seçimi bitirir ve sonucunu snackbar ile söyler.
+  - Favori: seçilenlerin hepsi favoriyse kalp dolu görünür ve favorilerden çıkarır; değilse hepsini ekler.
+  - Ayarları yapıştır: değişen her fotoğrafın geçmişine tek adım eklenir, yani her birinde geri alınabilir.
   - Kaldırma onay penceresi: EN "Remove 3 photos from ColorCanyy? Their edits are deleted too, and this can't be undone. The originals
     in your gallery are not touched." / TR "3 fotoğraf ColorCanyy'den kaldırılsın mı? Düzenlemeleri de kalıcı olarak silinir ve bu
     geri alınamaz. Galerindeki orijinallere dokunulmaz." Onay düğmesi EN "Remove" / TR "Kaldır". Kayıt, düzenlemeler ve uygulamanın
@@ -515,7 +520,7 @@ Sistemdeki yazı boyutu %200'e kadar desteklenir: slider satırı uzar, etiket v
 | Yer | EN | TR | Eylem |
 |---|---|---|---|
 | Kütüphane boş | "No photos yet. Add some from your gallery; they stay on this phone." | "Henüz fotoğraf yok. Galerinden ekle; fotoğrafların bu telefonda kalır." | Fotoğraf ekle |
-| Favoriler boş | "No favorites yet. Tap the heart on a photo to add it here." | "Henüz favori yok. Bir fotoğraftaki kalbe dokununca burada görünür." | |
+| Favoriler boş | "No favorites yet. Select photos and tap the heart to add them here." | "Henüz favori yok. Fotoğrafları seçip kalbe dokununca burada görünürler." | |
 | Son düzenlenenler boş | "Photos you edit will show up here." | "Düzenlediğin fotoğraflar burada görünecek." | |
 | Albümler boş | "No albums yet." | "Henüz albüm yok." | Yeni albüm |
 | Albüm boş | "This album is empty." | "Bu albüm boş." | Fotoğraf ekle |

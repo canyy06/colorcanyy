@@ -65,6 +65,7 @@ fun NoticeHost(notice: Notice?, snackbars: SnackbarHostState, onShown: (Notice) 
                 try {
                     val result = when (notice) {
                         is Notice.Failed -> snackbars.showSnackbar(resources.getString(notice.error.text))
+                        is Notice.Done -> snackbars.showSnackbar(resources.getString(notice.text))
                         is Notice.Imported -> snackbars.showSnackbar(
                             message = if (onlyFailure != null) resources.getString(onlyFailure.message) else notice.summary.sentence(resources),
                             actionLabel = if (onlyFailure != null || notice.summary.failures.isEmpty()) null else resources.getString(R.string.import_details),

@@ -112,11 +112,24 @@ fun EditorInterface.pasteSettings(photoId: ULong) {
     execute(photoId, "develop.paste", "{}")
 }
 
+/** One step in the history of each photo that it changes. */
+fun EditorInterface.pasteSettings(photoIds: List<ULong>) {
+    execute(null, "develop.paste", JSONObject().put("ids", photoIds.json()).toString())
+}
+
 fun EditorInterface.resetAll(photoId: ULong) {
     execute(photoId, "develop.reset", "{}")
 }
 
 /** The engine's "pick" flag is the app's favorite. */
 fun EditorInterface.setFavorite(photoId: ULong, favorite: Boolean) {
-    execute(photoId, "photo.flag", JSONObject().put("flag", if (favorite) "pick" else "none").toString())
+    execute(photoId, "photo.flag", flag(favorite).toString())
 }
+
+fun EditorInterface.setFavorite(photoIds: List<ULong>, favorite: Boolean) {
+    execute(null, "photo.flag", flag(favorite).put("ids", photoIds.json()).toString())
+}
+
+private fun flag(favorite: Boolean) = JSONObject().put("flag", if (favorite) "pick" else "none")
+
+private fun List<ULong>.json() = JSONArray(map { it.toLong() })
