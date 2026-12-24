@@ -1,6 +1,7 @@
 //! The engine commands the app may run. The engine also has commands that download files; the app has no
 //! network access and must never reach them, so this is an allow-list (COLORCANYY.md §6.4).
 
+use crate::EditorError;
 use lightcraft_engine::Session;
 
 /// Which photos an allowed command operates on.
@@ -51,6 +52,8 @@ pub(crate) const ALLOWED: &[(&str, Needs)] = &[
     ("mask.adjust", Needs::Photo),
     ("mask.update", Needs::Photo),
     ("mask.delete", Needs::Photo),
+    ("mask.rename", Needs::Photo),
+    ("mask.component", Needs::Photo),
     ("spot.add", Needs::Photo),
     ("spot.update", Needs::Photo),
     ("spot.refreshSource", Needs::Photo),
@@ -75,10 +78,24 @@ pub(crate) const TAKES_ID: &[&str] = &[
     "mask.adjust",
     "mask.update",
     "mask.delete",
+    "mask.rename",
+    "mask.component",
 ];
 
 pub(crate) fn lookup(id: &str) -> Option<Needs> {
     ALLOWED.iter().find(|(name, _)| *name == id).map(|(_, needs)| *needs)
+}
+
+/// The longest name, in characters.
+const MAX_NAME: usize = 100;
+
+/// A name the user typed, without the space around it. The engine would take an empty one.
+pub(crate) fn clean_name(name: &str) -> Result<String, EditorError> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > MAX_NAME {
+        return Err(EditorError::InvalidRequest(format!("a name has 1 to {MAX_NAME} characters")));
+    }
+    Ok(name.into())
 }
 
 /// Whether the active photo's history has a step where `history.previous` or `history.next` would go. The engine
