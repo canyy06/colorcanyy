@@ -281,6 +281,24 @@ class RetouchTest : EditorOnScreen() {
         awaitSpots(1)
     }
 
+    /** It rests there while the next spot is selected. */
+    @Test
+    fun aFingerThatRestsOnASourceDoesNotMoveThatOfTheNextSpot() {
+        open(Section.Retouch, wall()) { for (x in listOf(0.3, 0.7)) engine.addSpot(id, Spot(RetouchMode.Clone, listOf(PhotoPoint(x, 0.3)), 0.02, 50.0, 100.0, PhotoPoint(0.0, 0.3))) }
+        val before = awaitSpots(2)
+        awaitPlaced()
+        instrumentation.runOnMainSync { viewModel.select(0) }
+        Screen.awaitStill()
+        val area = canvas().bounds
+        val photo = placeOf(area)
+        val finger = Screen.Finger(area.left + photo.left + photo.width * 0.3f, area.top + photo.top + photo.height * 0.6f)
+        instrumentation.runOnMainSync { viewModel.select(1) }
+        finger.move(0f, 80f)
+        finger.lift()
+        Screen.awaitStill()
+        assertEquals(before, engineSpots())
+    }
+
     /** A fast finger leaves only a few points, far from each other. */
     @Test
     fun aStrokeIsSelectedBetweenItsPointsToo() {

@@ -125,11 +125,12 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
                         private val place = currentPlace
                         /** From the finger to the source it holds. */
                         private var held: Offset? = null
+                        private val spot = now().spot
+                        private var dragging = false
                         private var painting = false
 
                         override fun down(at: Offset) {
                             if (place == null || !now().placed) return
-                            val spot = now().spot
                             val source = spot?.source?.let { place.toScreen(PhotoPoint(spot.points[0].x + it.x, spot.points[0].y + it.y)) - at }
                             // the two can be so close that a finger is on both
                             val isNearer = source != null && place.distance(spot.points, at) > source.getDistance()
@@ -145,9 +146,10 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
                             val place = place ?: return
                             val offset = held
                             if (offset != null) {
-                                val target = now().spot?.points?.get(0) ?: return
+                                // the finger can still be down when another spot is selected
+                                val target = spot?.takeIf { dragging || it == now().spot }?.points?.get(0) ?: return
                                 val source = place.toPhoto(to + offset)
-                                viewModel.drag(mapOf(SOURCE_X to source.x - target.x, SOURCE_Y to source.y - target.y))
+                                dragging = viewModel.drag(mapOf(SOURCE_X to source.x - target.x, SOURCE_Y to source.y - target.y)) || dragging
                             } else if (stroke.isNotEmpty() && now().mode != RetouchMode.RedEye) {
                                 painting = true
                                 // closer together they would only make the outline slower

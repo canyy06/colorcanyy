@@ -324,6 +324,8 @@ private fun HandleCanvas(masks: Masks, shape: MaskShape, size: PhotoSize, zoom: 
                 toolGestures({ currentZoom }, {
                     object : ToolTouch {
                         private val place = currentPlace
+                        private val target = now().target
+                        private var moving = false
                         /** What the finger makes of the shape it came down on. */
                         private var moved: ((by: Offset) -> MaskShape?)? = null
 
@@ -342,7 +344,9 @@ private fun HandleCanvas(masks: Masks, shape: MaskShape, size: PhotoSize, zoom: 
                         override fun move(from: Offset, to: Offset) {
                             val place = place ?: return
                             val shape = moved?.invoke(place.measured(to) - place.measured(from)) ?: return
-                            viewModel.moveShape(shape)
+                            // the finger can still be down when there is another shape
+                            if (!moving && now().target != target) return
+                            moving = viewModel.moveShape(shape) || moving
                         }
 
                         override fun end(finished: Boolean) {

@@ -555,6 +555,48 @@ class MaskTest : EditorOnScreen() {
         assertEquals("luminanceRange", kinds.getJSONObject(0).getJSONObject("shape").getString("kind"))
     }
 
+    /** It rests there while something else takes the shape away that it came down on. */
+    @Test
+    fun aFingerThatRestsDoesNotGiveItsShapeToAnotherMask() {
+        open(Section.MaskShape, grey())
+        add("Linear gradient")
+        add("Radial gradient")
+        val before = engineMasks()
+        val at = onScreen(PhotoPoint(0.2, 0.9), radialHelp)
+        val finger = Screen.Finger(at.x, at.y)
+        change { viewModel.selectMask(1) }
+        Screen.await(linearHelp)
+        finger.move(0f, -80f)
+        finger.lift()
+        Screen.awaitStill()
+        assertEquals(before, engineMasks())
+        assertEquals(2, steps())
+        drag(at, 0f, -80f)
+        Screen.awaitThat("the next finger does") { true.takeIf { steps() == 3 } }
+    }
+
+    private fun undoTheStroke() {
+        change { viewModel.undo() }
+        Screen.awaitThat("no stroke") { true.takeIf { strokes().isEmpty() && masks.placed && viewModel.state.value.canRedo } }
+    }
+
+    @Test
+    fun aFingerThatRestsDoesNotBringAnUndoneStrokeBack() {
+        open(Section.MaskShape, grey())
+        add("Brush")
+        val from = onScreen(PhotoPoint(0.3, 0.2), brushHelp)
+        drag(from, 0f, 200f)
+        awaitSteps(2)
+        awaitPlaced()
+        val finger = Screen.Finger(from.x + 200, from.y)
+        undoTheStroke()
+        finger.move(0f, 200f)
+        finger.lift()
+        Screen.awaitStill()
+        assertEquals(emptyList<BrushStroke>(), (engineMasks().single().parts.single().shape as Painted).strokes)
+        awaitButton("Redo")
+    }
+
     /** Smaller than it can be made by hand, it could not be made larger either. */
     @Test
     fun aNewOneOnASmallPieceOfThePhotoIsNotTooSmall() {

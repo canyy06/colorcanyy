@@ -123,6 +123,9 @@ data class Masks(
     val partIndex get() = mask?.parts.orEmpty().lastIndex.let { min(chosenPart ?: it, it) }
     val shape get() = mask?.parts?.getOrNull(partIndex)?.shape
 
+    /** What a finger on the photo changes. */
+    val target get() = Triple(mask?.id, partIndex, shape)
+
     /** What the engine gives the next one. */
     val nextId get() = (all.maxOfOrNull { it.id } ?: 0) + 1
 

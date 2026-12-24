@@ -78,6 +78,14 @@ fun BrushCanvas(masks: Masks, painted: Painted, size: PhotoSize, zoom: PhotoZoom
                         private val place = currentPlace
                         private var begun: Pair<Painted, BrushStroke>? = null
                         private var last = Offset.Unspecified
+                        private val target = now().target
+                        private var painting = false
+
+                        private fun paint(before: Painted, stroke: BrushStroke) {
+                            // the finger can still be down when there is another shape
+                            if (!painting && now().target != target) return
+                            painting = before.plus(stroke) || painting
+                        }
 
                         override fun down(at: Offset) {
                             begun = begin(at)
@@ -86,7 +94,7 @@ fun BrushCanvas(masks: Masks, painted: Painted, size: PhotoSize, zoom: PhotoZoom
 
                         override fun tap(at: Offset) {
                             val (before, stroke) = begun ?: return
-                            before.plus(stroke)
+                            paint(before, stroke)
                         }
 
                         override fun move(from: Offset, to: Offset) {
@@ -97,13 +105,13 @@ fun BrushCanvas(masks: Masks, painted: Painted, size: PhotoSize, zoom: PhotoZoom
                             last = to
                             val longer = stroke.copy(points = stroke.points + place.point(to))
                             begun = before to longer
-                            before.plus(longer)
+                            paint(before, longer)
                         }
 
                         override fun end(finished: Boolean) {
-                            val (before, stroke) = begun ?: return
+                            val (before, _) = begun ?: return
                             // a second finger came: it was to move the photo
-                            if (!finished && stroke.points.size > 1) viewModel.moveShape(before)
+                            if (!finished && painting) viewModel.moveShape(before)
                             viewModel.endShape()
                         }
                     }
