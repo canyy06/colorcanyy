@@ -1,0 +1,113 @@
+package com.mertcan.colorcanyy.ui.library
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.mertcan.colorcanyy.R
+import com.mertcan.colorcanyy.data.FailureReason
+import com.mertcan.colorcanyy.data.ImportFailure
+import com.mertcan.colorcanyy.data.ImportSummary
+import com.mertcan.colorcanyy.ui.text
+import com.mertcan.colorcanyy.ui.theme.Spacing
+
+@Composable
+fun RemoveDialog(count: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(pluralStringResource(R.plurals.remove_question, count, count)) },
+        text = { Text(pluralStringResource(R.plurals.remove_explanation, count)) },
+        confirmButton = {
+            TextButton(onConfirm) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Shows [notice] as a dialog when it needs attention and as a snackbar otherwise; [onShown] is called when it is gone, or its screen is. */
+@Composable
+fun NoticeHost(notice: Notice, snackbars: SnackbarHostState, onShown: () -> Unit) {
+    val summary = (notice as? Notice.Imported)?.summary
+    var details by rememberSaveable { mutableStateOf(false) }
+    val close = {
+        details = false
+        onShown()
+    }
+    when {
+        summary != null && details -> DetailsDialog(summary.failures, close)
+        summary != null && summary.failures.any { it.reason == FailureReason.StorageFull } -> StorageFullDialog(summary, close)
+        summary != null && summary.added + summary.alreadyThere == 0 && summary.failures.size == 1 ->
+            MessageDialog(stringResource(summary.failures.single().reason.message), close)
+        else -> {
+            val resources = LocalResources.current
+            LaunchedEffect(notice) {
+                try {
+                    val result = when (notice) {
+                        is Notice.Failed -> snackbars.showSnackbar(resources.getString(notice.error.text))
+                        is Notice.Imported -> snackbars.showSnackbar(
+                            message = notice.summary.sentence(resources),
+                            actionLabel = if (notice.summary.failures.isEmpty()) null else resources.getString(R.string.import_details),
+                            duration = SnackbarDuration.Long,
+                        )
+                    }
+                    details = result == SnackbarResult.ActionPerformed
+                } finally {
+                    // also when the screen is left meanwhile: the message must not come back with it
+                    if (!details) onShown()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StorageFullDialog(summary: ImportSummary, onClose: () -> Unit) {
+    val message = stringResource(R.string.error_import_storage_full)
+    // what was added before the phone filled up stays, so say so
+    val mixed = summary.added + summary.alreadyThere > 0
+    MessageDialog(if (mixed) summary.sentence(LocalResources.current) + "\n\n" + message else message, onClose)
+}
+
+@Composable
+private fun MessageDialog(message: String, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        text = { Text(message) },
+        confirmButton = { TextButton(onClose) { Text(stringResource(R.string.close)) } },
+    )
+}
+
+@Composable
+private fun DetailsDialog(failures: List<ImportFailure>, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.import_details_title)) },
+        text = {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
+                items(failures) { failure ->
+                    Column {
+                        Text(failure.fileName, color = MaterialTheme.colorScheme.onSurface)
+                        Text(stringResource(failure.reason.message), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClose) { Text(stringResource(R.string.close)) } },
+    )
+}

@@ -1436,7 +1436,11 @@ dependencies = [
 name = "colorcanyy-ffi"
 version = "0.23.0"
 dependencies = [
+ "craft-image-codecs",
+ "lightcraft-codecs",
  "lightcraft-engine",
+ "lightcraft-meta",
+ "lightcraft-raw",
  "serde_json",
  "thiserror 2.0.21",
  "uniffi",

@@ -5,41 +5,69 @@
 #[cfg(feature = "bench")]
 mod bench;
 mod commands;
+mod controls;
+mod delete;
+mod error;
+mod export;
+mod import;
+mod limits;
+mod paste;
+mod photos;
+mod preview;
+mod region;
 
-use lightcraft_engine::{EngineError, Session, config};
-use serde_json::{Map, Value};
+use commands::Needs;
+pub use controls::ControlInfo;
+pub use error::EditorError;
+pub use export::{ExportFormat, ExportListener, ExportMetadata, ExportSettings, ExportStage, ExportedFile};
+pub use import::ImportResult;
+use lightcraft_engine::catalog::PhotoId;
+use lightcraft_engine::{Session, config};
+pub use photos::PhotoInfo;
+pub use preview::{PixelImage, PreviewRequest};
+pub use region::{RegionImage, RegionRequest};
+use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 uniffi::setup_scaffolding!();
 
-/// What went wrong, for the app to choose its own text by. The message is for logs: it is English and can hold file paths.
-#[derive(Debug, thiserror::Error, uniffi::Error)]
-#[uniffi(flat_error)]
-pub enum EditorError {
-    /// The app asked for something the bridge or the engine refuses; nothing changed.
-    #[error("{0}")]
-    InvalidRequest(String),
-    /// The edit is applied in memory but could not be written to disk yet.
-    #[error("{0}")]
-    NotSaved(String),
-    /// Another `Editor` still has this library open; close that one first.
-    #[error("{0}")]
-    LibraryInUse(String),
-    #[error("{0}")]
-    Internal(String),
+fn catch<T>(what: &str, f: impl FnOnce() -> Result<T, EditorError>) -> Result<T, EditorError> {
+    lightcraft_engine::guard::catch(what, f).unwrap_or_else(|e| Err(EditorError::Internal(e)))
 }
 
-impl From<EngineError> for EditorError {
-    fn from(e: EngineError) -> Self {
-        let message = e.to_string();
-        match e {
-            EngineError::UnknownCommand(_) | EngineError::Disabled(..) | EngineError::BadParams { .. } => Self::InvalidRequest(message),
-            EngineError::NotSaved(_) => Self::NotSaved(message),
-            EngineError::LibraryInUse(_) => Self::LibraryInUse(message),
-            _ => Self::Internal(message),
-        }
+fn check_photo(session: &Session, id: u64) -> Result<(), EditorError> {
+    if session.catalog.photo(PhotoId(id)).is_some_and(|p| p.in_library()) {
+        Ok(())
+    } else {
+        Err(EditorError::InvalidRequest(format!("no such photo {id}")))
     }
+}
+
+fn select_one(session: &mut Session, id: u64) -> Result<(), EditorError> {
+    check_photo(session, id)?;
+    let target = PhotoId(id);
+    // `library.select` ends a running slider drag, so skip it when the target is already the sole active selection.
+    if session.active() != Some(target) || session.selected().as_slice() != [target] {
+        session.execute("library.select", &json!({ "ids": [id] }))?;
+    }
+    Ok(())
+}
+
+/// The photos `ids` names, each of them checked to be in the library; empty when the call names none.
+fn named_photos(session: &Session, params: &Map<String, Value>, command: &str) -> Result<Vec<u64>, EditorError> {
+    let invalid = || EditorError::InvalidRequest(format!("`{command}`: `ids` must be photo ids"));
+    let list = match params.get("ids") {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(value) => value.as_array().ok_or_else(invalid)?,
+    };
+    list.iter()
+        .map(|v| {
+            let id = v.as_u64().ok_or_else(invalid)?;
+            check_photo(session, id)?;
+            Ok(id)
+        })
+        .collect()
 }
 
 /// The engine's version (the workspace's crates share one; a test compares it with the engine's own).
@@ -52,35 +80,122 @@ pub fn engine_version() -> String {
 #[derive(uniffi::Object)]
 pub struct Editor {
     session: Mutex<Session>,
+    device_ram_bytes: u64,
+    originals_dir: PathBuf,
+    /// Held by whatever adds or removes files under `originals_dir`, so that one's cleanup cannot take another's file.
+    files: Mutex<()>,
+    /// Held for the length of an export: two at once would not fit in memory.
+    exports: Mutex<()>,
+    /// Held while a zoomed region renders, for the same reason.
+    regions: Mutex<()>,
 }
 
 #[uniffi::export]
 impl Editor {
     /// Open the library in the app's private `files_dir`, creating it the first time.
     #[uniffi::constructor]
-    pub fn open(files_dir: String, memory_budget_bytes: u64) -> Result<Arc<Self>, EditorError> {
-        let dir = PathBuf::from(files_dir);
-        if !dir.is_absolute() {
-            return Err(EditorError::InvalidRequest("files_dir must be an absolute path".into()));
-        }
-        // The engine keeps its settings under this folder. It can be chosen once per process: reopening the library
-        // chooses it again, which the engine refuses and which changes nothing.
-        let _ = config::set_profile_root(dir.clone());
-        let mut session = Session::new().with_fs().with_system_clock();
-        session.set_memory_budget(usize::try_from(memory_budget_bytes).unwrap_or(usize::MAX));
-        session.open_library(dir.join("library"), false)?;
-        Ok(Arc::new(Self { session: Mutex::new(session) }))
+    pub fn open(files_dir: String, device_ram_bytes: u64) -> Result<Arc<Self>, EditorError> {
+        catch("Editor::open", || {
+            let dir = PathBuf::from(files_dir);
+            if !dir.is_absolute() {
+                return Err(EditorError::InvalidRequest("files_dir must be an absolute path".into()));
+            }
+            // The engine keeps its settings under this folder. It can be chosen once per process: reopening the library
+            // chooses it again, which the engine refuses and which changes nothing.
+            let _ = config::set_profile_root(dir.clone());
+            let mut session = Session::new().with_fs().with_system_clock();
+            session.set_memory_budget(limits::memory_budget(device_ram_bytes));
+            let library_dir = dir.join("library");
+            session.open_library(library_dir.clone(), false)?;
+            // A GPU driver crash cannot be caught; disable the GPU before any render can happen.
+            lightcraft_engine::gpu::set_enabled(false);
+            // Setting it writes the preferences: only when it changes, so that a full disk does not stop the next start.
+            if session.cache_mb != limits::DISK_CACHE_MB {
+                session.set_cache_mb(limits::DISK_CACHE_MB)?;
+            }
+            Ok(Arc::new(Self {
+                session: Mutex::new(session),
+                device_ram_bytes,
+                originals_dir: library_dir.join("Originals"),
+                files: Mutex::new(()),
+                exports: Mutex::new(()),
+                regions: Mutex::new(()),
+            }))
+        })
     }
 
     /// Run one engine command. `params_json` is a JSON object; the answer is JSON.
-    pub fn execute(&self, command: String, params_json: String) -> Result<String, EditorError> {
-        if !commands::ALLOWED.contains(&command.as_str()) {
-            return Err(EditorError::InvalidRequest(format!("the app may not run `{command}`")));
-        }
-        let params: Map<String, Value> =
-            serde_json::from_str(&params_json).map_err(|e| EditorError::InvalidRequest(format!("parameters of `{command}`: {e}")))?;
-        let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
-        Ok(session.execute(&command, &Value::Object(params))?.to_string())
+    pub fn execute(&self, photo_id: Option<u64>, command: String, params_json: String) -> Result<String, EditorError> {
+        catch("Editor::execute", || {
+            let needs = commands::lookup(&command).ok_or_else(|| EditorError::InvalidRequest(format!("the app may not run `{command}`")))?;
+            let mut params: Map<String, Value> =
+                serde_json::from_str(&params_json).map_err(|e| EditorError::InvalidRequest(format!("parameters of `{command}`: {e}")))?;
+            // `album.create` would take whatever an earlier call happened to leave selected.
+            if params.contains_key("addSelected") {
+                return Err(EditorError::InvalidRequest(format!("`{command}`: name the photos in `ids`")));
+            }
+            if params.contains_key("id") && !commands::TAKES_ID.contains(&command.as_str()) {
+                return Err(EditorError::InvalidRequest(format!("`{command}`: name the photo with the photo id, not `id`")));
+            }
+            if photo_id.is_some() && params.contains_key("ids") {
+                return Err(EditorError::InvalidRequest(format!("`{command}`: give either a photo id or `ids`")));
+            }
+            // These masks need a model the app does not ship; the engine would only fail with a plain message.
+            if command.starts_with("mask.") && matches!(params.get("kind").and_then(Value::as_str), Some("object" | "prompt")) {
+                return Err(EditorError::Unsupported(format!("`{command}`: the app has no model for this kind of mask")));
+            }
+            let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+            let ids = named_photos(&session, &params, &command)?;
+            let selected = match photo_id {
+                Some(id) => select_one(&mut session, id),
+                None => match needs {
+                    Needs::Photo => return Err(EditorError::InvalidRequest(format!("`{command}` requires a photo id"))),
+                    Needs::Photos => {
+                        let first =
+                            *ids.first().ok_or_else(|| EditorError::InvalidRequest(format!("`{command}` requires a photo id or non-empty `ids`")))?;
+                        // Some engine commands refuse to run without a selection even when `ids` are given.
+                        if session.selected().is_empty() { select_one(&mut session, first) } else { Ok(()) }
+                    }
+                    Needs::Nothing => Ok(()),
+                },
+            };
+            // A running drag is a step of its own: it ends first, so that it is the step undone.
+            let is_history_step = matches!(command.as_str(), "history.previous" | "history.next");
+            let selected = match selected {
+                Ok(()) if is_history_step => session.execute("develop.endInteraction", &json!({})).map(|_| ()).map_err(EditorError::from),
+                other => other,
+            };
+            // Selecting ends a running drag. When that edit cannot be written the photo is selected all the same, so the
+            // command runs, and the app hears of the unsaved edit after it.
+            let drag_unsaved = match selected {
+                Err(EditorError::NotSaved(_)) => true,
+                other => {
+                    other?;
+                    false
+                }
+            };
+            let changed =
+                if command == "develop.paste" { paste::changed_by_paste(&session, &photo_id.map_or(ids, |id| vec![id]), &params) } else { None };
+            let nothing_to_paste = changed.as_ref().is_some_and(Vec::is_empty);
+            if let Some(changed) = changed {
+                params.insert("ids".into(), json!(changed));
+            }
+            let (command, params) = controls::for_engine(&session, command, params);
+            let mut answer = if nothing_to_paste {
+                json!({ "changed": 0 })
+            } else if is_history_step && !commands::has_step(&session, &command) {
+                Value::Null
+            } else {
+                session.execute(&command, &Value::Object(params))?
+            };
+            if command == "develop.controls" {
+                controls::show_in_answer(&session, &mut answer);
+            }
+            if drag_unsaved {
+                session.persist()?;
+            }
+            Ok(answer.to_string())
+        })
     }
 }
 
@@ -92,5 +207,27 @@ impl Drop for Editor {
     }
 }
 
+#[cfg(test)]
+mod controls_tests;
+#[cfg(test)]
+mod delete_security_tests;
+#[cfg(test)]
+mod export_security_tests;
+#[cfg(test)]
+mod history_tests;
+#[cfg(test)]
+mod import_security_tests;
+#[cfg(test)]
+mod import_tests;
+#[cfg(test)]
+mod not_saved_tests;
+#[cfg(test)]
+mod preview_limit_tests;
+#[cfg(test)]
+mod preview_tests;
+#[cfg(test)]
+mod region_tests;
+#[cfg(test)]
+mod security_tests;
 #[cfg(test)]
 mod tests;

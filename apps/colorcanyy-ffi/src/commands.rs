@@ -1,52 +1,89 @@
 //! The engine commands the app may run. The engine also has commands that download files; the app has no
 //! network access and must never reach them, so this is an allow-list (COLORCANYY.md §6.4).
 
-pub(crate) const ALLOWED: &[&str] = &[
-    "library.import",
-    "library.filter",
-    "library.sort",
-    "album.create",
+use lightcraft_engine::Session;
+
+/// Which photos an allowed command operates on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Needs {
+    /// The single active photo.
+    Photo,
+    /// One or more photos, named by `photo_id` or `params["ids"]`.
+    Photos,
+    /// No photo selection required.
+    Nothing,
+}
+
+pub(crate) const ALLOWED: &[(&str, Needs)] = &[
+    ("library.filter", Needs::Nothing),
+    ("library.sort", Needs::Nothing),
+    ("album.create", Needs::Nothing),
+    ("album.addPhotos", Needs::Photos),
+    ("album.removePhotos", Needs::Photos),
+    ("photo.flag", Needs::Photos),
+    ("photo.rotateLeft", Needs::Photos),
+    ("photo.rotateRight", Needs::Photos),
+    ("photo.flipHorizontal", Needs::Photos),
+    ("photo.flipVertical", Needs::Photos),
+    ("develop.controls", Needs::Nothing),
+    ("develop.get", Needs::Photo),
+    ("develop.beginInteraction", Needs::Photo),
+    ("develop.set", Needs::Photo),
+    ("develop.endInteraction", Needs::Photo),
+    ("develop.curve", Needs::Photo),
+    ("develop.wbPick", Needs::Photo),
+    ("develop.treatment", Needs::Photo),
+    ("develop.copy", Needs::Photo),
+    ("develop.paste", Needs::Photos),
+    ("develop.resetControl", Needs::Photo),
+    ("develop.reset", Needs::Photos),
+    ("crop.set", Needs::Photo),
+    ("crop.straighten", Needs::Photo),
+    ("crop.aspect", Needs::Photo),
+    ("crop.autoStraighten", Needs::Photo),
+    ("crop.reset", Needs::Photo),
+    ("preset.apply", Needs::Photos),
+    ("preset.create", Needs::Photo),
+    ("preset.favorite", Needs::Nothing),
+    ("mask.add", Needs::Photo),
+    ("mask.addComponent", Needs::Photo),
+    ("mask.brushStroke", Needs::Photo),
+    ("mask.adjust", Needs::Photo),
+    ("mask.update", Needs::Photo),
+    ("mask.delete", Needs::Photo),
+    ("spot.add", Needs::Photo),
+    ("spot.update", Needs::Photo),
+    ("spot.refreshSource", Needs::Photo),
+    ("spot.delete", Needs::Photo),
+    ("redeye.add", Needs::Photo),
+    ("redeye.delete", Needs::Photo),
+    ("history.list", Needs::Photo),
+    ("history.previous", Needs::Photo),
+    ("history.next", Needs::Photo),
+    ("history.restore", Needs::Photo),
+];
+
+/// The only commands that may be given an `id`: theirs names an album, a preset or a mask. Everywhere else the engine
+/// reads `id` as the photo, past the selection.
+pub(crate) const TAKES_ID: &[&str] = &[
     "album.addPhotos",
     "album.removePhotos",
-    "photo.flag",
-    "photo.rotateLeft",
-    "photo.rotateRight",
-    "photo.flipHorizontal",
-    "photo.flipVertical",
-    "develop.controls",
-    "develop.beginInteraction",
-    "develop.set",
-    "develop.endInteraction",
-    "develop.curve",
-    "develop.wbPick",
-    "develop.treatment",
-    "develop.copy",
-    "develop.paste",
-    "develop.resetControl",
-    "develop.reset",
-    "crop.set",
-    "crop.straighten",
-    "crop.aspect",
-    "crop.autoStraighten",
-    "crop.reset",
     "preset.apply",
-    "preset.create",
     "preset.favorite",
-    "preset.import",
-    "mask.add",
     "mask.addComponent",
     "mask.brushStroke",
     "mask.adjust",
     "mask.update",
     "mask.delete",
-    "spot.add",
-    "spot.update",
-    "spot.refreshSource",
-    "spot.delete",
-    "redeye.add",
-    "redeye.delete",
-    "edit.undo",
-    "edit.redo",
-    "history.list",
-    "history.restore",
 ];
+
+pub(crate) fn lookup(id: &str) -> Option<Needs> {
+    ALLOWED.iter().find(|(name, _)| *name == id).map(|(_, needs)| *needs)
+}
+
+/// Whether the active photo's history has a step where `history.previous` or `history.next` would go. The engine
+/// refuses the command when it has none.
+pub(crate) fn has_step(session: &Session, command: &str) -> bool {
+    let Some(photo) = session.active().and_then(|id| session.catalog.photo(id)) else { return false };
+    photo.history_index().is_some_and(|at| if command == "history.previous" { at > 0 } else { at + 1 < photo.history.len() })
+}

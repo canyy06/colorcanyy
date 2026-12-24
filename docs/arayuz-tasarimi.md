@@ -84,11 +84,12 @@ Geçiş kuralları:
   Rozetler köşede ikonla gösterilir, yalnızca renkle değil: kalp (favori), kaydırıcı ikonu (düzenlenmiş).
 - **Fotoğraf ekle:** sağ altta genişletilmiş FAB, EN "Add photos" / TR "Fotoğraf ekle". Photo Picker yalnızca görsellerle, çoklu seçim.
   İçe aktarma ızgaranın üstünde ince bir ilerleme çubuğuyla gösterilir; bitince snackbar: "3 fotoğraf eklendi".
-- **Seçim modu:** uzun basınca açılır. Üst çubuk seçili sayıyı gösterir. İşlemler: Favori yap/kaldır, Albüme ekle, Ayarları yapıştır
+- **Seçim modu:** bir fotoğrafa uzun basınca ya da üst çubuktaki "Seç" (EN "Select") düğmesiyle açılır; düğme, kütüphane boşken görünmez.
+  Üst çubuk seçili sayıyı gösterir. Sistemin geri tuşu ve kapatma simgesi seçimi kapatır, uygulamadan çıkmaz. İşlemler: Favori yap/kaldır, Albüme ekle, Ayarları yapıştır
   (pano doluysa), Kütüphaneden kaldır.
   - Kaldırma onay penceresi: EN "Remove 3 photos from ColorCanyy? Their edits are deleted too, and this can't be undone. The originals
     in your gallery are not touched." / TR "3 fotoğraf ColorCanyy'den kaldırılsın mı? Düzenlemeleri de kalıcı olarak silinir ve bu
-    geri alınamaz. Galerinizdeki orijinallere dokunulmaz." Onay düğmesi EN "Remove" / TR "Kaldır". Kayıt, düzenlemeler ve uygulamanın
+    geri alınamaz. Galerindeki orijinallere dokunulmaz." Onay düğmesi EN "Remove" / TR "Kaldır". Kayıt, düzenlemeler ve uygulamanın
     kendi kopyası kalıcı olarak silinir; çöp kutusu yoktur, geri al ile dönmez (`deletePhotos`, `docs/android.md` 6.2).
 - **Çoklu eklemenin sonucu:** dosyalar tek tek içe aktarılır. Bitince tek snackbar sonucu özetler; ayrıntı için "Ayrıntılar" eylemi
   dosya adlarını ve nedenlerini listeleyen bir pencere açar. Metinler Bölüm 10'da. Zaten kütüphanede olan fotoğraf
@@ -497,9 +498,11 @@ seçer (`docs/android.md` Bölüm 6). Açmayı engelleyen hatalar pencereyle, ge
 | `Corrupt` | "This file is damaged or can't be read." | "Bu dosya bozuk ya da okunamıyor." | Pencere |
 | `OutOfMemory` (açarken, önizlemede) | "Not enough memory. Close other apps and try again." | "Bellek yetmedi. Diğer uygulamaları kapatıp tekrar dene." | Pencere, "Tekrar dene" |
 | `LibraryInUse` (açılışta `Editor.open`) | "Your library is busy. Try again in a moment." | "Kütüphanen şu anda meşgul. Birazdan tekrar dene." | Kütüphane yerine tam ekran, "Tekrar dene" |
-| İçe aktarma: `StorageFull` | "Not enough storage to add photos. Free up some space and try again." | "Fotoğraf eklemek için yeterli yer yok. Biraz yer açıp tekrar dene." | Pencere; kalan dosyalar eklenmez |
+| İçe aktarma: `StorageFull` | "Not enough storage to add photos. Free up some space and try again." | "Fotoğraf eklemek için yeterli yer yok. Biraz yer açıp tekrar dene." | Pencere; kalan dosyalar eklenmez. Önbelleğe kopyalarken yer biterse de aynı |
 | Çoklu ekleme: bir kısmı eklenemedi | "3 photos added, 1 couldn't be added." | "3 fotoğraf eklendi, 1 fotoğraf eklenemedi." | Snackbar, "Ayrıntılar" (dosya adı ve yukarıdaki nedenlerden biri) |
 | Çoklu ekleme: zaten kütüphanede | "3 photos added, 2 were already in your library." | "3 fotoğraf eklendi, 2 fotoğraf zaten kütüphanendeydi." | Snackbar; hepsi zaten varsa "These photos are already in your library." / "Bu fotoğraflar zaten kütüphanende." |
+| Çoklu ekleme: üçü birlikte | "3 photos added, 2 were already in your library, 1 couldn't be added." | "3 fotoğraf eklendi, 2 fotoğraf zaten kütüphanendeydi, 1 fotoğraf eklenemedi." | Snackbar, "Ayrıntılar" |
+| Çoklu ekleme: hiçbiri yeni değil, bir kısmı eklenemedi | "No new photos added, 2 were already in your library, 1 couldn't be added." | "Yeni fotoğraf eklenmedi, 2 fotoğraf zaten kütüphanendeydi, 1 fotoğraf eklenemedi." | Snackbar, "Ayrıntılar"; zaten olan yoksa o parça düşer |
 | Dışa aktarma: `OutOfMemory` | "Not enough memory to export at this size. Choose a smaller size." | "Bu boyutta dışa aktarmak için bellek yetmedi. Daha küçük bir boyut seç." | Sayfada satır içi; boyut seçimine odaklanır |
 | `NotSaved` | "Your last change couldn't be saved." | "Son değişikliğin kaydedilemedi." | Snackbar, "Tekrar dene" |
 | `InvalidRequest`, `Internal` | "Something went wrong. Please try again." | "Bir şeyler ters gitti. Lütfen tekrar dene." | Snackbar |
@@ -520,7 +523,7 @@ Sayılar ve çoğullar `plurals` kaynağıyla yazılır.
 - Durum değişiklikleri canlı bölgeyle duyurulur: sıfırlama, preset uygulama, kaydetme, hata.
 - Renk tek işaret değildir: seçili öğelerde çerçeve, onay ikonu ya da alt çizgi; karıştırıcı bantlarında ad; rozetlerde ikon.
 - Kontrast: Bölüm 8'deki bütün metin ve kontrol renkleri sınırları geçer. Fotoğraf üstü katmanlarda gölge kullanılır.
-- Uzun basma ve çift dokunma gibi hareketlerin her birinin düğmeli bir karşılığı vardır: Önce/Sonra düğmesi, çift dokunmayla
+- Uzun basma ve çift dokunma gibi hareketlerin her birinin düğmeli bir karşılığı vardır: "Seç" düğmesi, Önce/Sonra düğmesi, çift dokunmayla
   sıfırlamanın TalkBack özel eylemi ("Sıfırla").
 - Klavye ve D-pad (Chromebook, klavyeli tablet): odak sırası üst çubuk → tuval → panel → sekmeler; odak halkası vurgu renginde.
 
