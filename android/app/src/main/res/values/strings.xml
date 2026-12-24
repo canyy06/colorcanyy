@@ -231,4 +231,36 @@
     <string name="settings_engine_version">Engine version %1$s</string>
     <!-- The wording the licence rules allow (COLORCANYY.md section 5), so it stays as it is in every language. -->
     <string name="settings_based_on" translatable="false">Based on LightCraft by the ArtCraft team</string>
+
+    <!-- The Crop tool -->
+    <string name="tool_crop">Crop</string>
+    <string name="control_straighten">Straighten</string>
+    <string name="straighten_auto">Auto</string>
+    <string name="no_lines">No straight lines found to level the photo.</string>
+    <string name="already_level">The photo is already level.</string>
+    <string name="ratio_free">Free</string>
+    <string name="ratio_original">Original</string>
+    <string name="ratio_swap">Swap sides</string>
+    <string name="rotate_left">Rotate left</string>
+    <string name="flip_horizontal">Flip horizontally</string>
+    <string name="flip_vertical">Flip vertically</string>
+    <string name="reset_crop">Reset crop</string>
+    <string name="action_done">%1$s: done</string>
+    <string name="guides">Guides</string>
+    <string name="guides_thirds">Thirds</string>
+    <string name="guides_grid">Grid</string>
+    <string name="guides_off">Off</string>
+    <string name="crop_frame">Crop frame</string>
+    <string name="crop_frame_state">%1$d%% of the width, %2$d%% of the height</string>
+    <string name="crop_larger">Larger</string>
+    <string name="crop_smaller">Smaller</string>
+    <string name="crop_move_left">Move left</string>
+    <string name="crop_move_right">Move right</string>
+    <string name="crop_move_up">Move up</string>
+    <string name="crop_move_down">Move down</string>
+    <string name="crop_unknown">To draw the frame by hand, reset the crop first.</string>
+    <string name="history_frame">Frame</string>
+    <string name="history_ratio">Aspect ratio</string>
+    <string name="history_rotate">Rotate</string>
+    <string name="history_flip">Flip</string>
 </resources>

@@ -1,0 +1,384 @@
+package com.mertcan.colorcanyy
+
+import android.app.LocaleManager
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.LocaleList
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
+import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.data.CROP_ANGLE
+import com.mertcan.colorcanyy.data.Crop
+import com.mertcan.colorcanyy.data.CropEdit
+import com.mertcan.colorcanyy.data.CropRect
+import com.mertcan.colorcanyy.data.EditQueue
+import com.mertcan.colorcanyy.data.EditorHost
+import com.mertcan.colorcanyy.data.Exporter
+import com.mertcan.colorcanyy.data.Gallery
+import com.mertcan.colorcanyy.data.Ratio
+import com.mertcan.colorcanyy.data.Thumbnails
+import com.mertcan.colorcanyy.data.controls
+import com.mertcan.colorcanyy.data.crop
+import com.mertcan.colorcanyy.data.flip
+import com.mertcan.colorcanyy.data.history
+import com.mertcan.colorcanyy.data.setCrop
+import com.mertcan.colorcanyy.engine.Editor
+import com.mertcan.colorcanyy.engine.PreviewRequest
+import com.mertcan.colorcanyy.ui.editor.EditorScreen
+import com.mertcan.colorcanyy.ui.editor.EditorViewModel
+import com.mertcan.colorcanyy.ui.editor.Section
+import com.mertcan.colorcanyy.ui.export.ExportViewModel
+import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
+import java.io.File
+import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The Crop tool on the screen, with the real engine: a finger, a keyboard and a screen reader. */
+@RunWith(AndroidJUnit4::class)
+class CropScreenTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val dir = File(context.filesDir, "crop-screen-test").apply {
+        deleteRecursively()
+        mkdirs()
+    }
+    private val density = context.resources.displayMetrics.density
+    private val engine = Editor.open(dir.path, (4L shl 30).toULong())
+    private val host = EditorHost { engine }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val edits = EditQueue(scope)
+    private var scenario: ActivityScenario<MainActivity>? = null
+    private var sections by mutableStateOf(listOf(Section.Crop))
+    private var id = 0uL
+    private lateinit var viewModel: EditorViewModel
+
+    @After
+    fun close() {
+        scenario?.close()
+        if (Build.VERSION.SDK_INT >= 33) speak(null)
+        engine.close()
+        dir.deleteRecursively()
+    }
+
+    private fun speak(language: String?) {
+        if (Build.VERSION.SDK_INT < 33) return
+        context.getSystemService(LocaleManager::class.java).applicationLocales =
+            if (language == null) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(language)
+    }
+
+    /** Left half red, right half blue. */
+    private fun halves() = Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888).apply {
+        for (x in 0 until 300) for (y in 0 until 200) setPixel(x, y, if (x < 150) Color.rgb(200, 40, 40) else Color.rgb(40, 40, 200))
+    }
+
+    private fun import(bitmap: Bitmap): ULong {
+        val source = File(dir, "photo.png")
+        source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return runBlocking { host.call { it.importPhoto(source.path) } }.photo.id
+    }
+
+    private fun open(language: String = "en", frame: String = "Crop frame", photo: Bitmap = halves(), prepare: () -> Unit = {}) {
+        speak(language)
+        id = import(photo)
+        prepare()
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        show()
+        Screen.await(frame)
+    }
+
+    private fun show(again: Boolean = false) {
+        if (!again) viewModel = EditorViewModel(id, host, Thumbnails(host), edits)
+        val exports = ExportViewModel(id, Exporter(scope, host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) })
+        scenario!!.onActivity {
+            it.setContent { ColorCanyyTheme { EditorScreen(viewModel, exports, sections, onSections = { sections = it }, onBack = {}) } }
+        }
+    }
+
+    private fun steps() = (engine.history(id).labels.size - 1).coerceAtLeast(0)
+    private fun crop() = engine.history(id).crop(engine.controls(id).keys)
+    private fun awaitStep(count: Int) = Screen.awaitThat("step $count, there are ${steps()}") { true.takeIf { steps() == count } }
+    private fun awaitCrop(what: String, condition: (Crop) -> Boolean): Crop =
+        Screen.awaitThat("$what, it is ${crop()}") { crop()?.takeIf(condition) }
+
+    /** How much wider than high the engine cuts it. */
+    private fun cut() = engine.renderPreview(PreviewRequest(id, 300u, 300u, false)).let { it.width.toDouble() / it.height.toDouble() }
+
+    /** The frame's place on the screen, as the screen draws it: a margin for a finger around the photo. */
+    private fun frame(): android.graphics.RectF {
+        val area = Screen.await("Crop frame").bounds
+        val crop = viewModel.state.value.crop!!.crop!!
+        check(crop.angle == 0.0 && !crop.flipH && !crop.flipV)
+        val size = viewModel.size(crop)
+        val margin = 24 * density
+        val scale = minOf((area.width() - 2 * margin) / size.width, (area.height() - 2 * margin) / size.height).toFloat()
+        val (width, height) = size.width.toFloat() * scale to size.height.toFloat() * scale
+        val (left, top) = area.exactCenterX() - width / 2 to area.exactCenterY() - height / 2
+        return with(crop.rect) {
+            android.graphics.RectF(left + this.left.toFloat() * width, top + this.top.toFloat() * height, left + right.toFloat() * width, top + bottom.toFloat() * height)
+        }
+    }
+
+    @Test
+    fun aCornerResizesAndTheInsideMovesInOneStepEach() {
+        open()
+        val before = frame()
+        Screen.Finger(before.right, before.bottom).apply {
+            move(dx = -before.width() / 2, dy = -before.height() / 4)
+            assertEquals("nothing is saved before the finger is lifted", 0, steps())
+            lift()
+        }
+        awaitStep(1)
+        val resized = crop()!!.rect
+        assertEquals(0.0, resized.left, 0.0)
+        assertEquals(0.5, resized.right, 0.08)
+        assertEquals(0.75, resized.bottom, 0.08)
+        assertEquals(resized.width * 1.5 / resized.height, cut(), 0.05)
+
+        val inside = frame()
+        Screen.Finger(inside.centerX(), inside.centerY()).apply {
+            move(dx = before.width() / 4)
+            lift()
+        }
+        awaitStep(2)
+        val moved = crop()!!.rect
+        assertEquals(resized.width, moved.width, 1e-9)
+        assertTrue("$moved", moved.left > 0.15 && moved.top == 0.0)
+        // a tap is no edit
+        Screen.tap(frame().centerX().toInt(), frame().centerY().toInt())
+        SystemClock.sleep(400)
+        assertEquals(2, steps())
+    }
+
+    @Test
+    fun aRatioIsKeptAndCanBeSwapped() {
+        open()
+        Screen.await("4:5").click()
+        awaitCrop("4:5") { it.ratio == Ratio(4, 5) }
+        assertEquals(0.8, cut(), 0.02)
+        val at = frame()
+        Screen.Finger(at.left, at.top).apply {
+            move(dx = 60f, dy = 10f)
+            lift()
+        }
+        awaitStep(2)
+        assertEquals(0.8, cut(), 0.02)
+        Screen.await("Swap sides").click()
+        awaitCrop("5:4") { it.ratio == Ratio(5, 4) }
+        assertEquals(1.25, cut(), 0.02)
+        assertTrue(Screen.await("5:4").control().checkedOrSelected())
+        // nothing changes in the photo, so it is no step of its own
+        val before = steps()
+        Screen.await("Free").click()
+        Screen.awaitThat("the free shape") { true.takeIf { viewModel.state.value.crop!!.crop!!.ratio == null } }
+        Screen.await("Light").click()
+        Screen.awaitGone("Crop frame")
+        Screen.await("Crop").click()
+        val shape = frame()
+        assertEquals(before, steps())
+        Screen.Finger(shape.right, shape.centerY()).apply {
+            move(dx = -shape.width() / 2)
+            lift()
+        }
+        assertTrue("${cut()}", awaitCrop("the narrow frame") { it.ratio == null }.rect.height > 0.9 && cut() < 0.8)
+    }
+
+    private fun Screen.Node.checkedOrSelected() = checked || selected
+
+    @Test
+    fun theSliderStraightensAndADoubleTapBringsItBack() {
+        open()
+        Screen.await("Straighten").apply {
+            setProgress(10f)
+        }
+        val turned = awaitCrop("10 degrees") { it.angle == 10.0 }
+        assertTrue("${turned.rect}", turned.rect.width < 0.95)
+        assertEquals(10.0, engine.controls(id).getValue(CROP_ANGLE).value, 0.0)
+        val finger = Screen.await("Straighten").bounds.let { Screen.Finger(it.exactCenterX(), it.exactCenterY()) }
+        finger.move(dx = 150f)
+        assertEquals(1, steps())
+        finger.lift()
+        awaitStep(2)
+        assertTrue("${crop()}", crop()!!.angle > 10)
+        Screen.await("Straighten").act("Reset")
+        val back = awaitCrop("0 degrees") { it.angle == 0.0 }
+        assertEquals(1.0, back.rect.width, 1e-6)
+    }
+
+    @Test
+    fun turningFlippingAndResettingFromTheButtons() {
+        open()
+        Screen.await("Rotate left").click()
+        awaitCrop("turned") { it.turned }
+        assertEquals(2 / 3.0, cut(), 0.02)
+        Screen.await("Flip horizontally").click()
+        // the engine does not say so in its history, the screen still knows
+        Screen.awaitThat("the flip") { true.takeIf { steps() == 2 } }
+        assertTrue(viewModel.state.value.crop!!.crop!!.flipH)
+        Screen.await("Straighten").setProgress(5f)
+        val seen = awaitCrop("5 degrees as it looks") { it.shownAngle == 5.0 }
+        assertTrue(seen.flipH && seen.angle == -5.0)
+        Screen.await("Reset").click()
+        val reset = awaitCrop("no crop") { it.rect == CropRect.Full && it.angle == 0.0 && !it.flipH }
+        assertTrue(reset.turned)
+        assertEquals(2 / 3.0, cut(), 0.02)
+    }
+
+    @Test
+    fun aScreenReaderAndAKeyboardCanDoIt() {
+        open()
+        Screen.await("Crop frame").act("Smaller")
+        val smaller = awaitCrop("a smaller frame") { it.rect.width < 0.95 }
+        if (Build.VERSION.SDK_INT >= 30) Screen.await("90% of the width, 90% of the height")
+        Screen.await("Crop frame").act("Move right")
+        awaitCrop("the frame further right") { it.rect.left > smaller.rect.left + 0.01 }
+        val before = steps()
+        Screen.awaitThat("the keyboard on the frame") {
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+            SystemClock.sleep(200)
+            true.takeIf { Screen.find("Crop frame")?.focused == true }
+        }
+        val left = crop()!!.rect.left
+        val down = SystemClock.uptimeMillis()
+        repeat(3) { instrumentation.sendKeySync(KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, it)) }
+        instrumentation.sendKeySync(KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_LEFT, 0))
+        awaitStep(before + 1)
+        assertEquals(left - 0.03, crop()!!.rect.left, 1e-6)
+    }
+
+    @Test
+    fun turningThePhoneKeepsTheHeldFrame() {
+        open()
+        val at = frame()
+        val finger = Screen.Finger(at.right, at.bottom)
+        finger.move(dx = -at.width() / 3, dy = -at.height() / 3)
+        scenario!!.recreate()
+        awaitStep(1)
+        finger.letGo()
+        assertTrue("${crop()}", crop()!!.rect.width < 0.8)
+        show(again = true)
+        Screen.await("Crop frame")
+        assertEquals(crop(), viewModel.state.value.crop!!.crop)
+    }
+
+    @Test
+    fun anotherToolShowsThePhotoCropped() {
+        open()
+        Screen.await("1:1").click()
+        awaitCrop("1:1") { it.ratio == Ratio(1, 1) }
+        Screen.await("Light").click()
+        Screen.awaitGone("Crop frame")
+        assertNull(viewModel.state.value.crop)
+        val image = viewModel.state.value.image!!
+        assertEquals(1.0, image.width.toDouble() / image.height, 0.02)
+        Screen.await("Crop").click()
+        Screen.await("Crop frame")
+        val whole = Screen.awaitThat("the whole photo") { viewModel.state.value.crop?.image }
+        assertEquals(1.5, whole.width.toDouble() / whole.height, 0.02)
+        assertEquals("looking is no edit", 1, steps())
+    }
+
+    @Test
+    fun thePhotoOpenedAgainHasItsFrame() {
+        val crop = Crop(CropRect(0.1, 0.2, 0.6, 0.9), ratio = Ratio(1, 1))
+        open { engine.setCrop(id, crop, CropEdit.Frame) }
+        assertEquals(crop, viewModel.state.value.crop!!.crop)
+        assertEquals(1, steps())
+        leave()
+        show()
+        Screen.awaitThat("the frame") { true.takeIf { viewModel.state.value.crop?.image != null } }
+        assertEquals(crop, viewModel.state.value.crop!!.crop)
+        assertEquals(1, steps())
+    }
+
+    private fun leave() = instrumentation.runOnMainSync { ViewModelStore().apply { put("editor", viewModel as ViewModel) }.clear() }
+
+    @Test
+    fun aCropThatIsNotKnownHasNoFrameUntilItIsReset() {
+        open(frame = "To draw the frame by hand, reset the crop first.") { engine.flip(id, horizontally = true) }
+        assertNull(Screen.find("Crop frame"))
+        // everything else works
+        Screen.await("Rotate left").click()
+        awaitStep(2)
+        assertEquals(2 / 3.0, cut(), 0.02)
+        Screen.awaitThat("the open button") { Screen.find("1:1")?.control()?.takeIf { it.enabled } }.click()
+        awaitStep(3)
+        assertEquals(1.0, cut(), 0.02)
+        Screen.awaitThat("the open button") { Screen.find("Reset")?.control()?.takeIf { it.enabled } }.click()
+        Screen.await("Crop frame")
+        assertNotNull(viewModel.state.value.crop!!.crop)
+        assertNull(Screen.find("To draw the frame by hand, reset the crop first."))
+    }
+
+    @Test
+    fun aPhotoWithoutLinesSaysSo() {
+        open(photo = Bitmap.createBitmap(90, 60, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GRAY) })
+        Screen.awaitThat("the open button") { Screen.find("Auto")?.control()?.takeIf { it.enabled } }.click()
+        Screen.await("No straight lines found to level the photo.")
+        assertEquals(0, steps())
+    }
+
+    @Test
+    fun theHistoryNamesTheSteps() {
+        open()
+        Screen.await("1:1").click()
+        awaitStep(1)
+        Screen.await("Rotate left").click()
+        awaitStep(2)
+        Screen.await("More options").click()
+        Screen.await("History").click()
+        Screen.await("Aspect ratio")
+        Screen.await("Rotate")
+        assertFalse(Screen.nodes().any { node -> node.texts.any { "crop:" in it } })
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = 33)
+    fun turkishHasItAllToo() {
+        open("tr", frame = "Kırpma çerçevesi")
+        for (text in listOf("Kırp", "Serbest", "Orijinal", "Yönü değiştir", "Düzleştir", "Otomatik", "Sola döndür", "Yatay çevir", "Dikey çevir", "Sıfırla", "Kılavuz çizgileri")) Screen.await(text)
+        Screen.await("Kırpma çerçevesi").act("Küçült")
+        Screen.await("Genişliğin %90 kadarı, yüksekliğin %90 kadarı")
+    }
+
+    /** The frame moves on while the last one is still being saved. */
+    @Test
+    fun quickStepsAreAllKept() {
+        open()
+        instrumentation.runOnMainSync {
+            repeat(6) {
+                viewModel.moveCrop(CropEdit.Frame) { crop -> crop.resized(-0.05, viewModel.size(crop)) }
+                viewModel.endCrop(CropEdit.Frame)
+                viewModel.rotate()
+            }
+            viewModel.set(CROP_ANGLE, 3.0)
+        }
+        awaitStep(13)
+        val shown = viewModel.state.value.crop!!.crop!!
+        assertEquals(shown, crop())
+        assertFalse(shown.turned)
+        assertTrue(abs(cut() - shown.rect.width * 1.5 / shown.rect.height) < 0.05)
+        Screen.awaitThat("the photo upright") { true.takeIf { viewModel.state.value.crop?.image?.let { it.width > it.height } == true } }
+    }
+}

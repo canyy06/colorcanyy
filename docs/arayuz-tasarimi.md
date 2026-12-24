@@ -235,11 +235,20 @@ Arayüzde sabit sayı yazılmaz.
   Sürükleme sırasında yalnızca yerel çizim değişir; parmak kalkınca tek `crop.set`, tek geri alma adımı.
 - **Kılavuz çizgileri:** sürüklerken görünür. Panelden seçilir: Üçler (varsayılan) / Izgara / Kapalı.
 - **Panel:**
-  1. Oran çipleri: Serbest, Orijinal, 1:1, 4:5, 5:7, 2:3, 3:4, 9:16, 16:9. Yanında "Yönü değiştir" düğmesi (ör. 4:5 ↔ 5:4).
-     Oranlar yazıldığı gibi uygulanır (`crop.aspect`, `orientation: "given"`).
+  1. Oran çipleri: Serbest, Orijinal, 1:1, 4:5, 5:7, 2:3, 3:4, 9:16, 16:9. Yanında, satır kaydırılınca da görünen "Yönü değiştir" düğmesi (ör. 4:5 ↔ 5:4;
+     yalnızca sayısal oranlarda açık). Oranlar yazıldığı gibi uygulanır (`crop.aspect`, `orientation: "given"`).
   2. Düzleştir: −45°…+45° slider (motorun `crop.angle` kontrolü, standart slider davranışı) ve "Otomatik" düğmesi (`crop.autoStraighten`).
   3. Düğmeler: 90° döndür (saat yönünün tersine), Yatay çevir, Dikey çevir, Sıfırla (`crop.reset`).
 - "Uygula / İptal" yok; her adım geri alınabilir.
+- **Ayrıntılar (2026-12-24):**
+  - Kenar ortaları da tutulur; oran kilitliyken onlar da oranı korur. En küçük çerçeve, fotoğrafın kısa kenarının %5'idir.
+  - Düzleştirirken fotoğraf çerçevenin arkasında döner. Çerçeve fotoğrafın dışına taşacaksa kendi ortasına doğru küçülür.
+  - Düğmeler ekranda görünene göre çalışır: çevrilmiş bir fotoğrafta da "Sola döndür" sola döndürür.
+  - Kırp ilk sekmedir ama ekran Işık ile açılır.
+  - TalkBack ve klavye: çerçevenin Büyüt, Küçült ve dört yöne Taşı eylemleri var. Ok tuşları taşır, + ve − boyutlandırır.
+  - **Çerçeve bilinmiyorsa:** köprü bir fotoğrafın nasıl kırpıldığını söylemiyor; uygulama bunu geçmişteki kendi adım adlarından okuyor.
+    Okuyamazsa kırpılmış fotoğrafı gösterir ve "Çerçeveyi elle çizmek için önce kırpmayı sıfırla." yazar. Oran, düzleştirme, döndürme ve
+    çevirme o sırada da çalışır (Bölüm 12).
 
 ### 4.3 Işık
 
@@ -567,6 +576,7 @@ Sayılar ve çoğullar `plurals` kaynağıyla yazılır.
 | Parlaklık ve kopyalama | Karar (2026-12-24): Parlaklık eğride saklandığı için yalnızca "Eğri ve Parlaklık" grubuyla kopyalanır; Işık grubu tek başına onu taşımaz. Ayırmak için motorun eğriyi parça parça kopyalaması gerekir | Uygulandı, Mert değiştirebilir |
 | Açılış ekranı | Çözüldü (2026-12-24): Android 12 ve üstünde uygulama seçilen temanın renginde açılır. Daha eski sürümler açılışta seçimi bilmediği için orada her temada koyu açılır | Kapandı |
 | Açık tema, Android 8.0 | Kod okununca sorun çıkmadı: sistem düğmelerini koyu çizme isteği API 26'dan beri var ve kullandığımız kütüphane API 26-29'da aynı yolu izliyor. Bu yol Android 9'da testle denendi, API 26 cihazda denenmedi | Kapandı |
+| Kırpma çerçevesinin okunması | Köprüde kırpma dikdörtgenini, oranı ve çevirmeyi okutan bir komut ile kırpılmamış önizleme yok. Geçici çözüm: uygulama bunları geçmişteki adım adlarına yazar, kırpılmamış fotoğrafı da kırpmayı tek etkileşim içinde kaldırıp geri koyarak alır. Çevirme adımının yönü yazmadığı için yalnızca çevirip çıkılan bir fotoğraf yeniden açılınca çerçeve sıfırlayana kadar görünmez. `develop.get` ve `applyCrop` gelince ikisi de kalkar | Köprü (Enes) |
 | Material ölçüleri | Üst çubuk 64 dp ve sayfa köşesi 28 dp, Material'ın varsayılanları; Bölüm 3.1 ve 8.4'te 56 dp ve 16 dp yazıyor. Biri diğerine uydurulacak | Mert |
 | Gökyüzü / Konu maskesi | Gömülü maske (DNG matte) yoksa motor basit bir sezgisele düşüyor: Konu kabaca ortadaki oval, Gökyüzü üstteki parlak alan. "Bulunamadı" sonucu vermediği için Bölüm 10'daki o mesaj çıkmaz. Gerçek fotoğraflarla denenip v1'de kalıp kalmayacağına karar verilecek | Faz 6, Mert ve Enes |
 | İkinci preset | `preset.apply` o anki ayarların üstüne uyguladığı için ikinci preset ilkinin üstüne ekleniyor. İlkinin yerine mi geçmeli? | Faz 5, Mert ve Enes |

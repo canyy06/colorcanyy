@@ -50,6 +50,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mertcan.colorcanyy.R
+import com.mertcan.colorcanyy.data.CropEdit
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.ui.IconAction
 import com.mertcan.colorcanyy.ui.export.ExportHost
@@ -77,6 +78,7 @@ fun EditorScreen(
     var typing by rememberSaveable { mutableStateOf<String?>(null) }
     /** The band or region that is open in a section with a choice of them. */
     var chosen by rememberSaveable { mutableStateOf(mapOf<Section, Int>()) }
+    var guides by rememberSaveable { mutableStateOf(Guides.Thirds) }
     val actions = remember(viewModel) {
         object : SliderActions {
             override fun drag(values: Map<String, Double>) = viewModel.drag(values)
@@ -134,11 +136,14 @@ fun EditorScreen(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) { padding ->
         val section = sections.lastOrNull() ?: Section.Light
+        LaunchedEffect(viewModel, section == Section.Crop) { viewModel.openCrop(section == Section.Crop) }
         val onTool = { tool: Tool -> onSections(sections.open(sections.latestOf(tool))) }
         val panel = @Composable { modifier: Modifier ->
             ToolPanel(
                 section, state.controls, actions, onSection = { onSections(sections.open(it)) }, modifier,
                 chosen = chosen[section] ?: 0, onChosen = { chosen = chosen + (section to it) },
+                above = { if (section == Section.Crop) CropRatios(state.crop, viewModel) },
+                below = { if (section == Section.Crop) CropButtons(state.crop, viewModel, guides, onGuides = { guides = it }) },
             )
         }
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
@@ -150,7 +155,7 @@ fun EditorScreen(
                         // a color wheel and room to scroll beside it at least
                         val width = min(size.width, (maxWidth / 2).coerceAtLeast(160.dp))
                         Row {
-                            Photo(state, snackbars, viewModel::fit, Modifier.weight(1f).fillMaxHeight())
+                            Photo(state, snackbars, viewModel, guides, Modifier.weight(1f).fillMaxHeight())
                             panel(Modifier.width(width).fillMaxHeight())
                         }
                     }
@@ -163,7 +168,7 @@ fun EditorScreen(
                         // two sliders under the section buttons at least
                         val height = (screen * size.heightShare).coerceAtLeast(200.dp).coerceAtMost(maxHeight / 2)
                         Column {
-                            Photo(state, snackbars, viewModel::fit, Modifier.weight(1f).fillMaxWidth())
+                            Photo(state, snackbars, viewModel, guides, Modifier.weight(1f).fillMaxWidth())
                             panel(Modifier.height(height).fillMaxWidth())
                         }
                     }
@@ -184,12 +189,18 @@ fun EditorScreen(
 
 /** The part of the screen that belongs to the photo; messages come up here, clear of the tools. */
 @Composable
-private fun Photo(state: EditorState, snackbars: SnackbarHostState, onSize: (Int, Int) -> Unit, modifier: Modifier) {
+private fun Photo(state: EditorState, snackbars: SnackbarHostState, viewModel: EditorViewModel, guides: Guides, modifier: Modifier) {
     Box(
-        modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).onSizeChanged { onSize(it.width, it.height) },
+        modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).onSizeChanged { viewModel.fit(it.width, it.height) },
         contentAlignment = Alignment.Center,
     ) {
-        state.image?.let {
+        val (crop, uncropped) = state.crop?.crop to state.crop?.image
+        if (crop != null && uncropped != null) {
+            CropFrame(
+                uncropped, crop, viewModel.size(crop), guides, moving = state.crop?.straightening == true,
+                onMove = { viewModel.moveCrop(CropEdit.Frame, it) }, onEnd = { viewModel.endCrop(CropEdit.Frame) }, Modifier.fillMaxSize(),
+            )
+        } else state.image?.let {
             Image(it.asImageBitmap(), state.photo?.fileName, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         }
         if (state.loading && !state.opened) Loading(isRaw = state.photo?.isRaw == true)

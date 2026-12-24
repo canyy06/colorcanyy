@@ -218,4 +218,36 @@
     <string name="error_no_browser">Bu telefonda bağlantıyı açabilecek bir uygulama yok.</string>
     <string name="settings_about">Hakkında</string>
     <string name="settings_engine_version">Motor sürümü %1$s</string>
+
+    <!-- The Crop tool -->
+    <string name="tool_crop">Kırp</string>
+    <string name="control_straighten">Düzleştir</string>
+    <string name="straighten_auto">Otomatik</string>
+    <string name="no_lines">Fotoğrafı düzleştirecek düz bir çizgi bulunamadı.</string>
+    <string name="already_level">Fotoğraf zaten düz.</string>
+    <string name="ratio_free">Serbest</string>
+    <string name="ratio_original">Orijinal</string>
+    <string name="ratio_swap">Yönü değiştir</string>
+    <string name="rotate_left">Sola döndür</string>
+    <string name="flip_horizontal">Yatay çevir</string>
+    <string name="flip_vertical">Dikey çevir</string>
+    <string name="reset_crop">Kırpmayı sıfırla</string>
+    <string name="action_done">%1$s: tamam</string>
+    <string name="guides">Kılavuz çizgileri</string>
+    <string name="guides_thirds">Üçler</string>
+    <string name="guides_grid">Izgara</string>
+    <string name="guides_off">Kapalı</string>
+    <string name="crop_frame">Kırpma çerçevesi</string>
+    <string name="crop_frame_state">Genişliğin %%%1$d kadarı, yüksekliğin %%%2$d kadarı</string>
+    <string name="crop_larger">Büyüt</string>
+    <string name="crop_smaller">Küçült</string>
+    <string name="crop_move_left">Sola taşı</string>
+    <string name="crop_move_right">Sağa taşı</string>
+    <string name="crop_move_up">Yukarı taşı</string>
+    <string name="crop_move_down">Aşağı taşı</string>
+    <string name="crop_unknown">Çerçeveyi elle çizmek için önce kırpmayı sıfırla.</string>
+    <string name="history_frame">Çerçeve</string>
+    <string name="history_ratio">En-boy oranı</string>
+    <string name="history_rotate">Döndürme</string>
+    <string name="history_flip">Çevirme</string>
 </resources>

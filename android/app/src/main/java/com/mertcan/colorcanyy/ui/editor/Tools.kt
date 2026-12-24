@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.BRIGHTNESS
+import com.mertcan.colorcanyy.data.CROP_ANGLE
 
 /** A slider for the engine's adjustment [id], or for the [BRIGHTNESS]. */
 data class SliderEntry(val id: String, @StringRes val name: Int)
@@ -28,6 +29,7 @@ private fun region(@StringRes name: Int, id: String) = SliderGroup(
 
 /** What the panel shows at a time: one of the [choices], which all have a title, and below it all of the [groups]. */
 enum class Section(@StringRes val label: Int, vararg val groups: SliderGroup, val choices: List<SliderGroup> = emptyList()) {
+    Crop(R.string.tool_crop, SliderGroup(null, SliderEntry(CROP_ANGLE, R.string.control_straighten))),
     Light(
         R.string.section_adjust,
         SliderGroup(
@@ -142,6 +144,7 @@ enum class Section(@StringRes val label: Int, vararg val groups: SliderGroup, va
 
 /** The tabs under the photo. Only the ones that work are here. */
 enum class Tool(@StringRes val label: Int, @DrawableRes val icon: Int, vararg val sections: Section) {
+    Crop(R.string.tool_crop, R.drawable.ic_crop, Section.Crop),
     Light(R.string.tool_light, R.drawable.ic_light_mode, Section.Light, Section.Curve),
     Color(R.string.tool_color, R.drawable.ic_palette, Section.Color, Section.Mixer, Section.Grading),
     Effects(R.string.tool_effects, R.drawable.ic_grain, Section.Effects, Section.Vignette, Section.Grain),

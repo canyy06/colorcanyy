@@ -24,10 +24,15 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mertcan.colorcanyy.R
+import com.mertcan.colorcanyy.data.CropEdit
+import com.mertcan.colorcanyy.data.FLIP_LABEL
 import com.mertcan.colorcanyy.data.History
 import com.mertcan.colorcanyy.data.IMPORT_LABEL
 import com.mertcan.colorcanyy.data.PASTE_LABEL
 import com.mertcan.colorcanyy.data.RESET_ALL_LABEL
+import com.mertcan.colorcanyy.data.RESET_CROP_LABEL
+import com.mertcan.colorcanyy.data.ROTATE_LABEL
+import com.mertcan.colorcanyy.data.readCropLabel
 import com.mertcan.colorcanyy.data.readEditLabel
 import com.mertcan.colorcanyy.ui.Sheet
 import com.mertcan.colorcanyy.ui.focusRing
@@ -84,6 +89,17 @@ private fun stepName(label: String): Pair<String, String?> {
         IMPORT_LABEL -> return stringResource(R.string.history_original) to null
         PASTE_LABEL -> return stringResource(R.string.paste_done) to null
         RESET_ALL_LABEL -> return stringResource(R.string.reset_all_done) to null
+        RESET_CROP_LABEL -> return stringResource(R.string.region_reset, stringResource(R.string.tool_crop)) to null
+        ROTATE_LABEL -> return stringResource(R.string.history_rotate) to stringResource(R.string.tool_crop)
+        FLIP_LABEL -> return stringResource(R.string.history_flip) to stringResource(R.string.tool_crop)
+    }
+    readCropLabel(label)?.let { (edit) ->
+        val name = when (edit) {
+            CropEdit.Frame -> R.string.history_frame
+            CropEdit.Ratio -> R.string.history_ratio
+            CropEdit.Straighten -> R.string.control_straighten
+        }
+        return stringResource(name) to stringResource(R.string.tool_crop)
     }
     val (controls, reset) = readEditLabel(label)
     for (section in Section.entries) {
@@ -92,7 +108,8 @@ private fun stepName(label: String): Pair<String, String?> {
             val title = group.title
             // a color wheel moves more than one, and is called by its region
             val name = if (controls.size > 1 && title != null) stringResource(title) else fullName(group.sliders.first { it.id in controls }, group)
-            val place = stringResource(section.tool.label) + " · " + stringResource(section.label)
+            val tool = stringResource(section.tool.label)
+            val place = if (section.tool.sections.size == 1) tool else tool + " · " + stringResource(section.label)
             return (if (reset) stringResource(R.string.region_reset, name) else name) to place
         }
     }

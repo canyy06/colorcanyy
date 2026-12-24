@@ -67,6 +67,9 @@ fun ToolPanel(
     /** Which of the section's choices is open. */
     chosen: Int = 0,
     onChosen: (Int) -> Unit = {},
+    /** What the section has besides sliders. */
+    above: @Composable () -> Unit = {},
+    below: @Composable () -> Unit = {},
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val resources = LocalResources.current
@@ -112,6 +115,7 @@ fun ToolPanel(
         }
         key(section) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = Spacing.small)) {
+                above()
                 val choice = section.choices.getOrNull(chosen)
                 if (choice != null) {
                     GroupPicker(section.choices, BandColors.takeIf { section == Section.Mixer }, chosen, onChosen)
@@ -146,6 +150,7 @@ fun ToolPanel(
                         key(slider.id) { ValueSlider(stringResource(slider.name), control, locale, announcing(done), fullName = fullName) }
                     }
                 }
+                below()
             }
         }
         Box(
