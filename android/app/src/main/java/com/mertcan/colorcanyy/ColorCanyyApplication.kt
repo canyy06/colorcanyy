@@ -48,7 +48,7 @@ class ColorCanyyApplication : Application() {
         Exporter(scope, editor, edits, gallery, exportCache, shareCache) { FileProvider.getUriForFile(this, "$packageName.share", it) }
     }
 
-    val thumbnails = Thumbnails(editor)
+    val thumbnails = Thumbnails(editor, edits)
 
     val settings by lazy { SettingsStore(getSharedPreferences("settings", MODE_PRIVATE)) }
 

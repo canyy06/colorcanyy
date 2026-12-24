@@ -65,7 +65,7 @@ class EditorScreenTest {
         val id = runBlocking { host.call { it.importPhoto(source.path) } }.photo.id
         val edits = EditQueue(CoroutineScope(SupervisorJob()))
         val exporter = Exporter(CoroutineScope(SupervisorJob()), host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) }
-        val viewModel = EditorViewModel(id, host, Thumbnails(host), edits)
+        val viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits)
         val exports = ExportViewModel(id, exporter)
         scenario = ActivityScenario.launch(MainActivity::class.java).onActivity {
             it.setContent { ColorCanyyTheme { EditorScreen(viewModel, exports, sections = emptyList(), onSections = {}, onBack = {}) } }

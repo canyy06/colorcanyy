@@ -6,12 +6,18 @@ import androidx.lifecycle.ViewModelStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.data.BRIGHTNESS
+import com.mertcan.colorcanyy.data.Crop
+import com.mertcan.colorcanyy.data.CropEdit
+import com.mertcan.colorcanyy.data.CropRect
 import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.PhotoImporter
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.data.controls
+import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.setControl
+import com.mertcan.colorcanyy.data.setCrop
+import com.mertcan.colorcanyy.data.uncropped
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.EditorInterface
@@ -123,7 +129,7 @@ class EditingTest {
     private fun steps(id: ULong) = (JSONObject(engine.execute(id, "history.list", "{}")).getJSONArray("history").length() - 1).coerceAtLeast(0)
 
     private fun open(id: ULong): EditorViewModel {
-        val viewModel = onUi { EditorViewModel(id, host, Thumbnails(host), edits).also { it.fit(60, 40) } }
+        val viewModel = onUi { EditorViewModel(id, host, Thumbnails(host, edits), edits).also { it.fit(60, 40) } }
         viewModel.awaitState("the photo") { it.opened && it.controls.isNotEmpty() }
         return viewModel
     }
@@ -311,7 +317,7 @@ class EditingTest {
                 }
             }
         }
-        val unsaved = onUi { EditorViewModel(id, host, Thumbnails(host), edits).also { it.fit(60, 40) } }
+        val unsaved = onUi { EditorViewModel(id, host, Thumbnails(host, edits), edits).also { it.fit(60, 40) } }
         unsaved.awaitState("the photo") { it.controls.isNotEmpty() }
         onUi { unsaved.set(EXPOSURE, 1.5) }
         val state = unsaved.awaitState("the message") { it.notice is EditorException.NotSaved }
@@ -465,7 +471,7 @@ class EditingTest {
         before = { if (it == "develop.set") go.await() }
         onUi { first.set(EXPOSURE, 1.0) }
         leave(first)
-        val again = onUi { EditorViewModel(id, host, Thumbnails(host), edits).also { it.fit(60, 40) } }
+        val again = onUi { EditorViewModel(id, host, Thumbnails(host, edits), edits).also { it.fit(60, 40) } }
         Thread.sleep(300)
         go.countDown()
         assertEquals(1.0, again.awaitState("the photo") { it.opened }.shown(EXPOSURE), 0.0)
@@ -475,7 +481,7 @@ class EditingTest {
     @Test
     fun aThumbnailBelongsToTheSettingsItWasMadeWith() = runBlocking {
         val id = photo()
-        val thumbnails = Thumbnails(host)
+        val thumbnails = Thumbnails(host, edits)
         val old = engine.photo(id)
         val plain = thumbnails.load(old).getPixel(5, 5)
         thumbnails.clear()
@@ -484,6 +490,49 @@ class EditingTest {
         engine.setControl(id, EXPOSURE, 0.0)
         assertEquals(old.revision, engine.photo(id).revision)
         assertEquals(plain, thumbnails.load(engine.photo(id)).getPixel(5, 5))
+    }
+
+    /** The Crop tool takes the crop away to show the whole photo: runs [meanwhile] in that moment, and lets it last a little. */
+    private fun whileUncropped(id: ULong, crop: Crop, meanwhile: () -> Unit) {
+        val away = CountDownLatch(1)
+        edits.add {
+            engine.uncropped(id, crop) {
+                away.countDown()
+                Thread.sleep(500)
+            }
+        }
+        away.await()
+        meanwhile()
+        runBlocking { edits.awaitEarlier() }
+    }
+
+    @Test
+    fun aThumbnailIsNotMadeWithoutTheCrop() = runBlocking {
+        val id = photo()
+        val crop = Crop(CropRect(0.0, 0.0, 0.5, 1.0))
+        engine.setCrop(id, crop, CropEdit.Frame)
+        val cropped = engine.photo(id)
+        lateinit var picture: Bitmap
+        whileUncropped(id, crop) { picture = runBlocking { Thumbnails(host, edits).load(cropped) } }
+        assertTrue("${picture.width} x ${picture.height}", picture.width < picture.height)
+    }
+
+    /** Removing a photo ends the engine's drag, which would make a step of the missing crop. */
+    @Test
+    fun removingAnotherPhotoLeavesTheCropAlone() {
+        val (id, other) = photo(Color.GRAY) to photo(Color.BLUE)
+        val crop = Crop(CropRect(0.0, 0.0, 0.5, 1.0))
+        engine.setCrop(id, crop, CropEdit.Frame)
+        val before = engine.history(id)
+        val library = onUi { LibraryViewModel(host, PhotoImporter(instrumentation.targetContext.contentResolver, File(dir, "cache"), host), edits) }
+        whileUncropped(id, crop) {
+            onUi {
+                library.toggle(other)
+                library.removeSelected()
+            }
+        }
+        Screen.awaitThat("the other photo gone") { true.takeIf { engine.photos().none { it.id == other } } }
+        assertEquals(before, engine.history(id))
     }
 
     @Test

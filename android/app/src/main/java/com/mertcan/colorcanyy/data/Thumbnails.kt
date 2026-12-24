@@ -9,7 +9,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 /** The library's small pictures: at most [maxBytes] of them in memory, and three being made at a time. */
-class Thumbnails(private val editor: EditorHost, maxBytes: Int = 48 shl 20) {
+class Thumbnails(private val editor: EditorHost, private val edits: EditQueue, maxBytes: Int = 48 shl 20) {
     private data class Key(val id: ULong, val revision: ULong)
 
     private val cache = object : LruCache<Key, Bitmap>(maxBytes) {
@@ -21,6 +21,8 @@ class Thumbnails(private val editor: EditorHost, maxBytes: Int = 48 shl 20) {
 
     /** Cancelling a request that still waits for its turn takes it out of the queue. */
     suspend fun load(photo: PhotoInfo): Bitmap = cached(photo) ?: slots.withPermit {
+        // an edit on its way is not in the picture yet, and the Crop tool can have taken the crop away for a moment
+        edits.awaitEarlier()
         cached(photo) ?: editor.call { editor ->
             // stored inside the call: a picture finished after its request was cancelled is still worth keeping
             editor.thumbnail(photo.id, LONG_EDGE).toBitmap().also {

@@ -58,7 +58,7 @@ class LibraryScreenTest {
     }
 
     private fun launch() {
-        val thumbnails = Thumbnails(host)
+        val thumbnails = Thumbnails(host, EditQueue(CoroutineScope(SupervisorJob())))
         scenario = ActivityScenario.launch(MainActivity::class.java).onActivity {
             it.setContent { ColorCanyyTheme { viewModel?.let { shown -> LibraryScreen(shown, thumbnails, {}, {}) } } }
         }

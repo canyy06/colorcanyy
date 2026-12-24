@@ -83,7 +83,8 @@ class LibraryViewModel(private val editor: EditorHost, private val importer: Pho
         if (ids.isEmpty()) return
         viewModelScope.launch {
             val failed = try {
-                editor.call { it.deletePhotos(ids) }
+                // it ends a drag in the engine, the one that shows a photo without its crop too
+                edits.run { editor.call { it.deletePhotos(ids) } }
                 null
             } catch (e: EditorException) {
                 Notice.Failed(e)

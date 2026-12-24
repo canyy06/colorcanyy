@@ -383,7 +383,7 @@ class ExporterTest {
 
     private fun editorViewModel(id: ULong): EditorViewModel {
         var viewModel: EditorViewModel? = null
-        InstrumentationRegistry.getInstrumentation().runOnMainSync { viewModel = EditorViewModel(id, host, Thumbnails(host), edits).also { it.fit(60, 40) } }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits).also { it.fit(60, 40) } }
         Screen.awaitThat("the photo") { true.takeIf { viewModel!!.state.value.controls.isNotEmpty() } }
         return viewModel!!
     }

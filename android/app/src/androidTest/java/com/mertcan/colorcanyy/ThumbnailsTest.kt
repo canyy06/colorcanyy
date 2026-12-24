@@ -2,6 +2,7 @@ package com.mertcan.colorcanyy
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.engine.Editor
@@ -11,7 +12,9 @@ import com.mertcan.colorcanyy.engine.PixelImage
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -55,7 +58,7 @@ class ThumbnailsTest {
     /** Scrolling past many photos: three are being made, and those that left the screen before their turn never are. */
     @Test
     fun requestsThatLeaveTheScreenAreNotMade() = runBlocking {
-        val thumbnails = Thumbnails(host)
+        val thumbnails = Thumbnails(host, EditQueue(CoroutineScope(SupervisorJob())))
         val jobs = List(20) { id -> launch(Dispatchers.Default) { thumbnails.load(photo(id)) } }
         withTimeout(5000) { while (started.size < 3) delay(10) }
         delay(200) // time for a fourth to start, if it could
@@ -69,7 +72,7 @@ class ThumbnailsTest {
     @Test
     fun memoryIsBoundedAndCanBeEmptied() = runBlocking {
         finish.countDown()
-        val thumbnails = Thumbnails(host, maxBytes = 1000)
+        val thumbnails = Thumbnails(host, EditQueue(CoroutineScope(SupervisorJob())), maxBytes = 1000)
         val photos = List(5) { photo(it) }
         photos.forEach { thumbnails.load(it) }
         assertTrue(photos.count { thumbnails.cached(it) != null } in 1..2)
