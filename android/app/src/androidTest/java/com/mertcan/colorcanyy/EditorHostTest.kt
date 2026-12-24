@@ -51,6 +51,18 @@ class EditorHostTest {
         assertEquals(0, host.call { it.photos() }.size)
     }
 
+    /** Android asks for memory while the app is in the background: nobody is there to catch it. */
+    @Test
+    fun aFailureWhileGivingMemoryBackIsNotPassedOn() = runBlocking<Unit> {
+        val host = EditorHost {
+            object : EditorInterface by open() {
+                override fun trimMemory() = error("a panic")
+            }
+        }
+        host.call { }
+        host.trimMemory()
+    }
+
     @Test
     fun anUnexpectedErrorBecomesAnEditorException() {
         val host = EditorHost(::open)
