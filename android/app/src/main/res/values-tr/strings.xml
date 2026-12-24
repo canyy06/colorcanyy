@@ -63,6 +63,38 @@
     <string name="editor_loading">Fotoğraf açılıyor…</string>
     <string name="editor_loading_raw">RAW dosyası açılıyor…</string>
 
+    <string name="continue_">Devam</string>
+    <string name="share">Paylaş</string>
+    <string name="show">Göster</string>
+
+    <string name="export">Dışa aktar</string>
+    <string name="export_lossless">Kayıpsız</string>
+    <string name="export_size">Boyut</string>
+    <string name="export_size_full">Tam boyut</string>
+    <string name="export_size_large">Büyük</string>
+    <string name="export_size_medium">Orta</string>
+    <string name="export_size_small">Küçük</string>
+    <string name="export_size_custom">Özel</string>
+    <string name="export_too_large">Bu telefonun belleği için çok büyük</string>
+    <string name="export_custom_edge">Uzun kenar (piksel)</string>
+    <string name="export_quality">Kalite</string>
+    <string name="export_remove_location">Konum bilgisini kaldır</string>
+    <string name="export_remove_camera">Kamera bilgisini kaldır</string>
+    <string name="export_remove_camera_note">Kamera, lens ve çekim ayarları</string>
+    <string name="export_no_metadata">Hiç meta veri ekleme</string>
+    <string name="export_save">Galeriye kaydet</string>
+    <string name="export_rendering">İşleniyor</string>
+    <string name="export_saving">Kaydediliyor</string>
+    <string name="export_preparing_to_share">Paylaşıma hazırlanıyor</string>
+    <string name="export_finishing">İptal edilen dışa aktarma bitiriliyor…</string>
+    <string name="export_saved">Galeriye kaydedildi</string>
+    <string name="export_permission_reason">Bu Android sürümü, fotoğrafları galeriye kaydetmek için depolama izni istiyor. ColorCanyy bu izni yalnızca bunun için kullanır.</string>
+    <string name="export_nothing_fits">Bu telefonun belleği bu fotoğrafı dışa aktarmaya yetmiyor.</string>
+    <string name="error_export_out_of_memory">Bu boyutta dışa aktarmak için bellek yetmedi. Daha küçük bir boyut seç.</string>
+    <string name="error_export_storage_full">Fotoğrafı kaydetmek için yeterli yer yok.</string>
+    <string name="error_export_permission">Galeriye kaydetmek için depolama izni gerekiyor. Fotoğrafı yine de paylaşabilirsin.</string>
+    <string name="error_export">Fotoğraf dışa aktarılamadı.</string>
+
     <string name="settings">Ayarlar</string>
     <string name="settings_about">Hakkında</string>
     <string name="settings_engine_version">Motor sürümü %1$s</string>

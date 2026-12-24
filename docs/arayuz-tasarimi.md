@@ -327,7 +327,9 @@ Düzenle'deki "Dışa aktar" düğmesiyle açılan modal alt sayfa. Değerler he
 - **Bellek sınırı:** sayfa her açıldığında arka planda `maxExportLongEdge` çağrılır (`docs/android.md` 6.2). `null` ise her boyut
   sığar. Bir değer dönerse ondan büyük boyutlar pasif olur ve altlarında neden yazar: EN "Too large for this phone's memory" /
   TR "Bu telefonun belleği için çok büyük". Tam boyut sığmıyorsa sığan en büyük boyut seçili gelir; hazır boyutların hiçbiri
-  sığmıyorsa Özel, bu değerle seçili gelir. Değer gelene kadar Galeriye kaydet ve Paylaş pasiftir.
+  sığmıyorsa Özel, bu değerle seçili gelir. Değer gelene kadar Galeriye kaydet ve Paylaş pasiftir. Değer 0 ise bütün boyutlar
+  pasiftir ve Bölüm 10'daki "bellek hiçbir boyuta yetmiyor" metni yazar.
+- Fotoğraftan küçük olmayan hazır boyutlar listede görünmez: fotoğraf büyütülmez, tam boyutla aynı dosya çıkardı.
 - Özel boyut: sayı alanı; 256 px ile üst sınır arası. Üst sınır orijinal uzun kenar, `maxExportLongEdge` bir değer verdiyse o değerdir.
   Büyük değer kabul edilmez, alanın altında sınır yazar.
 - Düğmeler: **Galeriye kaydet** (ana düğme) ve **Paylaş**.
@@ -336,14 +338,18 @@ Düzenle'deki "Dışa aktar" düğmesiyle açılan modal alt sayfa. Değerler he
   uygulanır ve dosya kodlanır; motor bunları tek çağrıda yapar) ve EN "Saving" / TR "Kaydediliyor" (`SAVING`). Paylaşımda son adım
   Kotlin'in kendi adımıdır: EN "Preparing to share" / TR "Paylaşıma hazırlanıyor". Aşama değişince TalkBack'e duyurulur. Tam
   çözünürlükte RAW dışa aktarma birkaç saniye sürebilir.
+- Dışa aktarma sürerken sayfayı aşağı çekmek ya da dışına dokunmak bir şey yapmaz; geri tuşu ve İptal iptal eder. Ekran dönünce
+  dışa aktarma ve seçimler sürer. Fotoğraftan çıkılırsa dışa aktarma iptal olur.
 - İptal: sayfa hemen kapanır ve dosya yazılmaz, ama motor başlamış render'ı durduramaz (`docs/android.md` 6.2). Eski iş bitene kadar
   yeni dışa aktarma kapalıdır: sayfa yeniden açılırsa düğmeler pasif görünür ve altında EN "Finishing the cancelled export…" /
   TR "İptal edilen dışa aktarma bitiriliyor…" yazar; iş bitince düğmeler kendiliğinden açılır.
 - Galeriye kaydet: MediaStore, `Pictures/ColorCanyy`, dosya adı `<orijinal ad>_colorcanyy.<uzantı>`; aynı ad varsa sistem numaralandırır.
   Bitince sayfa kapanır, snackbar: EN "Saved to gallery" / TR "Galeriye kaydedildi", eylem "Göster" (galeride açar).
-- API 26–28: ilk kayıtta `WRITE_EXTERNAL_STORAGE` istenmeden önce kısa bir açıklama gösterilir; reddedilirse Bölüm 10'daki mesaj.
-- Paylaş: dosya paylaşım önbellek klasörüne yazılır, FileProvider URI'si ile sistem paylaş menüsü açılır. Geçici dosyalar paylaşım
-  bitince ve uygulama açılışında silinir (`COLORCANYY.md` Bölüm 6 madde 7).
+- API 26–28: ilk kayıtta `WRITE_EXTERNAL_STORAGE` istenmeden önce kısa bir açıklama gösterilir: EN "To save photos to your gallery,
+  this Android version asks for storage access. ColorCanyy uses it only for that." / TR "Bu Android sürümü, fotoğrafları galeriye
+  kaydetmek için depolama izni istiyor. ColorCanyy bu izni yalnızca bunun için kullanır."; reddedilirse Bölüm 10'daki mesaj.
+- Paylaş: dosya paylaşım önbellek klasörüne yazılır, FileProvider URI'si ile sistem paylaş menüsü açılır. Android paylaşımın
+  bittiğini bildirmez; geçici dosya bir sonraki paylaşımdan önce ve uygulama açılışında (kütüphane açılırken) silinir.
 
 ## 6. Ayarlar
 
@@ -507,6 +513,7 @@ seçer (`docs/android.md` Bölüm 6). Açmayı engelleyen hatalar pencereyle, ge
 | `NotSaved` | "Your last change couldn't be saved." | "Son değişikliğin kaydedilemedi." | Snackbar, "Tekrar dene" |
 | `InvalidRequest`, `Internal` | "Something went wrong. Please try again." | "Bir şeyler ters gitti. Lütfen tekrar dene." | Snackbar |
 | Dışa aktarma: yer yok (`StorageFull`) | "Not enough storage to save the photo." | "Fotoğrafı kaydetmek için yeterli yer yok." | Sayfada satır içi |
+| Dışa aktarma: bellek hiçbir boyuta yetmiyor | "This phone doesn't have enough memory to export this photo." | "Bu telefonun belleği bu fotoğrafı dışa aktarmaya yetmiyor." | Sayfada satır içi, düğmeler pasif |
 | Dışa aktarma: izin reddedildi (API 26–28) | "ColorCanyy needs storage access to save to your gallery. You can still share the photo." | "Galeriye kaydetmek için depolama izni gerekiyor. Fotoğrafı yine de paylaşabilirsin." | Sayfada satır içi, "Paylaş" |
 | Dışa aktarma: başka hata | "The photo couldn't be exported." | "Fotoğraf dışa aktarılamadı." | Sayfada satır içi, "Tekrar dene" |
 | Preset içe aktarma: hiçbiri okunamadı | "These files couldn't be read as presets." | "Bu dosyalar preset olarak okunamadı." | Snackbar |

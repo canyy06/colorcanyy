@@ -11,7 +11,7 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | İş bölümü (Faz 1'den sonra) | Enes: motor ve köprü (Rust). Mert: arayüz (Kotlin/Compose). Ayrıntı `COLORCANYY.md` Bölüm 7'de |
 | NDK | 28.2.13676358, iki bilgisayarda da bu sürüm kurulu olmalı (Enes: kurulu, Mert: kurulu). Gradle'da `ndkVersion` ile sabit |
 | Faz 2 köprü API'si | Mert onayladı (2026-12-22), sözleşme Bölüm 6'da. Köprü kodu yazılmadı |
-| Faz 2 arayüzü (Mert) | Birinci parça `mert/faz2-kutuphane` dalında: gezinme, Photo Picker ile ekleme, ızgara, silme, tam ekran fotoğraf. Köprü gelene kadar `com.mertcan.colorcanyy.fakeengine` paketindeki sahte motorla çalışır; köprü gelince paket silinir, import'lar değişir. Dışa aktarma ve paylaşma ikinci parçada |
+| Faz 2 arayüzü (Mert) | Birinci parça `mert/faz2-kutuphane` dalında: gezinme, Photo Picker ile ekleme, ızgara, silme, tam ekran fotoğraf. Köprü gelene kadar `com.mertcan.colorcanyy.fakeengine` paketindeki sahte motorla çalışır; köprü gelince paket silinir, import'lar değişir. İkinci parça `mert/faz2-disa-aktar` dalında: dışa aktarma sayfası, galeriye kaydetme, paylaşma; o da sahte motorla. API 26–28'de galeriye kaydetme henüz denenmedi |
 
 **Enes'in bilgisayarı:** Rust 1.100.1, Android hedefleri, NDK 28.2.13676358, `cargo-ndk`, `cargo-deny` ve `cargo-about` kurulu; `ANDROID_HOME` ve `ANDROID_NDK_HOME` ayarlı.
 SDK platformu `android-37.1`, build-tools 37.0.0 ve `platform-tools` 37.0.4 de kurulu. Gradle, Eclipse Temurin JDK 21 ile komut satırından
