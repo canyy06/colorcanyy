@@ -175,18 +175,20 @@ Arayüzde sabit sayı yazılmaz.
   "Önce / Before" etiketi çıkar; bırakınca geri döner. Kırp, Maske ve Rötuş sekmelerinde tuvaldeki dokunuşlar düzenleme yaptığı için
   uzun basma orada kapalıdır; üst çubuktaki düğme her sekmede çalışır.
 - **Üst çubuktaki Önce/Sonra düğmesi:** dokununca karşılaştırma açılıp kapanır (TalkBack kullanıcıları için de erişilebilir yol).
-  Açıkken herhangi bir düzenleme yapılırsa kendiliğinden kapanır. Önce görüntüsü kırpmayı geri almaz, iki görüntü üst üste oturur
+  Açıkken herhangi bir düzenleme yapılırsa ya da damlalık açılırsa kendiliğinden kapanır. Önce görüntüsü kırpmayı geri almaz, iki görüntü üst üste oturur
   (Mert, 2026-12-24).
 - **Yakınlaştırma:** iki parmakla 1×–8×; %100'ü 8×'ten ileride olan çok büyük fotoğrafta %100'e kadar. Çift dokunma: sığdır ↔ dokunulan
   noktada %100. %100 ekrana sığmış hâlin 1,5 katından yakın değilse 2×'e gider.
   - Ekrandaki parça, fotoğraf durduktan 0,15 saniye sonra köprüden tam ayrıntıyla istenir (`renderRegion`). Gelene kadar eldeki önizleme
     büyütülmüş hâlde durur, ekran hiç boş kalmaz. Slider sürüklenirken yeni parça istenmez; taslak büyütülerek gösterilir.
   - Bellek yetmediği için ayrıntı eksik geldiyse (`reduced`) sağ üstte EN "Not all detail fits in memory right now" / TR "Ayrıntının
-    tamamı şu an belleğe sığmıyor" yazar.
+    tamamı şu an belleğe sığmıyor" yazar; dışa aktarma bitince ayrıntı yeniden istenir.
+  - %100, telefon dönünce de %100 kalır.
   - Kırp aracına geçince ve fotoğrafın boyutu değişince (kırpma, geri alma) sığdırılmış hâle döner. Önce/sonra yakınken de çalışır.
-  - Klavyede + ve − ile oklar, TalkBack'te çift dokunma ve taşıma eylemleri aynı işi görür; yakınlık yüzde olarak okunur.
+  - Klavyede + ve − ile oklar, çift dokunma yerine Enter ya da boşluk, TalkBack'te çift dokunma ve taşıma eylemleri aynı işi görür; yakınlık yüzde olarak okunur.
   - Yakınlaşmışken tek parmak kaydırır. Fırça ve rötuş araçlarında tek parmak boyadığı için kaydırma iki parmakla yapılır.
-- **Geri al / yinele:** üst çubukta; yapılacak bir şey yoksa pasiftir. Her fotoğrafın kendi geçmişi vardır: geri al, yinele ve Geçmiş
+- **Geri al / yinele:** üst çubukta; yapılacak bir şey yoksa pasiftir ve klavye odağı diğerine geçer. O sırada bir slider'ı tutan parmak
+  kalkana kadar bir şey değiştirmez, yoksa geri alınan düzenleme hemen geri gelirdi. Her fotoğrafın kendi geçmişi vardır: geri al, yinele ve Geçmiş
   yalnızca açık fotoğrafın adımlarında çalışır. Başka bir fotoğrafa geçip geri dönünce o fotoğrafın geçmişi kaldığı yerden devam eder;
   bir fotoğrafta geri almak başka bir fotoğrafı asla değiştirmez. Motor bu geçmişi fotoğraf başına katalogda tutar; düğmeler
   `history.previous` ve `history.next` komutlarını çağırır. Motorun `edit.undo` / `edit.redo` komutları kullanılmaz: onlar tek bir
@@ -292,7 +294,7 @@ Arayüzde sabit sayı yazılmaz.
   ölçeği kullanılır. Bu fark arayüzde birimle görünür ("5500 K" ya da "+12"). Kelvin rayı eşit aralıklı değildir: en çok kullanılan
   2000–7000 K rayın yarısıdır (motorun masaüstü uygulamasıyla aynı).
   - Damlalık: düğmeye basınca bir nokta sorulur. Parmak fotoğraftayken büyüteç açılır, kalkınca o nokta nötr kabul edilir
-    (`develop.wbPick`); fotoğrafın dışında kalkarsa bir şey seçilmez. Geri, başka bir bölüme geçmek ya da düğmeye tekrar basmak iptal
+    (`develop.wbPick`); fotoğrafın dışında kalkarsa ya da ikinci bir parmak değerse bir şey seçilmez. Geri, başka bir bölüme geçmek ya da düğmeye tekrar basmak iptal
     eder. Klavyede ok tuşları ve Enter, TalkBack'te taşıma eylemleri ve çift dokunma aynı işi görür. Yardım satırı: EN "Tap something that should be neutral grey" / TR "Nötr gri olması gereken bir yere dokun".
 - Canlılık, Doygunluk.
 
