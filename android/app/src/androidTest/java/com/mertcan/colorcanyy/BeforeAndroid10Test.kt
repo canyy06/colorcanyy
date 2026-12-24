@@ -1,17 +1,38 @@
 package com.mertcan.colorcanyy
 
+import android.content.ContextWrapper
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import androidx.activity.compose.setContent
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.data.EditorHost
+import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
+import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.ui.export.ExportHost
+import com.mertcan.colorcanyy.ui.export.ExportViewModel
+import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -29,9 +50,13 @@ class BeforeAndroid10Test {
     private val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "ColorCanyy")
     private val name = "cctest" + UUID.randomUUID().toString().take(8)
     private val gallery = Gallery(context.contentResolver)
+    private var opened: Editor? = null
+    private var scenario: ActivityScenario<MainActivity>? = null
 
     @After
     fun removeEverything() {
+        scenario?.close()
+        opened?.close()
         dir.deleteRecursively()
         context.contentResolver.delete(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "_data LIKE ?", arrayOf("%/$name%"))
         files().forEach { File(folder, it).delete() }
@@ -74,5 +99,37 @@ class BeforeAndroid10Test {
         assertTrue(File(folder, "$name.jpg").delete())
         save()
         assertEquals(listOf("$name.jpg"), files())
+    }
+
+    /** The sheet comes back after a turn; a question that comes back behind it could be neither seen nor answered. */
+    @Test
+    fun theQuestionBeforeThePermissionCanBeAnsweredAfterTurningThePhone() {
+        val host = EditorHost { Editor.open(dir.path, (4L shl 30).toULong()).also { opened = it } }
+        val photo = runBlocking { host.call { it.importPhoto(photo().path) } }.photo
+        val exporter = Exporter(CoroutineScope(SupervisorJob() + Dispatchers.Default), host, gallery, File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) }
+        val viewModel = ExportViewModel(photo.id, host, exporter)
+        var shown by mutableStateOf(true)
+        scenario = ActivityScenario.launch(MainActivity::class.java).onActivity { activity ->
+            val refusing = object : ContextWrapper(activity) {
+                override fun checkSelfPermission(permission: String) = PackageManager.PERMISSION_DENIED
+            }
+            activity.setContent {
+                val states = rememberSaveableStateHolder()
+                CompositionLocalProvider(LocalContext provides refusing) {
+                    if (shown) states.SaveableStateProvider("editor") {
+                        ColorCanyyTheme { ExportHost(photo, viewModel, open = true, SnackbarHostState(), onClose = {}) }
+                    }
+                }
+            }
+        }
+        fun pressSave() = Screen.awaitThat("the button") { Screen.find("Save to gallery")?.control()?.takeIf { it.enabled } }.click()
+        pressSave()
+        Screen.await("Continue")
+        scenario?.onActivity { shown = false }
+        Screen.awaitGone("Continue")
+        scenario?.onActivity { shown = true }
+        Thread.sleep(1000) // time for the sheet, and for a question on top of it
+        if (Screen.find("Continue") == null) pressSave()
+        Screen.await("Continue")
     }
 }
