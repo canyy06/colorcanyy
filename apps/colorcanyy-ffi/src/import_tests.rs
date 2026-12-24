@@ -123,11 +123,8 @@ fn unknown_photo_id_is_invalid_request() {
     assert!(matches!(editor.photo(u64::MAX), Err(EditorError::InvalidRequest(_))));
 }
 
-#[test]
-fn dng_imports_as_raw() {
-    let dir = Scratch::new();
-    let editor = dir.open();
-    let (w, h) = (32, 24);
+/// A raw photo whose camera read `neutral` as neutral.
+pub(crate) fn dng(w: usize, h: usize, neutral: [f64; 3]) -> Vec<u8> {
     let data: Vec<u16> = (0..w * h).map(|i| (64 + (i * 31) % 3000) as u16).collect();
     let raw = RawImage {
         format: RawFormat::Dng,
@@ -145,7 +142,7 @@ fn dng_imports_as_raw() {
         color: ColorData {
             illuminant: [21, 0],
             color_matrix: [Some(Mat3([[0.7, -0.1, -0.05], [-0.4, 1.2, 0.2], [-0.1, 0.2, 0.6]])), None],
-            as_shot_neutral: Some([0.5, 1.0, 0.7]),
+            as_shot_neutral: Some(neutral),
             ..Default::default()
         },
         wb_multipliers: None,
@@ -155,7 +152,15 @@ fn dng_imports_as_raw() {
         metadata: Default::default(),
         lens_metadata: Default::default(),
     };
-    let dng = write_dng(&raw, &DngWriteOptions { compression: DngCompression::Uncompressed, ..Default::default() }).unwrap();
+    write_dng(&raw, &DngWriteOptions { compression: DngCompression::Uncompressed, ..Default::default() }).unwrap()
+}
+
+#[test]
+fn dng_imports_as_raw() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let (w, h) = (32, 24);
+    let dng = dng(w, h, [0.5, 1.0, 0.7]);
 
     let imported = import(&editor, &write_source(&dir, "shot.dng", &dng)).unwrap();
     assert!(imported.photo.is_raw);

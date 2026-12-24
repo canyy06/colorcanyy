@@ -44,11 +44,11 @@ fn preview_fits_the_box_and_keeps_the_aspect_ratio() {
     let (src_w, src_h) = (240, 120);
     let id = import_solid(&editor, &dir, src_w, src_h, [110, 130, 150]);
 
-    let width_limited = editor.render_preview(PreviewRequest { photo_id: id, max_width: 100, max_height: 100, draft: false }).unwrap();
+    let width_limited = editor.render_preview(PreviewRequest { photo_id: id, max_width: 100, max_height: 100, draft: false, before: false }).unwrap();
     assert_fits(&width_limited, 100, 100, src_w, src_h);
     assert!(width_limited.width > width_limited.height);
 
-    let height_limited = editor.render_preview(PreviewRequest { photo_id: id, max_width: 200, max_height: 60, draft: false }).unwrap();
+    let height_limited = editor.render_preview(PreviewRequest { photo_id: id, max_width: 200, max_height: 60, draft: false, before: false }).unwrap();
     assert_fits(&height_limited, 200, 60, src_w, src_h);
     assert!(height_limited.width > height_limited.height);
 }
@@ -60,7 +60,7 @@ fn a_small_photo_is_not_enlarged() {
     let id = import_solid(&editor, &dir, 80, 40, [110, 130, 150]);
 
     for draft in [false, true] {
-        let image = editor.render_preview(PreviewRequest { photo_id: id, max_width: 300, max_height: 300, draft }).unwrap();
+        let image = editor.render_preview(PreviewRequest { photo_id: id, max_width: 300, max_height: 300, draft, before: false }).unwrap();
         assert_fits(&image, 80, 40, 80, 40);
     }
 }
@@ -71,7 +71,7 @@ fn exposure_change_alters_preview_pixels() {
     let editor = dir.open();
     let id = import_solid(&editor, &dir, 64, 48, [100, 100, 100]);
 
-    let request = PreviewRequest { photo_id: id, max_width: 64, max_height: 48, draft: false };
+    let request = PreviewRequest { photo_id: id, max_width: 64, max_height: 48, draft: false, before: false };
     let before = editor.render_preview(request.clone()).unwrap();
     editor.execute(Some(id), "develop.set".into(), json!({"control": "light.exposure", "value": 1.5}).to_string()).unwrap();
     let after = editor.render_preview(request).unwrap();
@@ -88,7 +88,7 @@ fn draft_preview_returns_a_sensible_sized_image() {
     let (src_w, src_h) = (200, 150);
     let id = import_solid(&editor, &dir, src_w, src_h, [90, 120, 140]);
 
-    let image = editor.render_preview(PreviewRequest { photo_id: id, max_width: 120, max_height: 120, draft: true }).unwrap();
+    let image = editor.render_preview(PreviewRequest { photo_id: id, max_width: 120, max_height: 120, draft: true, before: false }).unwrap();
     assert_fits(&image, 120, 120, src_w, src_h);
     assert!(image.width > image.height);
 }
