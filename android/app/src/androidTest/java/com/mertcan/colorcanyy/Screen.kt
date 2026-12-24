@@ -2,8 +2,11 @@ package com.mertcan.colorcanyy
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.LocaleManager
 import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
+import android.os.LocaleList
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -11,6 +14,19 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.test.platform.app.InstrumentationRegistry
+
+/** Which language Android has this app speak, a setting since Android 13. */
+object Language {
+    private val manager by lazy { InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(LocaleManager::class.java) }
+
+    /** Before a test changed it. Most tests look for English words: on a phone in another language it has to be English already. */
+    private val before by lazy { manager.applicationLocales }
+
+    /** Null for what it was. */
+    fun set(tag: String?) {
+        if (Build.VERSION.SDK_INT >= 33) manager.applicationLocales = before.let { if (tag == null) it else LocaleList.forLanguageTags(tag) }
+    }
+}
 
 /** What a screen reader finds on the screen, and the presses it can make. */
 object Screen {

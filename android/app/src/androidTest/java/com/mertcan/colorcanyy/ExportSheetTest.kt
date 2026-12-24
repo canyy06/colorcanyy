@@ -1,9 +1,7 @@
 package com.mertcan.colorcanyy
 
-import android.app.LocaleManager
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.LocaleList
 import androidx.activity.compose.setContent
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -55,7 +53,6 @@ import org.junit.runner.RunWith
 class ExportSheetTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val dir = File(context.filesDir, "sheet-test").apply { mkdirs() }
-    private val languages = context.getSystemService(LocaleManager::class.java)
     private var open by mutableStateOf(true)
     private var scenario: ActivityScenario<MainActivity>? = null
 
@@ -65,14 +62,14 @@ class ExportSheetTest {
     @After
     fun close() {
         scenario?.close()
-        languages.applicationLocales = LocaleList.getEmptyLocaleList()
+        Language.set(null)
         opened?.close()
         dir.deleteRecursively()
     }
 
     /** Opens the sheet for a photo of [width] x 600 pixels on a phone with [ram] bytes of memory. */
     private fun show(language: String = "en", ram: Long = 4L shl 30, settings: Settings = Settings(), width: Int = 1200, wrap: (EditorInterface) -> EditorInterface = { it }): ExportViewModel {
-        languages.applicationLocales = LocaleList.forLanguageTags(language)
+        Language.set(language)
         opened?.close()
         val host = EditorHost { wrap(Editor.open(dir.path, ram.toULong()).also { opened = it }) }
         val source = File(dir, "sheet.jpg")

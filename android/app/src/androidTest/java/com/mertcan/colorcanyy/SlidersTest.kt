@@ -265,7 +265,7 @@ class SlidersTest {
         Screen.await("Grain").click()
         Screen.await("Roughness")
         Screen.await("Color").click()
-        Screen.await("Vibrance")
+        Screen.await("Temperature")
         assertFalse(Screen.await("Effects").control().selected)
         Screen.await("Effects").click()
         Screen.await("Roughness")
@@ -284,8 +284,9 @@ class SlidersTest {
         Screen.await("Tamam")
         Screen.await("İptal").click()
         Screen.await("Renk").click()
-        Screen.await("Canlılık")
-        Screen.awaitThat("Doygunluk") { Screen.find("Doygunluk") ?: null.also { Screen.scroll(forward = true) } }
+        // on a low screen the white balance has the panel to itself
+        scrollTo("Canlılık")
+        scrollTo("Doygunluk")
         Screen.await("Efektler").click()
         Screen.await("Pus giderme")
         Screen.await("Vinyet").click()
@@ -631,6 +632,7 @@ class SlidersTest {
 
     @Test
     fun aColoredTrackIsSeenFromEndToEnd() {
+        panel = PanelSize.Large // all of the wheel, on a low screen too
         sections = listOf(Section.Mixer)
         open(slider = "Blue")
         Screen.await("Blue").click()
