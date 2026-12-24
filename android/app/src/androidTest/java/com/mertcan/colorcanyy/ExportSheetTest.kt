@@ -14,6 +14,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.ExportState
 import com.mertcan.colorcanyy.data.Exporter
@@ -72,7 +73,7 @@ class ExportSheetTest {
         source.outputStream().use { Bitmap.createBitmap(1200, 600, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it) }
         val photo = runBlocking { host.call { it.importPhoto(source.path) } }.photo
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val exporter = Exporter(scope, host, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) }
+        val exporter = Exporter(scope, host, EditQueue(scope), Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) }
         val viewModel = ExportViewModel(photo.id, host, exporter)
         scenario = ActivityScenario.launch(MainActivity::class.java).onActivity {
             it.setContent { ColorCanyyTheme { ExportHost(photo, viewModel, open, SnackbarHostState(), onClose = { open = false }) } }

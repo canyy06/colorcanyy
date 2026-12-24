@@ -40,7 +40,7 @@ class ColorCanyyApplication : Application() {
     val importer by lazy { PhotoImporter(contentResolver, importCache, editor) }
 
     val exporter by lazy {
-        Exporter(scope, editor, gallery, exportCache, shareCache) { FileProvider.getUriForFile(this, "$packageName.share", it) }
+        Exporter(scope, editor, edits, gallery, exportCache, shareCache) { FileProvider.getUriForFile(this, "$packageName.share", it) }
     }
 
     val thumbnails = Thumbnails(editor)

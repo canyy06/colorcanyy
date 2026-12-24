@@ -17,6 +17,7 @@ import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.ExportResult
 import com.mertcan.colorcanyy.data.ExportState
@@ -24,6 +25,7 @@ import com.mertcan.colorcanyy.data.ExportStep
 import com.mertcan.colorcanyy.data.ExportTarget
 import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
+import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.EditorInterface
@@ -32,6 +34,7 @@ import com.mertcan.colorcanyy.engine.ExportListener
 import com.mertcan.colorcanyy.engine.ExportMetadata
 import com.mertcan.colorcanyy.engine.ExportSettings
 import com.mertcan.colorcanyy.engine.ExportedFile
+import com.mertcan.colorcanyy.ui.editor.EditorViewModel
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -66,6 +69,10 @@ class ExporterTest {
     /** In every name, so that a test sees only its own photos in the gallery. */
     private val tag = "cctest" + UUID.randomUUID().toString().take(8)
     private val settings = ExportSettings(ExportFormat.JPEG, 90u, null, ExportMetadata.ALL)
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val edits = EditQueue(scope)
+    private lateinit var host: EditorHost
 
     /** The engine lets one editor into a library at a time. */
     private var opened: Editor? = null
@@ -105,13 +112,12 @@ class ExporterTest {
         wrap: (EditorInterface) -> EditorInterface = { it },
     ): Pair<Exporter, ULong> {
         opened?.close()
-        val host = EditorHost { wrap(Editor.open(dir.path, (4L shl 30).toULong()).also { opened = it }) }
+        host = EditorHost { wrap(Editor.open(dir.path, (4L shl 30).toULong()).also { opened = it }) }
         val source = File(dir, "$tag.png")
         val bitmap = Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
         source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         val id = runBlocking { host.call { it.importPhoto(source.path) } }.photo.id
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        return Exporter(scope, host, gallery, work, shared) { FileProvider.getUriForFile(context, "${context.packageName}.share", it) } to id
+        return Exporter(scope, host, edits, gallery, work, shared) { FileProvider.getUriForFile(context, "${context.packageName}.share", it) } to id
     }
 
     private fun Exporter.await(condition: (ExportState) -> Boolean): ExportState = runBlocking { withTimeout(10_000) { state.first(condition) } }
@@ -269,5 +275,43 @@ class ExporterTest {
         @Suppress("DEPRECATION")
         val asked = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
         assertFalse("storage access is only for Android 9 and earlier", "android.permission.WRITE_EXTERNAL_STORAGE" in asked)
+    }
+
+    /** Export is pressed as soon as the slider is let go: the photo in the gallery has what the screen shows. */
+    @Test
+    fun anExportHasTheEditMadeJustBeforeIt() {
+        val (exporter, id) = exporter {
+            object : EditorInterface by it {
+                override fun execute(photoId: ULong?, command: String, paramsJson: String): String {
+                    if (command == "develop.set") Thread.sleep(300) // a phone that is busy
+                    return it.execute(photoId, command, paramsJson)
+                }
+            }
+        }
+        for (target in ExportTarget.entries) {
+            val viewModel = editorViewModel(id)
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel.drag("color.saturation", -50.0)
+                viewModel.drag("color.saturation", -100.0)
+                viewModel.endDrag("color.saturation")
+                assertTrue(exporter.start(id, settings, target))
+            }
+            val uri = when (val result = exporter.result().also { exporter.resultShown(it) }) {
+                is ExportResult.Saved -> result.uri
+                is ExportResult.ReadyToShare -> result.uri
+                is ExportResult.Failed -> throw AssertionError("$result")
+            }
+            val color = resolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) }.getPixel(30, 20)
+            assertEquals("$target: a photo without colors, it has ${Integer.toHexString(color)}", Color.red(color).toDouble(), Color.blue(color).toDouble(), 12.0)
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { viewModel.reset("color.saturation") }
+            runBlocking { edits.awaitEarlier() }
+        }
+    }
+
+    private fun editorViewModel(id: ULong): EditorViewModel {
+        var viewModel: EditorViewModel? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { viewModel = EditorViewModel(id, host, Thumbnails(host), edits).also { it.fit(60, 40) } }
+        Screen.awaitThat("the photo") { true.takeIf { viewModel!!.state.value.controls.isNotEmpty() } }
+        return viewModel!!
     }
 }

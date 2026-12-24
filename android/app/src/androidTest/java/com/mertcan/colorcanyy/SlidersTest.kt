@@ -89,8 +89,9 @@ class SlidersTest {
         val bitmap = Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GRAY) }
         source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         id = runBlocking { host.call { it.importPhoto(source.path) } }.photo.id
-        viewModel = EditorViewModel(id, host, Thumbnails(host), EditQueue(scope))
-        exports = ExportViewModel(id, host, Exporter(scope, host, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) })
+        val edits = EditQueue(scope)
+        viewModel = EditorViewModel(id, host, Thumbnails(host), edits)
+        exports = ExportViewModel(id, host, Exporter(scope, host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) })
         scenario = ActivityScenario.launch(MainActivity::class.java)
         show()
         Screen.await(slider)

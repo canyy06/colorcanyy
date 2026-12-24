@@ -47,6 +47,7 @@ sealed interface ExportState {
 class Exporter(
     private val scope: CoroutineScope,
     private val editor: EditorHost,
+    private val edits: EditQueue,
     private val gallery: Gallery,
     private val work: File,
     private val shared: File,
@@ -55,12 +56,13 @@ class Exporter(
     private val _state = MutableStateFlow<ExportState>(ExportState.Idle)
     val state = _state.asStateFlow()
 
-    /** False when another export is not finished yet. */
+    /** Exports the photo with every edit made before this call. False when another export is not finished yet. */
     fun start(photoId: ULong, settings: ExportSettings, target: ExportTarget): Boolean {
         val before = _state.getAndUpdate { if (it.isBusy) it else ExportState.Running(photoId, ExportStep.Rendering) }
         if (before.isBusy) return false
         scope.launch(Dispatchers.IO) {
             val result = try {
+                edits.awaitEarlier()
                 export(photoId, settings, target)
             } catch (_: EditorException.Cancelled) {
                 null
