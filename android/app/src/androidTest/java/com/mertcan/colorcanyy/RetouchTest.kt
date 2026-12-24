@@ -281,6 +281,18 @@ class RetouchTest : EditorOnScreen() {
         awaitSpots(1)
     }
 
+    /** The place at the very edge is on the photo. */
+    @Test
+    fun aScreenReaderRepairsAtTheEdgeToo() {
+        open(Section.Retouch, wall())
+        awaitPlaced()
+        repeat(11) { canvas().act("Move right") }
+        repeat(11) { canvas().act("Move down") }
+        Screen.awaitThat("the corner") { Screen.nodes().firstOrNull { node -> node.texts.any { it.startsWith("100% from the left, 100% from the top") } } }
+        canvas().click()
+        awaitSpots(1).single().points.single().let { assertTrue("$it", it.x > 0.99 && it.y > 0.99) }
+    }
+
     @Test
     fun aSpotIsSelectedChangedAndDeleted() {
         open(Section.Retouch, wall(0.3 to 0.4, 0.7 to 0.6)) {

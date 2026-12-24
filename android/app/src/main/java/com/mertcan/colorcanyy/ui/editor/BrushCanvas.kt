@@ -47,7 +47,7 @@ fun BrushCanvas(masks: Masks, painted: Painted, size: PhotoSize, zoom: PhotoZoom
     fun begin(at: Offset): Pair<Painted, BrushStroke>? {
         val place = currentPlace ?: return null
         val shape = now().shape as? Painted ?: return null
-        if (!now().placed || !place.place.contains(at)) return null
+        if (!now().placed || at !in place) return null
         return shape to now().stroke(place.point(at))
     }
 

@@ -49,6 +49,9 @@ class PhotoPlace(val place: Rect, private val crop: Crop, private val size: Phot
 
     fun toPhoto(at: Offset) = beside(at).run { PhotoPoint(x.coerceIn(0.0, 1.0), y.coerceIn(0.0, 1.0)) }
 
+    /** With its edges: the cross goes as far as there. */
+    operator fun contains(at: Offset) = at in place.inflate(1f)
+
     /** In the measure of [handles], also beside the photo. */
     fun measured(at: Offset) = size.measure(beside(at))
     fun onScreen(measured: Offset) = toScreen(size.point(measured))

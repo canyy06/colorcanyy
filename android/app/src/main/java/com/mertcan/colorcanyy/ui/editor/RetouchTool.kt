@@ -95,7 +95,7 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
     /** Selects what is there, or lets go of it; where nothing is, that is repaired. */
     fun work(at: Offset) {
         val place = currentPlace ?: return
-        if (!now().placed || !place.place.contains(at)) return
+        if (!now().placed || at !in place) return
         val there = hit(at, place)
         when {
             there != null -> viewModel.select(there.takeIf { it != now().selected })
@@ -134,7 +134,7 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
                             // the two can be so close that a finger is on both
                             val isNearer = source != null && spot.points.all { (place.toScreen(it) - at).getDistance() > source.getDistance() }
                             if (isNearer && source.getDistance() <= maxOf(spot.size.toFloat() * place.scale, reach)) held = source
-                            else if (place.place.contains(at)) stroke = listOf(place.toPhoto(at))
+                            else if (at in place) stroke = listOf(place.toPhoto(at))
                         }
 
                         override fun tap(at: Offset) {

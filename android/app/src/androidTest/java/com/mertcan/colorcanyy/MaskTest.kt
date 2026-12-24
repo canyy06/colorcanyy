@@ -7,6 +7,8 @@ import android.graphics.Paint
 import android.graphics.PointF
 import android.os.SystemClock
 import android.view.KeyEvent
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -31,9 +33,11 @@ import com.mertcan.colorcanyy.data.addMask
 import com.mertcan.colorcanyy.data.flip
 import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.masks
+import com.mertcan.colorcanyy.data.newShape
 import com.mertcan.colorcanyy.data.rotate
 import com.mertcan.colorcanyy.data.setCrop
 import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.ui.editor.EditorScreen
 import com.mertcan.colorcanyy.ui.editor.FEATHER_HANDLE
 import com.mertcan.colorcanyy.ui.editor.PhotoPlace
 import com.mertcan.colorcanyy.ui.editor.Section
@@ -45,8 +49,14 @@ import com.mertcan.colorcanyy.ui.editor.resized
 import com.mertcan.colorcanyy.ui.editor.shifted
 import com.mertcan.colorcanyy.ui.editor.turnHandle
 import com.mertcan.colorcanyy.ui.editor.turned
+import com.mertcan.colorcanyy.ui.export.ExportViewModel
+import com.mertcan.colorcanyy.ui.settings.LocalSettings
+import com.mertcan.colorcanyy.ui.settings.PanelSize
+import com.mertcan.colorcanyy.ui.settings.Settings
+import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
 import kotlin.math.abs
 import kotlin.math.sqrt
+import kotlinx.coroutines.CompletableDeferred
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -543,6 +553,19 @@ class MaskTest : EditorOnScreen() {
         assertEquals(listOf(null, MaskKind.Radial), engineMasks().single().parts.map { it.shape.kind })
         val kinds = JSONObject(engine.execute(id, "develop.get", "{}")).getJSONArray("masks").getJSONObject(0).getJSONArray("components")
         assertEquals("luminanceRange", kinds.getJSONObject(0).getJSONObject("shape").getString("kind"))
+    }
+
+    /** The place at the very edge is on the photo. */
+    @Test
+    fun aScreenReaderPaintsAtTheEdgeToo() {
+        open(Section.MaskShape, grey())
+        add("Brush")
+        repeat(11) { canvas(brushHelp).act("Move right") }
+        repeat(11) { canvas(brushHelp).act("Move down") }
+        Screen.awaitThat("the corner") { Screen.nodes().firstOrNull { node -> node.texts.any { it.startsWith("100% from the left, 100% from the top") } } }
+        canvas(brushHelp).click()
+        awaitSteps(2)
+        strokes().single().points.single().let { assertTrue("$it", it.x > 0.99 && it.y > 0.99) }
     }
 
     /** A line across a photo that is close is so long that Android 9 did not draw it. */
