@@ -23,7 +23,10 @@ class Thumbnails(private val editor: EditorHost, maxBytes: Int = 48 shl 20) {
     suspend fun load(photo: PhotoInfo): Bitmap = cached(photo) ?: slots.withPermit {
         cached(photo) ?: editor.call { editor ->
             // stored inside the call: a picture finished after its request was cancelled is still worth keeping
-            editor.thumbnail(photo.id, LONG_EDGE).toBitmap().also { cache.put(Key(photo.id, photo.revision), it) }
+            editor.thumbnail(photo.id, LONG_EDGE).toBitmap().also {
+                // unless the photo was edited since the caller read it: the engine draws what it has now
+                if (editor.photo(photo.id).revision == photo.revision) cache.put(Key(photo.id, photo.revision), it)
+            }
         }
     }
 

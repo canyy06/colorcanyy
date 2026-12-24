@@ -34,6 +34,8 @@ class ThumbnailsTest {
     /** Every picture is 10 x 10 pixels, 400 bytes, and waits for [finish]. */
     private val host = EditorHost {
         object : EditorInterface by Editor.open(dir.path, (4L shl 30).toULong()) {
+            override fun photo(photoId: ULong) = photo(photoId.toInt())
+
             override fun thumbnail(photoId: ULong, longEdge: UInt): PixelImage {
                 started += photoId
                 finish.await()

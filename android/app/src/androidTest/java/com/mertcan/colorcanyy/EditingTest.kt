@@ -384,6 +384,21 @@ class EditingTest {
         assertEquals(1.0, again.awaitState("the photo") { it.opened }.shown(EXPOSURE), 0.0)
     }
 
+    /** A photo that is back at its old settings has its old revision too, and must not get the picture from in between. */
+    @Test
+    fun aThumbnailBelongsToTheSettingsItWasMadeWith() = runBlocking {
+        val id = photo()
+        val thumbnails = Thumbnails(host)
+        val old = engine.photo(id)
+        val plain = thumbnails.load(old).getPixel(5, 5)
+        thumbnails.clear()
+        engine.setControl(id, EXPOSURE, 3.0)
+        thumbnails.load(old)
+        engine.resetControl(id, EXPOSURE)
+        assertEquals(old.revision, engine.photo(id).revision)
+        assertEquals(plain, thumbnails.load(engine.photo(id)).getPixel(5, 5))
+    }
+
     @Test
     fun theLibraryShowsTheEditThatWasStillOnItsWay() {
         val id = photo()
