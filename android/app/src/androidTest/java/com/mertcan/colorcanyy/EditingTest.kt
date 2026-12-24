@@ -342,4 +342,31 @@ class EditingTest {
         onUi { viewModel.retry() }
         viewModel.awaitState("to be told that it is gone") { it.gone }
     }
+
+    /** Sliders brought back after a refused drag do not take a newer edit with them. */
+    @Test
+    fun anEditMadeWhileTheSlidersComeBackIsKept() {
+        val id = photo()
+        val viewModel = open(id)
+        val (reading, go) = CountDownLatch(1) to CountDownLatch(1)
+        before = {
+            if (it == "develop.set") throw EditorException.Internal("no")
+            if (it == "develop.controls") {
+                reading.countDown()
+                go.await()
+            }
+        }
+        onUi {
+            viewModel.drag(EXPOSURE, 2.0)
+            viewModel.endDrag()
+        }
+        reading.await()
+        before = {}
+        onUi { viewModel.set(CONTRAST, 20.0) }
+        go.countDown()
+        Screen.awaitThat("the engine to have the contrast") { true.takeIf { engineHas(id, CONTRAST) == 20.0 } }
+        Thread.sleep(300)
+        assertEquals(20.0, viewModel.state.value.shown(CONTRAST), 0.0)
+        assertEquals(0.0, viewModel.state.value.shown(EXPOSURE), 0.0)
+    }
 }

@@ -17,6 +17,7 @@ import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.EditorInterface
 import com.mertcan.colorcanyy.engine.PhotoInfo
 import com.mertcan.colorcanyy.engine.PreviewRequest
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -68,6 +69,12 @@ class EditorViewModel(
     @Volatile
     private var drag: Drag? = null
 
+    /** This photo's edits that are not done yet, the running one included. Counted before their value shows. */
+    private val waiting = AtomicInteger()
+
+    /** An edit went wrong and the sliders have not been brought back yet. Used by the edits only. */
+    private var astray = false
+
     init {
         viewModelScope.launch { request.filterNotNull().collect { render(it) } }
     }
@@ -84,10 +91,14 @@ class EditorViewModel(
         val spec = state.value.controls[control]?.spec ?: return
         val drag = drag ?: Drag(control).also { drag = it }
         if (drag.control != control) return
+        waiting.incrementAndGet()
         show(control, value)
         // an edit that is waiting takes this value along instead of the one it was made for
-        if (drag.next.getAndSet(value) != null) return
-        edits.add {
+        if (drag.next.getAndSet(value) != null) {
+            waiting.decrementAndGet()
+            return
+        }
+        add {
             val newest = drag.next.getAndSet(null) ?: value
             val failure = attempt { editor ->
                 fun begin() = editor.beginDrag(photoId, spec.label).also { drag.number = it }
@@ -111,7 +122,8 @@ class EditorViewModel(
     fun endDrag(control: String? = null) {
         val drag = drag?.takeIf { control == null || it.control == control } ?: return
         this.drag = null
-        edits.add {
+        waiting.incrementAndGet()
+        add {
             val failure = attempt { if (drag.number != null) it.endDrag(photoId) }
             settle(reload = drag.failed || failure != null)
         }
@@ -131,8 +143,14 @@ class EditorViewModel(
 
     private fun change(control: String, value: Double, command: (EditorInterface) -> Unit) {
         if (drag != null || state.value.controls[control]?.value.let { it == null || it == value }) return
+        waiting.incrementAndGet()
         show(control, value)
-        edits.add { settle(reload = attempt(command) != null) }
+        add { settle(reload = attempt(command) != null) }
+    }
+
+    private fun add(edit: suspend () -> Unit) = edits.add {
+        edit()
+        waiting.decrementAndGet()
     }
 
     private fun show(control: String, value: Double) = _state.update {
@@ -156,10 +174,14 @@ class EditorViewModel(
     private suspend fun settle(reload: Boolean) {
         try {
             val photo = editor.call { it.photo(photoId) }
-            val controls = if (reload) editor.call { it.controls(photoId) } else null
+            if (reload) astray = true
+            // with more edits to come the engine's values are old already; the last of them brings the sliders back
+            val controls = if (astray && waiting.get() == 1) editor.call { it.controls(photoId) } else null
             _state.update {
+                val current = controls?.takeIf { waiting.get() == 1 }
+                astray = astray && current == null
                 val held = drag?.control?.let { id -> it.controls[id]?.let { control -> id to control } }
-                it.copy(photo = photo, controls = if (controls == null) it.controls else controls + listOfNotNull(held))
+                it.copy(photo = photo, controls = if (current == null) it.controls else current + listOfNotNull(held))
             }
         } catch (_: EditorException) {
             // it was told already, or the preview will
