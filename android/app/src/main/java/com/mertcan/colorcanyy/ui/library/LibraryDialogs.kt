@@ -42,12 +42,17 @@ fun RemoveDialog(count: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
 
 /** Shows [notice] as a dialog when it needs attention and as a snackbar otherwise; [onShown] is called when it is gone, or its screen is. */
 @Composable
-fun NoticeHost(notice: Notice, snackbars: SnackbarHostState, onShown: () -> Unit) {
-    val summary = (notice as? Notice.Imported)?.summary
+fun NoticeHost(notice: Notice?, snackbars: SnackbarHostState, onShown: (Notice) -> Unit) {
     var details by rememberSaveable { mutableStateOf(false) }
+    if (notice == null) {
+        // Android can give the open list back without the import it was about
+        LaunchedEffect(Unit) { details = false }
+        return
+    }
+    val summary = (notice as? Notice.Imported)?.summary
     val close = {
         details = false
-        onShown()
+        onShown(notice)
     }
     when {
         summary != null && details -> DetailsDialog(summary.failures, close)
@@ -69,7 +74,7 @@ fun NoticeHost(notice: Notice, snackbars: SnackbarHostState, onShown: () -> Unit
                     details = result == SnackbarResult.ActionPerformed
                 } finally {
                     // also when the screen is left meanwhile: the message must not come back with it
-                    if (!details) onShown()
+                    if (!details) onShown(notice)
                 }
             }
         }

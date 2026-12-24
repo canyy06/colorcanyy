@@ -5,6 +5,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -25,15 +26,20 @@ import org.junit.runner.RunWith
 class NoticeTest {
     private val snackbars = SnackbarHostState()
     private var onScreen by mutableStateOf(true)
+    private var notice by mutableStateOf<Notice?>(Notice.Imported(ImportSummary(2, 0, listOf(ImportFailure("a.jpg", FailureReason.Corrupt)))))
     private var timesShown by mutableIntStateOf(0)
     private lateinit var scenario: ActivityScenario<MainActivity>
 
     @Before
     fun showImportResult() {
-        val notice = Notice.Imported(ImportSummary(2, 0, listOf(ImportFailure("a.jpg", FailureReason.Corrupt))))
         scenario = ActivityScenario.launch(MainActivity::class.java)
         scenario.onActivity {
-            it.setContent { ColorCanyyTheme { if (onScreen) NoticeHost(notice, snackbars, onShown = { timesShown++ }) } }
+            it.setContent {
+                ColorCanyyTheme {
+                    val saved = rememberSaveableStateHolder() // what Android gives back to a restored screen
+                    if (onScreen) saved.SaveableStateProvider("library") { NoticeHost(notice, snackbars, onShown = { timesShown++ }) }
+                }
+            }
         }
         waitFor("the snackbar") { snackbars.currentSnackbarData != null }
     }
@@ -55,6 +61,22 @@ class NoticeTest {
         waitFor("the snackbar to go") { snackbars.currentSnackbarData == null }
         Thread.sleep(300) // time for a wrong call to arrive
         scenario.onActivity { assertEquals(0, timesShown) }
+    }
+
+    /** Android ended the app while the list was open; the import result is gone with it. */
+    @Test
+    fun theNextImportDoesNotOpenAnOldList() {
+        scenario.onActivity { snackbars.currentSnackbarData?.performAction() }
+        Screen.await("a.jpg")
+        scenario.onActivity { onScreen = false }
+        Screen.awaitGone("a.jpg")
+        scenario.onActivity {
+            notice = null
+            onScreen = true
+        }
+        Thread.sleep(300) // the restored screen is drawn long before anybody can import again
+        scenario.onActivity { notice = Notice.Imported(ImportSummary(1, 0, emptyList())) }
+        waitFor("the message about the new import") { snackbars.currentSnackbarData?.visuals?.message == "1 photo added." }
     }
 
     private fun waitFor(what: String, condition: () -> Boolean) {
