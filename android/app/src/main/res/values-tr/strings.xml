@@ -207,7 +207,7 @@
     <string name="panel_standard">Standart</string>
     <string name="panel_large">Geniş</string>
     <string name="haptics">Dokunsal geri bildirim</string>
-    <string name="haptics_note">Slider sıfıra ya da bir uca gelince kısa bir titreşim</string>
+    <string name="haptics_note">Kaydırıcı varsayılan değerine ya da bir uca gelince kısa bir titreşim</string>
     <string name="settings_export">Dışa aktarma</string>
     <string name="settings_export_note">Dışa aktarma sayfası bunlarla açılır.</string>
     <string name="export_format">Biçim</string>

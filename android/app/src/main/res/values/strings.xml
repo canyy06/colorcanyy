@@ -218,7 +218,7 @@
     <string name="panel_standard">Standard</string>
     <string name="panel_large">Large</string>
     <string name="haptics">Haptic feedback</string>
-    <string name="haptics_note">A short tick when a slider reaches zero or an end</string>
+    <string name="haptics_note">A short tick when a slider reaches its default or an end</string>
     <string name="settings_export">Export</string>
     <string name="settings_export_note">The export page starts with these.</string>
     <string name="export_format">Format</string>
