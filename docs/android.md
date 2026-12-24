@@ -7,10 +7,10 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | Konu | Durum |
 |---|---|
 | Faz 0 (analiz) | Tamamlandı ve onaylandı (2026-12-18) |
-| Faz 1 | Onaylandı, tamamını Enes yapıyor. Faz 1 bitti (2026-12-20): kod, derleme, telefon testleri ve Gradle dependency verification tamam. Push onayı bekleniyor, Faz 2 iş bölümü konuşulacak. Plan Bölüm 11'de |
+| Faz 1 | Onaylandı, tamamını Enes yapıyor. Faz 1 bitti (2026-12-20): kod, derleme, telefon testleri ve Gradle dependency verification tamam. Plan Bölüm 11'de |
 | İş bölümü (Faz 1'den sonra) | Enes: motor ve köprü (Rust). Mert: arayüz (Kotlin/Compose). Ayrıntı `COLORCANYY.md` Bölüm 7'de |
 | NDK | 28.2.13676358, iki bilgisayarda da bu sürüm kurulu olmalı (Enes: kurulu, Mert: kurulu). Gradle'da `ndkVersion` ile sabit |
-| Faz 2 köprü API'si | Mert onayladı (2026-12-22), sözleşme Bölüm 6'da. Köprü kodu yazılmadı |
+| Faz 2 köprüsü (Enes) | Sözleşme Bölüm 6'da (Mert onayladı, 2026-12-22). Kod yazıldı ve telefonda denendi (2026-12-23), ölçümler 6.8'de. RAW ve 4 GB cihaz ölçülmedi; dışa aktarma ve paylaşma arayüzü Mert'te |
 | Faz 2 arayüzü (Mert) | Birinci parça `mert/faz2-kutuphane` dalında: gezinme, Photo Picker ile ekleme, ızgara, silme, tam ekran fotoğraf. Köprü gelene kadar `com.mertcan.colorcanyy.fakeengine` paketindeki sahte motorla çalışır; köprü gelince paket silinir, import'lar değişir. İkinci parça `mert/faz2-disa-aktar` dalında: dışa aktarma sayfası, galeriye kaydetme, paylaşma; o da sahte motorla. API 26–28'de galeriye kaydetme henüz denenmedi |
 
 **Enes'in bilgisayarı:** Rust 1.100.1, Android hedefleri, NDK 28.2.13676358, `cargo-ndk`, `cargo-deny` ve `cargo-about` kurulu; `ANDROID_HOME` ve `ANDROID_NDK_HOME` ayarlı.
@@ -51,6 +51,7 @@ Aynı gün onaylanan diğer kararlar: `serde_json` yükseltmesi ve kabul edilen 
 - **Bağlama:** Repo dışındaki geçici bir `cdylib`, kütüphane açma, komut, önizleme ve dışa aktarma yollarını çağırdı ve `--no-undefined` ile
   hatasız bağlandı. `.so` yalnızca `libc`, `libm` ve `libdl` istiyor; bölümleri 16 KB sayfa boyutuna hizalı.
 - **Boyut:** Bu deneme derlemesi (dev profili, sembolleri atılmış) yaklaşık 56 MB. Release, LTO ve R8 ile boyut ölçülmedi; Faz 1'de ölçülmeli.
+  Faz 2 köprüsüyle release derlemesi (2026-12-23, `dist` profili, R8 kapalı): `libcolorcanyy.so` 39,9 MiB, imzasız arm64 APK 49,1 MiB.
 - `x86_64` hedefi yalnızca tür denetiminden geçti, bağlanmadı.
 - Motor, Android'de `lightcraft-sysmem` bağımlılığının kullanılmadığı uyarısını veriyor. Bu, Bölüm 3'teki bellek bütçesi riskini
   doğruluyor: telefonun RAM miktarı okunmuyor.
@@ -110,7 +111,7 @@ Her işlem `Session::execute(id, params)` ile çalışan bir komuttur. Önizleme
 | Maskeler | `mask.add`, `mask.addComponent` (add, subtract, intersect), `mask.brushStroke`, `mask.adjust`, `mask.update`, `mask.delete` |
 | Rötuş | `spot.add` (remove, heal, clone, fill), `spot.update`, `spot.refreshSource`, `spot.delete`, `redeye.add`, `redeye.delete` |
 | Kütüphane | `album.create`, `album.addPhotos`, `album.removePhotos`, `photo.flag`, `library.filter`, `library.sort` |
-| Genel | `edit.undo`, `edit.redo`, `history.list`, `history.restore`, `develop.copy`, `develop.paste`, `develop.resetControl`, `develop.reset` |
+| Genel | `history.previous`, `history.next` (geri al ve yinele, 6.3), `history.list`, `history.restore`, `develop.copy`, `develop.paste`, `develop.resetControl`, `develop.reset` |
 | Dışa aktarma | `export::export_photo` (bayt döndürür), `ExportOptions` |
 
 Notlar:
@@ -126,16 +127,15 @@ Notlar:
 
 ## 6. Köprü API'si (Faz 2)
 
-Mert'in onayladığı sözleşme (2026-12-22); kodu henüz yazılmadı. Bugünkü köprüde yalnızca `engine_version`, `Editor.open` ve iki parametreli
-`execute` var. Crate: `apps/colorcanyy-ffi`.
+Mert'in onayladığı sözleşme (2026-12-22); köprü kodu 2026-12-23'te yazıldı. Crate: `apps/colorcanyy-ffi`.
 
 ### 6.1 Kotlin arayüzü
 
 Adlar ve türler, aynı imzalarla yazılmış geçici bir Rust crate'inden UniFFI 0.33 ile üretilip buraya sadeleştirildi (2026-12-22). Köprü
 yazılınca bunların hepsi `com.mertcan.colorcanyy.engine` paketinde **üretilir**, elle yazılmaz.
 
-Sahte sürüm için: o pakette bugün eski bir `EditorInterface` ve `EditorException` var, bu yüzden aşağıdaki türler geçici olarak başka bir
-pakete konur. Köprü gelince o dosya silinir ve yalnızca `import` satırları değişir. `Editor.open` ve `engineVersion` arayüzün parçası
+Köprü bu türleri `engine` paketinde üretiyor. Arayüz köprüye bağlanana kadar sahte sürüm aynı adlarla başka bir pakette durur; bağlanınca
+o paket silinir ve yalnızca `import` satırları değişir. `Editor.open` ve `engineVersion` arayüzün parçası
 değildir.
 
 ```kotlin
@@ -228,8 +228,10 @@ sealed class EditorException(message: String) : Exception(message) {
 - Fotoğrafın adı, verilen yolun son parçasıdır. Kotlin görünen adı temizler (`/`, `\` ve `..` olmaz) ve uzantıyı korur; ad uzantısızsa
   uzantı MIME türünden eklenir. Motor, RAW biçiminin adını uzantıdan alıyor.
 - Aynı içerik kütüphanede varsa yeni kayıt açılmaz: `alreadyInLibrary = true` ve var olan fotoğraf döner.
-- Desteklenmeyen tür (HEIC dahil) `Unsupported`, okunamayan dosya `Corrupt`, sınırı aşan dosya `TooLarge` verir. Boyut, pikseller
-  açılmadan önce dosya başlığından okunur. Sınırın değeri düşük bellekli emülatörde ölçülerek seçilecek.
+- Desteklenmeyen tür (HEIC dahil) `Unsupported`, okunamayan dosya `Corrupt`, sınırı aşan dosya `TooLarge` verir. İçeriği tanınmayan bir
+  dosyanın uzantısı jpg, jpeg, png, webp, tif ya da tiff ise `Corrupt`, değilse `Unsupported` olur. Boyut, pikseller açılmadan önce dosya
+  başlığından okunur. Sınırın değeri düşük bellekli emülatörde ölçülerek seçilecek.
+- Şimdiki sınırlar (geçici, `limits.rs`): dosya en çok RAM/16 (en fazla 512 MiB), piksel sayısı en çok RAM/60 (en fazla 150 milyon).
 - Çoklu seçimde Kotlin dosyaları tek tek verir; ilerleme çubuğu ve hata listesi böylece Kotlin'de kalır.
 - `photos()` fotoğrafları eklenme sırasına göre, yeniden eskiye verir. `width` ve `height`, yönü düzeltilmiş özgün boyuttur;
   uygulamada yapılan döndürme ve kırpmayı yansıtmaz.
@@ -251,6 +253,7 @@ sealed class EditorException(message: String) : Exception(message) {
   geri çağrımın kazancı yoktu; bu hâlinin sahtesi de kolaydır.
 - Sürüklerken `draft = true` ve yaklaşık yarı boyut; parmak kalkınca `draft = false` ve tam boyut. Render, motorun kilidi dışında çalışır;
   bu sırada diğer çağrılar beklemez.
+- Önizleme, kırpılmış fotoğrafın kendi boyutundan büyütülmez. İstenen kutu en çok 4096 px kenarla sınırlanır.
 - `trimMemory` çözülmüş kaynakları ve bellekteki önizlemeleri bırakır. Diskteki küçük resimler kalır. Sonraki önizleme fotoğrafı yeniden
   çözer, yani yavaş olur. Öneri: `TRIM_MEMORY_UI_HIDDEN` ve üstünde çağrılsın.
 
@@ -267,10 +270,11 @@ sealed class EditorException(message: String) : Exception(message) {
   (`crates/engine/src/export/prepare.rs`, `render_weight`). Motorun bellek denetimi Android'de çalışmaz, çünkü RAM miktarını okuyamıyor.
   Denetimi köprü yapar: sığmıyorsa başlamadan `OutOfMemory` verir. Bu durumda uygun mesaj "daha küçük bir boyut seç" olmalı.
 - `maxExportLongEdge`, bu fotoğrafın geçerli kırpmasıyla cihazın belleğine sığan en büyük uzun kenarı verir; `null`, tam boyutun sığdığı
-  anlamına gelir. Aynı denetimi `exportPhoto` da kullanır, yani izin verilen bir boyut bu denetimden dönmez. Dışa aktarma sayfası her
+  anlamına gelir; hiçbir boyut sığmıyorsa `0` döner. Denetim (geçici): kaynak piksel × 12 + çıktı pikseli × 36 ≤ RAM/4. Aynı denetimi `exportPhoto` da kullanır, yani izin verilen bir boyut bu denetimden dönmez. Dışa aktarma sayfası her
   açıldığında çağrılır; sığmayan boyutlar baştan kapatılır, özel boyutun üst sınırı da bu değerdir. Render sırasında bellek yine de
   yetmeyebilir.
 - Diskte yer yoksa `StorageFull`.
+- Dosya önce `outputDir/.export.part` olarak yazılır. Uygulama tam o sırada kapanırsa bu dosya kalır; açılıştaki önbellek temizliği silmeli.
 - **Köprü testi:** `removeLocation = true` iken JPEG, PNG ve WebP çıktısının ne EXIF'inde ne XMP'sinde konum kalır.
 
 **Komutlar (`execute`)**
@@ -281,9 +285,11 @@ sealed class EditorException(message: String) : Exception(message) {
   `library.select` bu yüzden izin listesine girmez. Köprü yalnızca etkin fotoğraf değişecekse seçim yapar: `library.select` açık slider
   hareketini bitirdiği için her çağrıda seçmek sürüklemeyi bölerdi.
 - Etkin fotoğraf isteyen bir komut `photoId = null` ile çağrılırsa `InvalidRequest`. `album.create` gibi komutlarda `null` verilir.
-- `library.import` izin listesinden çıkar; içe aktarmanın tek yolu `importPhoto` olur. Komut `execute` ile açık kalsaydı, kayıt Kotlin'in
+- `id` parametresi yalnızca albüm, preset ve maske komutlarında verilebilir (fotoğraf `photoId` ile adlandırılır). `photoId` ile `ids`
+  birlikte verilmez; `album.create` `addSelected` almaz. `object` ve `prompt` türü maskeler `Unsupported` verir.
+- `library.import` izin listesinde yoktur; içe aktarmanın tek yolu `importPhoto` olur. Komut `execute` ile açık kalsaydı, kayıt Kotlin'in
   sileceği önbellek dosyasını gösterebilir ya da dosya başka bir klasöre taşınabilirdi.
-- `edit.undo` ve `edit.redo` Faz 2'de izin listesinden çıkar (6.3).
+- `edit.undo` ve `edit.redo` izin listesinde yoktur (6.3).
 
 ### 6.3 Geri alma
 
@@ -306,7 +312,7 @@ Komutların hepsi motorda var; yazıldıkları fazda izin listesine girer.
 |---|---|
 | 3 | `controls()`, `PreviewRequest.before`, yakınlaştırılmış bölge önizlemesi, `develop.get`, `history.previous`, `history.next` |
 | 4 | `PreviewRequest.applyCrop`, `crop.rotateAspect` |
-| 5 | Preset listesi ve küçük resmi, `preset.rename`, `preset.delete` |
+| 5 | Preset listesi ve küçük resmi, `preset.import` (Faz 2 köprüsünde kapalı), `preset.rename`, `preset.delete` |
 | 6 | `mask.rename`, `mask.component` (maskeden tek bileşen silme) |
 | 7 | `albums.list` (ad, kapak, sayı), `catalog.query` (albümün fotoğrafları, favoriler, son düzenlenenler), `album.rename`, `album.delete` |
 
@@ -333,6 +339,24 @@ ile derlenir; unwrap, expect ve panic yasağı geçerlidir.
 | Silme | v1'de çöp kutusu yok, silme kalıcı |
 | Hız ölçümü | Mert'in telefonu: Tecno Camon 20 Premier 5G (Dimensity 8050, 8 GB RAM, 1080×2400) |
 | Bellek denemesi | 4–6 GB RAM için düşük bellekli emülatör; hız orada ölçülmez. Gerçek düşük RAM'li telefon Faz 3'e kadar bulunacak |
+
+### 6.8 Faz 2 köprü ölçümleri (2026-12-23)
+
+Samsung Galaxy S24 FE (SM-S721B), Android 17, 8 GB RAM, debug APK. Fotoğraflar testte üretilen yatay JPEG'ler (renk geçişi);
+bellek, sürecin ölçüm sırasındaki tepe değeridir (`VmHWM`).
+
+| Fotoğraf | İçe aktarma | Önizleme çıktısı, tepe, ortanca süre | Taslak süre | Dışa aktarma |
+|---|---|---|---|---|
+| 12 MP | 345 MiB | 1080×810, 626 MiB, 62 ms | 25 ms | 706 MiB (tam boy) |
+| 24 MP | 463 MiB | 1080×720, 590 MiB, 59 ms | 26 ms | 1163 MiB (tam boy) |
+| 50 MP | 627 MiB | 1080×810, 829 MiB, 61 ms | 27 ms | 1787 MiB (uzun kenar 6911 px'e sınırlı) |
+
+- Süreler, her turda pozlama değiştirilerek render ve `Bitmap` kopyasını kapsar. Fotoğrafın ilk önizlemesi (çözme dahil) 246-364 ms.
+- Aktarım, 1080×2400: ortanca 12,6 ms, en kötü 17,4 ms (15 ms'nin üstünde). 540×1200: ortanca 3,3 ms.
+- Dışa aktarmadaki bellek artışı, hesabın (kaynak × 12 + çıktı × 36) %83-85'i.
+- Cihaz testleri: 14 testin 14'ü geçti (Mert'in `EditorContractTest`'i gerçek köprüyle).
+- **Ölçülmedi:** dik fotoğraf (3:4 önizleme 1080×1440, piksel sayısı yaklaşık iki kat), gerçek çekim (yapay dosyalar çok küçük, içe aktarma
+  iyimser), RAW, 4 GB'lık cihaz ya da emülatör. Sınırlar bu yüzden geçici.
 
 ## 7. Sürümler (2026-12-18'de resmi depolardan okundu)
 
@@ -387,6 +411,9 @@ ifadesi Android için yanlıştı. Yükseltme, `lightcraft-mcp` içeren derlemel
 
 `cargo deny` ayrıca crates.io'dan geri çekilmiş (yanked) paketler için uyarı veriyor; bunlar denetimi düşürmüyor. `serde_core` 1.0.229 bunlardan
 biri, ama `serde_json` yükseltmesi onun değişmesini gerektirmedi.
+
+**2026-12-23:** Faz 2 köprüsü (`apps/colorcanyy-ffi`) üzerinden `cargo deny check`: güvenlik kayıtları, yasaklar, lisanslar ve kaynaklar geçti.
+`cargo check --workspace --locked`, `cargo xtask layers` ve `roots`, köprü testleri (65) ve clippy de geçti.
 
 ## 9. Yapılmayan denetimler
 
@@ -488,6 +515,10 @@ fi
 - [x] Aktarım ölçümü: 1920×1080 (1080p, yani 2,07 MP) ve 1080×2400 (2,59 MP, tam telefon ekranı). Rust'tan `ByteArray`'e ve oradan
   `Bitmap`'e ayrı ayrı, medyan. 15 ms'den uzunsa yöntem önerilir, uygulanmaz.
   Ölçüm (Samsung SM-S721B, Android 17, arm64, 2026-12-20): 1920×1080 köprü medyan 9,9 ms (en kötü 12,2), `Bitmap` 0,4 ms; 1080×2400 köprü medyan 12,7 ms (en kötü 16,1), `Bitmap` 0,5 ms. Medyanlar 15 ms altında; tam ekran boyutunda en kötü değer 16,1 ms. Release yalnızca arm64 olduktan sonraki ikinci ölçümde 1080×2400 medyan 12,5 ms, en kötü 17,7 ms. Orta seviye telefonda Faz 3'te yeniden ölçülecek, yöntem kararı o zaman.
+  Orta seviye telefon (Mert'in Tecno Camon 20 Premier 5G'si, TECNO CK9n, Android 14, 2026-12-22'de iletildi): 1920×1080 köprü medyan 21,8 ms (en kötü 61,8),
+  `Bitmap` 1,3 ms (en kötü 5,4); 1080×2400 köprü medyan 38,9 ms (en kötü 66,3), `Bitmap` 1,8 ms (en kötü 3,9). İki boyut da 15 ms hedefini aşıyor.
+  Yöntem şimdilik değişmez, karar Faz 3'te: sürüklerken kullanılacak yarı boyut (540×1200) ölçüme eklendi, `renderPreview` hazır olunca işleme ve aktarım
+  birlikte ölçülecek.
 
 **G7. Kapanış**
 
@@ -504,3 +535,5 @@ fi
 | Gradle dependency verification | Ayrı bir commit ile açıldı |
 
 **Önizleme için köprü durumu (2026-12-20 kontrolü):** Motorun istek tipi `RenderRequest` (`crates/pipeline/src/lib.rs`). Boyut sınırı `max_w` ve `max_h`, kalite `quality: Quality` (`Draft` ve `Full`). Alanlar kararı karşılıyor, ama adları `max_width`/`max_height`/`draft` değil. Köprüde önizleme üreten bir yol **yok**: `ALLOWED` listesinde görüntü üreten komut bulunmuyor. Önizleme `Session` içindeki iş akışıyla çalışıyor, komut olarak açılmamış. Bu yüzden Faz 2'de köprüye ayrı bir önizleme fonksiyonu eklenecek (ör. genişlik, yükseklik ve kalite alarak RGBA döndüren). Sürükleme sırasında yarım boyut ve `Draft`, bırakınca tam boyut ve `Full` istemek köprünün değil, çağıran Kotlin kodunun işi olacak.
+
+**Güncelleme (2026-12-23):** Önizleme fonksiyonu Faz 2'de eklendi (`renderPreview`, Bölüm 6).

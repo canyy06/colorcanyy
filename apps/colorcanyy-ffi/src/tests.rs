@@ -6,10 +6,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 const BUDGET: u64 = 256 << 20;
 
 /// A new empty folder, removed at the end of the test.
-struct Scratch(PathBuf);
+pub(crate) struct Scratch(PathBuf);
 
 impl Scratch {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!("colorcanyy-ffi-{}-{n}", std::process::id()));
@@ -17,7 +17,11 @@ impl Scratch {
         Self(dir)
     }
 
-    fn open(&self) -> Arc<Editor> {
+    pub(crate) fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+
+    pub(crate) fn open(&self) -> Arc<Editor> {
         Editor::open(self.0.to_str().unwrap().into(), BUDGET).unwrap()
     }
 }
@@ -28,8 +32,8 @@ impl Drop for Scratch {
     }
 }
 
-fn run(editor: &Editor, command: &str, params: &str) -> Value {
-    serde_json::from_str(&editor.execute(command.into(), params.into()).unwrap()).unwrap()
+fn run(editor: &Editor, photo: Option<u64>, command: &str, params: &str) -> Value {
+    serde_json::from_str(&editor.execute(photo, command.into(), params.into()).unwrap()).unwrap()
 }
 
 fn albums(editor: &Editor) -> Vec<String> {
@@ -57,7 +61,7 @@ fn engine_version_is_the_engines_own() {
 fn an_album_is_still_there_after_reopening() {
     let dir = Scratch::new();
     let editor = dir.open();
-    run(&editor, "album.create", r#"{"name": "Holiday"}"#);
+    run(&editor, None, "album.create", r#"{"name": "Holiday"}"#);
     drop(editor);
 
     assert_eq!(albums(&dir.open()), ["Holiday"]);
@@ -70,7 +74,7 @@ fn a_library_that_is_already_open_is_refused_and_keeps_its_edits() {
     let second = Editor::open(dir.0.to_str().unwrap().into(), BUDGET);
     assert!(matches!(second, Err(EditorError::LibraryInUse(_))));
 
-    run(&first, "album.create", r#"{"name": "Holiday"}"#);
+    run(&first, None, "album.create", r#"{"name": "Holiday"}"#);
     drop(first);
     assert_eq!(albums(&dir.open()), ["Holiday"]);
 }
@@ -81,7 +85,7 @@ fn closing_saves_what_is_written_only_on_close() {
     let dir = Scratch::new();
     let editor = dir.open();
     let before = editor.session.lock().unwrap().sort;
-    run(&editor, "library.sort", r#"{"key": "fileName", "ascending": true}"#);
+    run(&editor, None, "library.sort", r#"{"key": "fileName", "ascending": true}"#);
     let chosen = editor.session.lock().unwrap().sort;
     assert_ne!(chosen, before);
     drop(editor);
@@ -100,7 +104,7 @@ fn a_folder_that_is_not_absolute_is_refused_and_not_created() {
 #[test]
 fn an_allowed_command_answers_with_json() {
     let dir = Scratch::new();
-    let controls = run(&dir.open(), "develop.controls", "{}");
+    let controls = run(&dir.open(), None, "develop.controls", "{}");
     assert!(controls.as_array().unwrap().iter().any(|c| c["id"] == "light.exposure"));
 }
 
@@ -111,7 +115,7 @@ fn commands_outside_the_list_are_refused() {
     let downloads = lightcraft_engine::command_specs().iter().map(|s| s.id).filter(|id| id.to_lowercase().contains("download"));
     let mut tried = 0;
     for id in downloads.chain(["no.such.command", "", "DEVELOP.CONTROLS"]) {
-        assert_refused(editor.execute(id.into(), "{}".into()));
+        assert_refused(editor.execute(None, id.into(), "{}".into()));
         tried += 1;
     }
     assert!(tried > 5, "the engine's download commands were not found");
@@ -120,7 +124,7 @@ fn commands_outside_the_list_are_refused() {
 #[test]
 fn every_listed_command_exists_in_the_engine() {
     assert!(!commands::ALLOWED.is_empty());
-    for id in commands::ALLOWED {
+    for (id, _) in commands::ALLOWED {
         assert!(lightcraft_engine::command_specs().iter().any(|s| s.id == *id), "the engine has no command {id}");
     }
 }
@@ -130,7 +134,7 @@ fn parameters_that_are_not_a_json_object_are_refused() {
     let dir = Scratch::new();
     let editor = dir.open();
     for params in ["", "{", "[]", "null", "\"x\"", &"[".repeat(100_000), &format!("{{\"a\":{}", "[".repeat(100_000))] {
-        assert_refused(editor.execute("develop.controls".into(), params.into()));
+        assert_refused(editor.execute(None, "develop.controls".into(), params.into()));
     }
 }
 

@@ -1,12 +1,6 @@
 //! An image to measure the cost of handing pixels to Kotlin.
 
-/// RGBA8 pixels, row by row without padding.
-#[derive(uniffi::Record)]
-pub struct PixelImage {
-    pub width: u32,
-    pub height: u32,
-    pub rgba: Vec<u8>,
-}
+use crate::PixelImage;
 
 /// A plain image of the given size.
 #[uniffi::export]

@@ -1,0 +1,184 @@
+//! Validated, self-cleaning photo import into the library's `Originals` folder.
+
+use crate::{Editor, EditorError, PhotoInfo, catch, limits};
+use lightcraft_engine::catalog::{PhotoId, Source};
+use serde_json::{Value, json};
+use std::io::Read;
+use std::path::{Component, Path};
+use std::sync::PoisonError;
+
+/// Outcome of importing one photo.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ImportResult {
+    pub photo: PhotoInfo,
+    pub already_in_library: bool,
+}
+
+fn has_image_extension(path: &Path) -> bool {
+    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
+    ["jpg", "jpeg", "png", "webp", "tif", "tiff"].iter().any(|known| extension.eq_ignore_ascii_case(known))
+}
+
+fn is_empty_array(report: &Value, key: &str) -> bool {
+    match report.get(key) {
+        None | Some(Value::Null) => true,
+        Some(Value::Array(items)) => items.is_empty(),
+        Some(_) => false,
+    }
+}
+
+fn single_imported_id(report: &Value) -> Option<u64> {
+    if !is_empty_array(report, "duplicates") || !is_empty_array(report, "restored") || !is_empty_array(report, "failed") {
+        return None;
+    }
+    let imported = report.get("imported")?.as_array()?;
+    if imported.len() != 1 {
+        return None;
+    }
+    imported.first()?.as_u64()
+}
+
+impl Editor {
+    fn cleanup_failed_import(&self, imported: Option<u64>, dest: &Path, dest_dir: &Path) {
+        {
+            let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+            let ids: Vec<PhotoId> = session
+                .catalog
+                .photos()
+                .filter(|p| Some(p.id.0) == imported || matches!(&p.source, Source::File { path } if Path::new(path) == dest))
+                .map(|p| p.id)
+                .collect();
+            if !ids.is_empty() {
+                // Not `photo.deletePermanently`: that command ends the user's drag and moves the selection.
+                let op = session.catalog.delete_photos_permanently_ops(&ids);
+                let _ = session.commit("Delete Permanently", op);
+            }
+        }
+        let _ = std::fs::remove_file(dest);
+        let _ = std::fs::remove_dir(dest_dir);
+    }
+}
+
+#[uniffi::export]
+impl Editor {
+    /// Copy a file into the library's `Originals` folder, catalogue it and verify that its pixels decode.
+    pub fn import_photo(&self, path: String) -> Result<ImportResult, EditorError> {
+        catch("Editor::import_photo", || {
+            let _files = self.files.lock().unwrap_or_else(PoisonError::into_inner);
+            // `Path::file_name` strips trailing slashes, so reject them on the raw string first.
+            if path.ends_with('/') || path.ends_with('\\') {
+                return Err(EditorError::InvalidRequest("import path must name a file".into()));
+            }
+            let src = Path::new(&path);
+            if !src.is_absolute() || !matches!(src.components().next_back(), Some(Component::Normal(_))) {
+                return Err(EditorError::InvalidRequest("import path must be an absolute file path".into()));
+            }
+            let Some(name) = src.file_name().and_then(|n| n.to_str()).filter(|n| !n.is_empty()) else {
+                return Err(EditorError::InvalidRequest("import path has no valid file name".into()));
+            };
+            let meta = std::fs::metadata(src).map_err(|e| EditorError::InvalidRequest(format!("cannot read {path}: {e}")))?;
+            if !meta.is_file() {
+                return Err(EditorError::InvalidRequest(format!("{path} is not a regular file")));
+            }
+
+            let max_bytes = limits::max_file_bytes(self.device_ram_bytes);
+            if meta.len() > max_bytes {
+                return Err(EditorError::TooLarge(format!("file is {} bytes, limit is {max_bytes}", meta.len())));
+            }
+
+            let mut bytes = Vec::new();
+            std::fs::File::open(src)?.take(max_bytes + 1).read_to_end(&mut bytes)?;
+            if bytes.len() as u64 > max_bytes {
+                return Err(EditorError::TooLarge(format!("file is over {max_bytes} bytes")));
+            }
+
+            if lightcraft_raw::probe(&bytes).is_none() {
+                match lightcraft_codecs::sniff(&bytes) {
+                    Some(fmt) if fmt.not_decodable().is_none() => {}
+                    Some(fmt) => return Err(EditorError::Unsupported(format!("{fmt:?} is not supported"))),
+                    // A file named as a photo we open, that holds none, is damaged rather than of another kind.
+                    None if has_image_extension(src) => return Err(EditorError::Corrupt("not a readable image".into())),
+                    None => return Err(EditorError::Unsupported("unsupported file format".into())),
+                }
+            }
+            let probe = lightcraft_engine::files::probe_bytes(name, &bytes).map_err(|why| match lightcraft_raw::probe_info(&bytes) {
+                Err(lightcraft_raw::RawError::Unsupported(_)) => EditorError::Unsupported(why),
+                _ => EditorError::Corrupt(why),
+            })?;
+            if let Some(why) = probe.preview_only {
+                return Err(EditorError::Unsupported(why));
+            }
+
+            let pixels = u64::from(probe.width) * u64::from(probe.height);
+            let max_pixels = limits::max_pixels(self.device_ram_bytes);
+            if pixels > max_pixels {
+                return Err(EditorError::TooLarge(format!("image is {}x{} ({pixels} pixels), limit is {max_pixels}", probe.width, probe.height)));
+            }
+
+            let content_hash =
+                probe.content_hash.filter(|h| !h.is_empty()).ok_or_else(|| EditorError::Internal("probe produced no content hash".into()))?;
+            {
+                let session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+                if let Some(existing) = session.catalog.photos().find(|p| p.in_library() && p.content_hash.as_deref() == Some(content_hash.as_str()))
+                {
+                    return Ok(ImportResult { photo: PhotoInfo::from_photo(existing), already_in_library: true });
+                }
+            }
+
+            let dest_dir = self.originals_dir.join(&content_hash);
+            let dest = dest_dir.join(name);
+            let dest_str = dest.to_str().ok_or_else(|| EditorError::InvalidRequest("non-UTF-8 library path".into()))?.to_owned();
+            std::fs::create_dir_all(&dest_dir)?;
+            let write_result = std::fs::write(&dest, &bytes);
+            drop(bytes);
+            if let Err(e) = write_result {
+                let _ = std::fs::remove_file(&dest);
+                let _ = std::fs::remove_dir(&dest_dir);
+                return Err(e.into());
+            }
+
+            let report = {
+                let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+                let saved_selection = session.selection.clone();
+                let result = session.execute(
+                    "library.import",
+                    &json!({
+                        "paths": [dest_str],
+                        "mode": "add",
+                        "onDeleted": "fresh",
+                    }),
+                );
+                // `library.import` selects the imported photo; keep the caller's selection and any active drag intact.
+                session.selection = saved_selection;
+                result
+            };
+            let report = match report {
+                Ok(report) => report,
+                Err(e) => {
+                    let err = EditorError::from(e);
+                    self.cleanup_failed_import(None, &dest, &dest_dir);
+                    return Err(err);
+                }
+            };
+            let Some(photo_id) = single_imported_id(&report) else {
+                self.cleanup_failed_import(None, &dest, &dest_dir);
+                return Err(EditorError::Internal(format!("unexpected import report: {report}")));
+            };
+
+            if let Err(e) = self.run_render(|session| Ok(session.thumb_job(PhotoId(photo_id), 256))) {
+                self.cleanup_failed_import(Some(photo_id), &dest, &dest_dir);
+                return Err(e);
+            }
+
+            let photo = {
+                let session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+                session.catalog.photo(PhotoId(photo_id)).filter(|p| p.in_library()).map(|p| PhotoInfo::from_photo(p))
+            };
+            let Some(photo) = photo else {
+                self.cleanup_failed_import(Some(photo_id), &dest, &dest_dir);
+                return Err(EditorError::Internal(format!("imported photo {photo_id} missing from catalog")));
+            };
+            Ok(ImportResult { photo, already_in_library: false })
+        })
+    }
+}
