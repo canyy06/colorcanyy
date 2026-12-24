@@ -1,6 +1,7 @@
 //! Validated, self-cleaning photo import into the library's `Originals` folder.
 
 use crate::{Editor, EditorError, PhotoInfo, catch, limits};
+use lightcraft_codecs::{DecodeOptions, Error, Format};
 use lightcraft_engine::catalog::{PhotoId, Source};
 use serde_json::{Value, json};
 use std::io::Read;
@@ -101,6 +102,21 @@ impl Editor {
                     None => return Err(EditorError::Unsupported("unsupported file format".into())),
                 }
             }
+            let max_pixels = limits::max_pixels(self.device_ram_bytes, limits::opening_bytes_per_pixel(&bytes));
+            let check_pixels = |width: u64, height: u64| match width.saturating_mul(height) {
+                pixels if pixels > max_pixels => {
+                    Err(EditorError::TooLarge(format!("image is {width}x{height} ({pixels} pixels), limit is {max_pixels}")))
+                }
+                _ => Ok(()),
+            };
+            // The probe below decodes a JPEG XL to learn its size, and gives a raw photo's size after its crop.
+            if let Ok(raw) = lightcraft_raw::probe_info(&bytes) {
+                check_pixels(raw.width as u64, raw.height as u64)?;
+            } else if lightcraft_codecs::sniff(&bytes) == Some(Format::Jxl)
+                && let Err(Error::TooLarge(width, height)) = lightcraft_codecs::decode(&bytes, DecodeOptions { max_size: None, max_pixels: 0 })
+            {
+                check_pixels(width, height)?;
+            }
             let probe = lightcraft_engine::files::probe_bytes(name, &bytes).map_err(|why| match lightcraft_raw::probe_info(&bytes) {
                 Err(lightcraft_raw::RawError::Unsupported(_)) => EditorError::Unsupported(why),
                 _ => EditorError::Corrupt(why),
@@ -109,11 +125,7 @@ impl Editor {
                 return Err(EditorError::Unsupported(why));
             }
 
-            let pixels = u64::from(probe.width) * u64::from(probe.height);
-            let max_pixels = limits::max_pixels(self.device_ram_bytes);
-            if pixels > max_pixels {
-                return Err(EditorError::TooLarge(format!("image is {}x{} ({pixels} pixels), limit is {max_pixels}", probe.width, probe.height)));
-            }
+            check_pixels(probe.width.into(), probe.height.into())?;
 
             let content_hash =
                 probe.content_hash.filter(|h| !h.is_empty()).ok_or_else(|| EditorError::Internal("probe produced no content hash".into()))?;

@@ -34,6 +34,13 @@ pub struct PreviewRequest {
     pub draft: bool,
 }
 
+/// Drop the decoded sources and the previews held in memory.
+pub(crate) fn trim(session: &mut Session) {
+    session.media.clear_sources();
+    // Evict only memory entries; `PreviewCache::clear` would also wipe the disk cache.
+    while session.media.rendered.evict_oldest().is_some() {}
+}
+
 impl Editor {
     /// Build a render job under the session lock, run it without holding the lock, and accept its decoded source.
     pub(crate) fn run_render(&self, build: impl FnOnce(&mut Session) -> Result<Option<RenderJob>, EditorError>) -> Result<Rendered, EditorError> {
@@ -69,9 +76,14 @@ impl Editor {
             let rendered = self.run_render(|session| {
                 check_photo(session, request.photo_id)?;
                 let id = PhotoId(request.photo_id);
-                // the engine fills the box, so the box is first cut to the cropped photo's own size
-                let full = session.catalog.photo(id).map(|p| output_size(p, &size_only(None)));
-                let (max_w, max_h) = full.map_or((max_w, max_h), |(w, h)| (max_w.min(w), max_h.min(h)));
+                // The engine fills the box and picks its source by the box's longer side, so the box is first cut to
+                // the cropped photo's own size and shape: a tall screen must not open a wide photo at full size.
+                let (max_w, max_h) = session.catalog.photo(id).map_or((max_w, max_h), |p| {
+                    let (w, h) = output_size(p, &size_only(None));
+                    let (max_w, max_h) = (max_w.min(w), max_h.min(h));
+                    let at = |side: usize, by: usize, of: usize| ((side * by + of / 2) / of.max(1)).max(1);
+                    if max_w * h > max_h * w { (at(max_h, w, h), max_h) } else { (max_w, at(max_w, h, w)) }
+                });
                 Ok(session.loupe_job(id, max_w, max_h, true).map(|job| if request.draft { job.draft() } else { job }))
             })?;
             PixelImage::from_rendered(rendered)
@@ -96,9 +108,7 @@ impl Editor {
     pub fn trim_memory(&self) {
         let _ = lightcraft_engine::guard::catch("Editor::trim_memory", || {
             let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
-            session.media.clear_sources();
-            // Evict only memory entries; `PreviewCache::clear` would also wipe the disk cache.
-            while session.media.rendered.evict_oldest().is_some() {}
+            trim(&mut session);
         });
     }
 }

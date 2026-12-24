@@ -2,8 +2,9 @@
 
 use crate::tests::Scratch;
 use crate::{Editor, EditorError, ImportResult, limits};
-use lightcraft_codecs::{ChromaSubsampling, EncodeImage, EncodeMeta, Samples, encode_jpeg, encode_png};
+use lightcraft_codecs::{ChromaSubsampling, EncodeImage, EncodeMeta, JxlOptions, Samples, encode_jpeg, encode_jxl, encode_png};
 use lightcraft_engine::catalog::{PhotoId, Source};
+use lightcraft_raw::{BlackLevel, Cfa, ColorData, DngWriteOptions, OpcodeLists, Orientation, RawData, RawFormat, RawImage, Rect, write_dng};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
@@ -128,8 +129,65 @@ fn a_photo_with_too_many_pixels_is_refused_from_its_header() {
     let frame = bytes.windows(2).position(|w| w[0] == 0xff && (0xc0..=0xc2).contains(&w[1])).unwrap();
     // marker, length, precision, then height and width
     bytes[frame + 5..frame + 9].copy_from_slice(&[0x0f, 0xa0, 0x0f, 0xa0]);
-    assert!(4000 * 4000 > limits::max_pixels(RAM));
+    assert!(4000 * 4000 > limits::max_pixels(RAM, 12));
     let result = import(&editor, &source(&dir, "huge.jpg", &bytes));
+    assert!(matches!(result, Err(EditorError::TooLarge(_))), "{result:?}");
+    assert_nothing_kept(&dir, &editor);
+}
+
+#[test]
+fn a_format_that_is_opened_whole_may_have_fewer_pixels() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    // 487 MB were measured for 24 MP of this kind: the largest that fits a fifth of the RAM is 1599 x 1599
+    let result = import(&editor, &source(&dir, "large.png", &png(1700, 1700, 0)));
+    assert!(matches!(result, Err(EditorError::TooLarge(_))), "{result:?}");
+    assert_nothing_kept(&dir, &editor);
+    import(&editor, &source(&dir, "fits.png", &png(1500, 1500, 0))).unwrap();
+}
+
+#[test]
+fn a_jpeg_xl_photo_is_measured_before_it_is_decoded() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let data = vec![90; 1000 * 1000 * 3];
+    let image = EncodeImage { width: 1000, height: 1000, channels: 3, samples: Samples::U8(&data) };
+    let mut bytes = encode_jxl(&image, &JxlOptions::default(), &EncodeMeta::default()).unwrap();
+    // the size is all that is left, so decoding it would say that the file is damaged
+    bytes.truncate(bytes.len() / 2);
+    let result = import(&editor, &source(&dir, "large.jxl", &bytes));
+    assert!(matches!(result, Err(EditorError::TooLarge(_))), "{result:?}");
+    assert_nothing_kept(&dir, &editor);
+}
+
+#[test]
+fn a_raw_photo_is_measured_by_its_sensor_not_by_its_crop() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let (width, height) = (2400, 2000);
+    let raw = RawImage {
+        format: RawFormat::Dng,
+        width,
+        height,
+        cpp: 1,
+        data: RawData::U16(vec![900; width * height]),
+        cfa: Cfa::bayer("RGGB"),
+        bits: 12,
+        black: BlackLevel::uniform(64.0),
+        white: vec![4095.0],
+        active_area: Rect::new(0, 0, width, height),
+        crop: Rect::new(1000, 900, 64, 48),
+        orientation: Orientation::Normal,
+        color: ColorData::default(),
+        wb_multipliers: None,
+        linearized: false,
+        pixel_aspect: 1.0,
+        opcodes: OpcodeLists::default(),
+        metadata: Default::default(),
+        lens_metadata: Default::default(),
+    };
+    let bytes = write_dng(&raw, &DngWriteOptions::default()).unwrap();
+    let result = import(&editor, &source(&dir, "sensor.dng", &bytes));
     assert!(matches!(result, Err(EditorError::TooLarge(_))), "{result:?}");
     assert_nothing_kept(&dir, &editor);
 }

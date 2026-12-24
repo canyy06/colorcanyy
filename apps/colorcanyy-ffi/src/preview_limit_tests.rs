@@ -54,6 +54,20 @@ fn a_huge_request_is_bounded() {
 }
 
 #[test]
+fn a_tall_box_does_not_open_a_wide_photo_at_full_size() {
+    let dir = Scratch::new();
+    let editor = Editor::open(dir.path().to_str().unwrap().into(), 2 << 30).unwrap();
+    let id = import(&editor, &dir, 2880, 2640);
+    // a QHD+ screen held upright
+    let image = preview(&editor, id, 1440, 3000).unwrap();
+    assert_eq!((image.width, image.height), (1440, 1320));
+    let full_size = |editor: &Editor| editor.session.lock().unwrap().media.usage().2.count;
+    assert_eq!(full_size(&editor), 0, "the photo was decoded at full size");
+    preview(&editor, id, 3000, 3000).unwrap();
+    assert_eq!(full_size(&editor), 1, "the count above shows nothing");
+}
+
+#[test]
 fn trim_memory_drops_what_was_decoded_and_previews_still_work() {
     let dir = Scratch::new();
     let editor = dir.open();

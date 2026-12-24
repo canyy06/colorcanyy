@@ -17,6 +17,7 @@ LightCraft files changed in this fork:
 - .gitignore: the Android build's files, and secrets that must never be committed.
 - Cargo.lock: serde_json 1.0.154 -> 1.0.157 (security fixes); the packages of UniFFI.
 - assets/ATTRIBUTION.md: the Android app's icons.
+- crates/engine/src/export/encoding.rs: exported files name ColorCanyy as their software.
 - xtask/src/layers.rs: registers apps/colorcanyy-ffi and apps/colorcanyy-bindgen.
 
 Third-party material
