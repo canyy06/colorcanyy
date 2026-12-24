@@ -335,7 +335,9 @@ private fun HandleCanvas(masks: Masks, shape: MaskShape, size: PhotoSize, zoom: 
             .pointerInput(Unit) {
                 toolGestures({ currentZoom }, {
                     object : ToolTouch {
-                        private val place = currentPlace
+                        // where the photo was when the finger came down; not named like the canvas's own place, which Kotlin would take here
+                        // instead: that is the one from when the tool was opened
+                        private val placeThen = currentPlace
                         private val target = now().target
                         private var moving = false
                         /** What the finger makes of the shape it came down on. */
@@ -343,22 +345,23 @@ private fun HandleCanvas(masks: Masks, shape: MaskShape, size: PhotoSize, zoom: 
 
                         override fun down(at: Offset) {
                             val shape = now().shape
-                            if (place == null || shape == null || !now().placed) return
+                            val placeThen = placeThen
+                            if (placeThen == null || shape == null || !now().placed) return
                             val turnedBy = (shape as? RadialGradient)?.run {
-                                side = turnSide(place, beside / place.scale, currentSize, currentScreen)
-                                turnHandle(side, beside / place.scale, currentSize)
+                                side = turnSide(placeThen, beside / placeThen.scale, currentSize, currentScreen)
+                                turnHandle(side, beside / placeThen.scale, currentSize)
                             }
                             // in the middle it is held as a whole, also where the points of a small or soft one are close to that
-                            val middle = if (shape is RadialGradient) (place.toScreen(shape.center) - at).getDistance() else Float.MAX_VALUE
-                            val near = shape.handles(currentSize, turnedBy).withIndex().minByOrNull { it.value.distance(at, place) }
-                                ?.takeIf { it.value.distance(at, place).run { this <= reach && this < middle } }
+                            val middle = if (shape is RadialGradient) (placeThen.toScreen(shape.center) - at).getDistance() else Float.MAX_VALUE
+                            val near = shape.handles(currentSize, turnedBy).withIndex().minByOrNull { it.value.distance(at, placeThen) }
+                                ?.takeIf { it.value.distance(at, placeThen).run { this <= reach && this < middle } }
                             held = near?.index
                             moved = near?.value?.moved ?: { shape.shifted(it, currentSize) }
                         }
 
                         override fun move(from: Offset, to: Offset) {
-                            val place = place ?: return
-                            val shape = moved?.invoke(place.measured(to) - place.measured(from)) ?: return
+                            val placeThen = placeThen ?: return
+                            val shape = moved?.invoke(placeThen.measured(to) - placeThen.measured(from)) ?: return
                             // the finger can still be down when there is another shape
                             if (!moving && now().target != target) return
                             moving = viewModel.moveShape(shape) || moving

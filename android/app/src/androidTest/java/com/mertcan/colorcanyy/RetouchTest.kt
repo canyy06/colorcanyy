@@ -195,6 +195,64 @@ class RetouchTest : EditorOnScreen() {
         assertEquals(1, steps())
     }
 
+    /** Where a tap repairs is known to be right; the photo was somewhere else when the tool was opened. */
+    @Test
+    fun aStrokeStaysUnderTheFingerAfterAZoom() {
+        open(Section.Retouch, wall())
+        awaitPlaced()
+        Screen.awaitStill()
+        val area = canvas().bounds
+        Screen.TwoFingers(area.exactCenterX() - 60 to area.exactCenterY(), area.exactCenterX() + 60 to area.exactCenterY()).run {
+            move(-240f, 240f)
+            liftFirst()
+            liftSecond()
+        }
+        Screen.awaitStill()
+        val (from, to) = PointF(area.exactCenterX() - 200, area.exactCenterY()) to PointF(area.exactCenterX() + 200, area.exactCenterY() + 60)
+        instrumentation.runOnMainSync { viewModel.set("spot.size", 5.0) }
+        for ((count, at) in listOf(from, to).withIndex()) {
+            tap(at)
+            awaitSpots(count + 1)
+        }
+        // no source to be taken along instead
+        instrumentation.runOnMainSync { viewModel.select(null) }
+        Screen.Finger(from.x, from.y).apply { move(to.x - from.x, to.y - from.y) }.lift()
+        val (first, last, stroke) = awaitSpots(3)
+        assertTrue("the photo is closer: $first, $last", last.points[0].x - first.points[0].x < 0.25)
+        for ((dab, end) in listOf(first to stroke.points.first(), last to stroke.points.last())) {
+            assertEquals("${stroke.points}", dab.points[0].x, end.x, 0.01)
+            assertEquals("${stroke.points}", dab.points[0].y, end.y, 0.01)
+        }
+    }
+
+    @Test
+    fun theSourceGoesWithTheFingerAfterAZoom() {
+        open(Section.Retouch, wall()) { engine.addSpot(id, Spot(RetouchMode.Clone, listOf(PhotoPoint(0.5, 0.45)), 0.01, 50.0, 100.0, PhotoPoint(0.0, 0.05))) }
+        awaitSpots(1)
+        awaitPlaced()
+        instrumentation.runOnMainSync { viewModel.select(0) }
+        Screen.awaitStill()
+        val area = canvas().bounds
+        // around the source, which stays in the middle
+        Screen.TwoFingers(area.exactCenterX() - 60 to area.exactCenterY(), area.exactCenterX() + 60 to area.exactCenterY()).run {
+            move(-240f, 240f)
+            liftFirst()
+            liftSecond()
+        }
+        Screen.awaitStill()
+        Screen.Finger(area.exactCenterX(), area.exactCenterY()).apply { move(200f, 60f) }.lift()
+        // the spot was one already
+        Screen.awaitThat("a step") { true.takeIf { steps() == 2 } }
+        val source = awaitSpots(1).single().run { PhotoPoint(points[0].x + source!!.x, points[0].y + source.y) }
+        // what a tap repairs there
+        instrumentation.runOnMainSync { viewModel.select(null) }
+        tap(PointF(area.exactCenterX() + 200, area.exactCenterY() + 60))
+        val there = awaitSpots(2)[1].points[0]
+        assertTrue("the photo is closer: $there", there.x - 0.5 < 0.125)
+        assertEquals(there.x, source.x, 0.01)
+        assertEquals(there.y, source.y, 0.01)
+    }
+
     @Test
     fun quickTapsAreAllKept() {
         open(Section.Retouch, wall())

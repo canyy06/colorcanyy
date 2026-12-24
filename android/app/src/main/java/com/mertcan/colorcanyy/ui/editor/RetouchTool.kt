@@ -128,7 +128,9 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
             .pointerInput(Unit) {
                 toolGestures({ currentZoom }, {
                     object : ToolTouch {
-                        private val place = currentPlace
+                        // where the photo was when the finger came down; not named like the canvas's own place, which Kotlin would take here
+                        // instead: that is the one from when the tool was opened
+                        private val placeThen = currentPlace
                         /** From the finger to the source it holds. */
                         private var held: Offset? = null
                         private val spot = now().spot
@@ -136,12 +138,13 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
                         private var painting = false
 
                         override fun down(at: Offset) {
-                            if (place == null || !now().placed) return
-                            val source = spot?.source?.let { place.toScreen(PhotoPoint(spot.points[0].x + it.x, spot.points[0].y + it.y)) - at }
+                            val placeThen = placeThen
+                            if (placeThen == null || !now().placed) return
+                            val source = spot?.source?.let { placeThen.toScreen(PhotoPoint(spot.points[0].x + it.x, spot.points[0].y + it.y)) - at }
                             // the two can be so close that a finger is on both
-                            val isNearer = source != null && place.distance(spot.points, at) > source.getDistance()
-                            if (isNearer && source.getDistance() <= maxOf(spot.size.toFloat() * place.scale, reach)) held = source
-                            else if (at in place) stroke = listOf(place.toPhoto(at))
+                            val isNearer = source != null && placeThen.distance(spot.points, at) > source.getDistance()
+                            if (isNearer && source.getDistance() <= maxOf(spot.size.toFloat() * placeThen.scale, reach)) held = source
+                            else if (at in placeThen) stroke = listOf(placeThen.toPhoto(at))
                         }
 
                         override fun tap(at: Offset) {
@@ -149,18 +152,18 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
                         }
 
                         override fun move(from: Offset, to: Offset) {
-                            val place = place ?: return
+                            val placeThen = placeThen ?: return
                             val offset = held
                             if (offset != null) {
                                 // the finger can still be down when another spot is selected
                                 val target = spot?.takeIf { dragging || it == now().spot }?.points?.get(0) ?: return
-                                val source = place.toPhoto(to + offset)
+                                val source = placeThen.toPhoto(to + offset)
                                 dragging = viewModel.drag(mapOf(SOURCE_X to source.x - target.x, SOURCE_Y to source.y - target.y)) || dragging
                             } else if (stroke.isNotEmpty() && now().mode != RetouchMode.RedEye) {
                                 painting = true
                                 // closer together they would only make the outline slower
-                                val least = maxOf(now().brush.size.toFloat() * place.scale / 4, viewConfiguration.touchSlop / 4)
-                                if ((place.toScreen(stroke.last()) - to).getDistance() >= least) stroke = stroke + place.toPhoto(to)
+                                val least = maxOf(now().brush.size.toFloat() * placeThen.scale / 4, viewConfiguration.touchSlop / 4)
+                                if ((placeThen.toScreen(stroke.last()) - to).getDistance() >= least) stroke = stroke + placeThen.toPhoto(to)
                             }
                         }
 

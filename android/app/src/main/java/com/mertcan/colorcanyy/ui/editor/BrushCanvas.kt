@@ -76,7 +76,9 @@ fun BrushCanvas(masks: Masks, painted: Painted, size: PhotoSize, zoom: PhotoZoom
             .pointerInput(Unit) {
                 toolGestures({ currentZoom }, {
                     object : ToolTouch {
-                        private val place = currentPlace
+                        // where the photo was when the finger came down; not named like the canvas's own place, which Kotlin would take here
+                        // instead: that is the one from when the tool was opened
+                        private val placeThen = currentPlace
                         private var begun: Pair<Painted, BrushStroke>? = null
                         private var last = Offset.Unspecified
                         private val target = now().target
@@ -100,11 +102,12 @@ fun BrushCanvas(masks: Masks, painted: Painted, size: PhotoSize, zoom: PhotoZoom
 
                         override fun move(from: Offset, to: Offset) {
                             val (before, stroke) = begun ?: return
+                            val placeThen = placeThen ?: return
                             // closer together they would only make everything slower
-                            val least = maxOf(stroke.size.toFloat() * place!!.scale / 4, viewConfiguration.touchSlop / 4)
+                            val least = maxOf(stroke.size.toFloat() * placeThen.scale / 4, viewConfiguration.touchSlop / 4)
                             if (stroke.points.size > 1 && (to - last).getDistance() < least) return
                             last = to
-                            val longer = stroke.copy(points = stroke.points + place.point(to))
+                            val longer = stroke.copy(points = stroke.points + placeThen.point(to))
                             begun = before to longer
                             paint(before, longer)
                         }

@@ -778,6 +778,59 @@ class MaskTest : EditorOnScreen() {
         }
     }
 
+    /** The photo comes closer around its middle, or goes away again. */
+    private fun zoom(help: String, closer: Boolean) {
+        val photo = photoIn(help)
+        val (from, by) = if (closer) 60 to 240f else 400 to -360f
+        Screen.TwoFingers(photo.centerX() - from to photo.centerY(), photo.centerX() + from to photo.centerY()).run {
+            move(-by, by)
+            liftFirst()
+            liftSecond()
+        }
+        Screen.awaitStill()
+    }
+
+    /** Where a tap paints is known to be right; the photo was somewhere else when the brush was opened. */
+    @Test
+    fun aStrokeStaysUnderTheFingerAfterAZoom() {
+        open(Section.MaskShape, grey())
+        add("Brush")
+        zoom(brushHelp, closer = true)
+        val photo = photoIn(brushHelp)
+        val (from, to) = PointF(photo.centerX() - 200, photo.centerY()) to PointF(photo.centerX() + 200, photo.centerY() + 60)
+        for (at in listOf(from, to)) Screen.tap(at.x.toInt(), at.y.toInt())
+        awaitSteps(3)
+        drag(from, to.x - from.x, to.y - from.y)
+        awaitSteps(4)
+        val (first, last, stroke) = strokes()
+        assertTrue("the photo is closer: $first, $last", last.points[0].x - first.points[0].x < 0.25)
+        for ((dab, end) in listOf(first to stroke.points.first(), last to stroke.points.last())) {
+            assertEquals("${stroke.points}", dab.points[0].x, end.x, 0.01)
+            assertEquals("${stroke.points}", dab.points[0].y, end.y, 0.01)
+        }
+    }
+
+    @Test
+    fun aGradientGoesWithTheFingerAfterAZoom() {
+        open(Section.MaskShape, grey())
+        add("Brush")
+        zoom(brushHelp, closer = true)
+        // its marks are opened while the photo is close
+        add("Linear gradient")
+        zoom(linearHelp, closer = false)
+        change { assertTrue(viewModel.moveShape(LinearGradient(PhotoPoint(0.5, 0.3), PhotoPoint(0.5, 0.6)))) }
+        change { viewModel.endShape() }
+        awaitMasks(2)
+        val steps = steps()
+        drag(onScreen(PhotoPoint(0.2, 0.6), linearHelp), 0f, photoIn(linearHelp).height() * 0.2f)
+        Screen.awaitThat("the end lower") { true.takeIf { steps() == steps + 1 } }
+        awaitMasks(2)
+        shape<LinearGradient>().let {
+            assertEquals(0.3, it.start.y, 0.001)
+            assertEquals(0.8, it.end.y, 0.01)
+        }
+    }
+
     @Test
     fun aNewOneIsMadeWhereThePhotoIsZoomedTo() {
         open(Section.MaskShape, grey())
