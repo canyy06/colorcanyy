@@ -81,6 +81,8 @@ fun EditorScreen(
     onBack: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val exports by exportViewModel.exports.collectAsStateWithLifecycle()
+    LaunchedEffect(exports.isBusy) { if (!exports.isBusy) viewModel.completeDetail() }
     val snackbars = remember { SnackbarHostState() }
     var exporting by rememberSaveable { mutableStateOf(false) }
     /** The slider whose number is being typed. */

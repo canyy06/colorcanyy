@@ -280,6 +280,25 @@ class ZoomTest : EditorOnScreen() {
         awaitZoom(fitPercent(photoIn("photo.png")))
     }
 
+    /** An export needs the memory; when it is over there is room again. */
+    @Test
+    fun theDetailIsCompletedAfterAnExport() {
+        open(Section.Light, lines())
+        val photo = photoIn("photo.png")
+        short = true
+        doubleTap(photo.centerX(), photo.centerY())
+        assertTrue(awaitDetail().reduced)
+        Screen.await(REDUCED)
+        exportGoesOn = CountDownLatch(1)
+        instrumentation.runOnMainSync { exporter.start(id, ExportSettings(ExportFormat.JPEG, 90u, 200u, ExportMetadata.ALL), ExportTarget.Share) }
+        SystemClock.sleep(300)
+        short = false
+        exporter.cancel(id)
+        exportGoesOn!!.countDown()
+        awaitDetail("all of the detail") { !it.reduced }
+        Screen.awaitGone(REDUCED)
+    }
+
     @Test
     fun theDetailToolGoesTo100Percent() {
         beforeRegion = { if (regions.size == 2) throw EditorException.OutOfMemory("no") }

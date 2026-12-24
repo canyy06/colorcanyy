@@ -197,12 +197,14 @@ class EditorViewModel(
 
     private var beforeJob: Job? = null
 
-    /** What is on the screen of a photo that is zoomed in; null while all of it is. */
-    private val part = MutableStateFlow<Part?>(null)
+    /** The [part] is what is on the screen of a photo that is zoomed in; null while all of it is. Another [attempt] asks for it again. */
+    private data class Look(val part: Part?, val attempt: Int = 0)
+
+    private val look = MutableStateFlow(Look(null))
 
     init {
         viewModelScope.launch {
-            combine(part, request.filterNotNull(), state.map { it.comparing }.distinctUntilChanged(), ::Triple).collectLatest { (part, request, before) -> showDetail(part, request, before) }
+            combine(look, request.filterNotNull(), state.map { it.comparing }.distinctUntilChanged(), ::Triple).collectLatest { (look, request, before) -> showDetail(look.part, request, before) }
         }
         viewModelScope.launch { request.filterNotNull().collect { render(it) } }
     }
@@ -216,7 +218,12 @@ class EditorViewModel(
 
     /** The photo is zoomed in, and [part] of it is on the screen. */
     fun look(part: Part?) {
-        this.part.value = part
+        look.update { it.copy(part = part) }
+    }
+
+    /** What needed the memory is over: detail that was made without enough of it is made again. */
+    fun completeDetail() {
+        if (state.value.run { detail?.reduced == true || detailBefore?.reduced == true }) look.update { it.copy(attempt = it.attempt + 1) }
     }
 
     /**
@@ -230,7 +237,7 @@ class EditorViewModel(
         delay(150)
         val loaded = state.first { !it.loading }
         val shown = if (before) loaded.detailBefore else loaded.detail
-        if (shown?.part == part && shown.edit == request.edit) return
+        if (shown?.part == part && shown.edit == request.edit && !shown.reduced) return
         // the preview has it all already
         if (loaded.full.let { it == null || it.width <= (loaded.image?.width ?: 0) }) return
         // meanwhile the photo can be without its crop
@@ -243,7 +250,7 @@ class EditorViewModel(
                 val detail = editor.call { it.renderRegion(size).run { Detail(image.toBitmap(), left, top, right, bottom, reduced, part, request.edit) } }
                 _state.update {
                     when {
-                        this@EditorViewModel.request.value?.edit != request.edit || this@EditorViewModel.part.value == null -> it
+                        this@EditorViewModel.request.value?.edit != request.edit || look.value.part == null -> it
                         before -> it.copy(detailBefore = detail)
                         else -> it.copy(detail = detail)
                     }

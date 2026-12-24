@@ -36,6 +36,9 @@ sealed interface ExportState {
 
     /** Stays until it was shown, see [Exporter.resultShown]. */
     data class Done(val photoId: ULong, val result: ExportResult) : ExportState
+
+    /** The engine is at it, or can still be. */
+    val isBusy get() = this is Running || this is Cancelling
 }
 
 /**
@@ -133,5 +136,4 @@ class Exporter(
         return proceed()
     }
 
-    private val ExportState.isBusy get() = this is ExportState.Running || this is ExportState.Cancelling
 }
