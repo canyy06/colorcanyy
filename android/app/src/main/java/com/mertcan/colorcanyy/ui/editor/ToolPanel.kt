@@ -176,8 +176,8 @@ fun NumberDialog(control: Control, onDone: (Double) -> Unit, onClose: () -> Unit
     val number = spec.parse(field.text)
     val focus = remember { FocusRequester() }
     fun done() {
-        if (number == null) return
-        onDone(number)
+        // not the one above: the last key can have come after this was drawn
+        onDone(spec.parse(field.text) ?: return)
         onClose()
     }
 
