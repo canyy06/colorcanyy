@@ -259,7 +259,7 @@ class SlidersTest {
     fun aTabOpensWhereItWasLeft() {
         open()
         assertTrue(Screen.await("Light").control().selected)
-        for (notReady in listOf("Presets", "Crop", "Masks", "Retouch")) assertNull(Screen.find(notReady))
+        for (notReady in listOf("Presets", "Masks", "Retouch")) assertNull(Screen.find(notReady))
         Screen.await("Effects").click()
         Screen.await("Dehaze")
         Screen.await("Grain").click()

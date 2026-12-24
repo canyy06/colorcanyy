@@ -340,9 +340,12 @@ class CropScreenTest {
         Screen.await("Rotate left").click()
         awaitStep(2)
         assertEquals(2 / 3.0, cut(), 0.02)
+        // until then the buttons can close once more
+        Screen.awaitThat("the turned photo") { true.takeIf { viewModel.state.value.image?.let { it.height > it.width } == true } }
         Screen.awaitThat("the open button") { Screen.find("1:1")?.control()?.takeIf { it.enabled } }.click()
         awaitStep(3)
         assertEquals(1.0, cut(), 0.02)
+        Screen.awaitThat("the square photo") { true.takeIf { viewModel.state.value.image?.let { it.height == it.width } == true } }
         Screen.awaitThat("the open button") { Screen.find("Reset")?.control()?.takeIf { it.enabled } }.click()
         Screen.await("Crop frame")
         assertNotNull(viewModel.state.value.crop!!.crop)
