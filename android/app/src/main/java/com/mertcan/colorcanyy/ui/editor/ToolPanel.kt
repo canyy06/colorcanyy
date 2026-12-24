@@ -1,0 +1,164 @@
+package com.mertcan.colorcanyy.ui.editor
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import com.mertcan.colorcanyy.R
+import com.mertcan.colorcanyy.data.Control
+import com.mertcan.colorcanyy.ui.theme.Spacing
+import java.util.Locale
+
+/** The sliders of [section], and the buttons for the other sections of its tool. */
+@Composable
+fun ToolPanel(section: Section, controls: Map<String, Control>, actions: SliderActions, onSection: (Section) -> Unit, modifier: Modifier = Modifier) {
+    val locale = LocalConfiguration.current.locales[0]
+    val resources = LocalResources.current
+    var announcement by remember { mutableStateOf("") }
+
+    Column(modifier) {
+        val sections = section.tool.sections
+        if (sections.size > 1) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = Spacing.medium, vertical = Spacing.small)) {
+                sections.forEachIndexed { index, it ->
+                    SegmentedButton(it == section, { onSection(it) }, SegmentedButtonDefaults.itemShape(index, sections.size)) {
+                        Text(stringResource(it.label))
+                    }
+                }
+            }
+        }
+        key(section) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = Spacing.small)) {
+                section.groups.forEach { group ->
+                    val title = group.title?.let { stringResource(it) }
+                    if (title != null) {
+                        Text(
+                            title,
+                            Modifier.padding(horizontal = Spacing.medium, vertical = Spacing.small).semantics { heading() },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    group.sliders.forEach { slider ->
+                        val control = controls[slider.id] ?: return@forEach
+                        val fullName = fullName(slider, group)
+                        val announcing = object : SliderActions by actions {
+                            override fun reset(id: String) {
+                                actions.reset(id)
+                                announcement = resources.getString(R.string.reset_done, fullName, control.spec.format(control.spec.default, locale))
+                            }
+                        }
+                        ValueSlider(stringResource(slider.name), control, locale, announcing, fullName = fullName)
+                    }
+                }
+            }
+        }
+        Box(
+            Modifier.size(1.dp).semantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = announcement
+            },
+        )
+    }
+}
+
+/** The name that also says which of the sliders with this name it is. */
+@Composable
+private fun fullName(slider: SliderEntry, group: SliderGroup): String {
+    val name = stringResource(slider.name)
+    return group.title?.let { "$name, ${stringResource(it)}" } ?: name
+}
+
+/** Asks for the value of a slider as a number. */
+@Composable
+fun NumberDialog(control: Control, onDone: (Double) -> Unit, onClose: () -> Unit) {
+    val spec = control.spec
+    val locale: Locale = LocalConfiguration.current.locales[0]
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        val text = spec.format(control.value, locale).removePrefix("+")
+        mutableStateOf(TextFieldValue(text, TextRange(0, text.length)))
+    }
+    val number = spec.parse(field.text)
+    val focus = remember { FocusRequester() }
+    fun done() {
+        if (number == null) return
+        onDone(number)
+        onClose()
+    }
+
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = {
+            Section.entries.flatMap { it.groups.asList() }.forEach { group ->
+                group.sliders.firstOrNull { it.id == spec.id }?.let { Text(fullName(it, group)) }
+            }
+        },
+        text = {
+            OutlinedTextField(
+                value = field,
+                onValueChange = { field = it },
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                // many number keyboards have no minus key
+                trailingIcon = if (!spec.signed) {
+                    null
+                } else {
+                    {
+                        val changeSign = stringResource(R.string.change_sign)
+                        TextButton(
+                            onClick = {
+                                val text = field.text.trim().let { if (it.startsWith('−') || it.startsWith('-')) it.drop(1) else "−" + it.removePrefix("+") }
+                                field = TextFieldValue(text, TextRange(text.length))
+                            },
+                            modifier = Modifier.semantics { contentDescription = changeSign },
+                        ) { Text("±") }
+                    }
+                },
+                supportingText = { Text(stringResource(R.string.value_range, spec.format(spec.min, locale), spec.format(spec.max, locale))) },
+                isError = number == null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { done() }),
+                singleLine = true,
+            )
+        },
+        confirmButton = { TextButton(::done, enabled = number != null) { Text(stringResource(R.string.ok)) } },
+        dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
+    )
+}

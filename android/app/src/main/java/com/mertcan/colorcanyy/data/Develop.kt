@@ -1,0 +1,80 @@
+package com.mertcan.colorcanyy.data
+
+import com.mertcan.colorcanyy.engine.EditorInterface
+import java.text.DecimalFormatSymbols
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.round
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** One of the engine's adjustments, with the numbers its slider goes by. */
+data class ControlSpec(
+    val id: String,
+    /** The engine's English name, for the photo's history. */
+    val label: String,
+    val min: Double,
+    val max: Double,
+    val default: Double,
+    val step: Double,
+    val decimals: Int,
+) {
+    /** Goes both ways from zero. */
+    val signed get() = min < 0
+
+    /** The nearest value the engine has a step for. */
+    fun snap(value: Double) = (round(value / step) * step).coerceIn(min, max) + 0.0 // -0.0 + 0.0 is 0.0
+
+    /** "+0,35", "−12": with the decimal separator of [locale], and no sign on what rounds to zero. */
+    fun format(value: Double, locale: Locale): String {
+        val digits = "%.${decimals}f".format(Locale.ROOT, abs(value))
+        val sign = when {
+            digits.none { it in '1'..'9' } -> ""
+            value < 0 -> "−"
+            signed -> "+"
+            else -> ""
+        }
+        return sign + digits.replace('.', DecimalFormatSymbols.getInstance(locale).decimalSeparator)
+    }
+
+    /** What was typed, brought into the range; null when it is not a number. */
+    fun parse(text: String): Double? =
+        text.trim().replace(',', '.').replace('−', '-').toDoubleOrNull()?.takeIf { it.isFinite() }?.let(::snap)
+}
+
+/** An adjustment and what a photo has it at. */
+data class Control(val spec: ControlSpec, val value: Double)
+
+/** Every adjustment of the engine by its id. */
+fun EditorInterface.controls(photoId: ULong): Map<String, Control> {
+    val list = JSONArray(execute(photoId, "develop.controls", "{}"))
+    return (0 until list.length()).map(list::getJSONObject).associate {
+        val spec = ControlSpec(
+            id = it.getString("id"),
+            label = it.getString("label"),
+            min = it.getDouble("min"),
+            max = it.getDouble("max"),
+            default = it.getDouble("default"),
+            step = it.getDouble("step"),
+            decimals = it.getInt("decimals"),
+        )
+        spec.id to Control(spec, it.optDouble("value", spec.default))
+    }
+}
+
+/** From here to [endDrag], changes are one step in the photo's history. */
+fun EditorInterface.beginDrag(photoId: ULong, label: String) {
+    execute(photoId, "develop.beginInteraction", JSONObject().put("label", label).toString())
+}
+
+fun EditorInterface.endDrag(photoId: ULong) {
+    execute(photoId, "develop.endInteraction", "{}")
+}
+
+fun EditorInterface.setControl(photoId: ULong, id: String, value: Double) {
+    execute(photoId, "develop.set", JSONObject().put("control", id).put("value", value).toString())
+}
+
+fun EditorInterface.resetControl(photoId: ULong, id: String) {
+    execute(photoId, "develop.resetControl", JSONObject().put("control", id).toString())
+}

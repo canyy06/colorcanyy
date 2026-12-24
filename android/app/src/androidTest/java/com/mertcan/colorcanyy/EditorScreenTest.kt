@@ -9,6 +9,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
@@ -63,10 +64,10 @@ class EditorScreenTest {
         source.outputStream().use { Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
         val id = runBlocking { host.call { it.importPhoto(source.path) } }.photo.id
         val exporter = Exporter(CoroutineScope(SupervisorJob()), host, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) }
-        val viewModel = EditorViewModel(id, host, Thumbnails(host))
+        val viewModel = EditorViewModel(id, host, Thumbnails(host), EditQueue(CoroutineScope(SupervisorJob())))
         val exports = ExportViewModel(id, host, exporter)
         scenario = ActivityScenario.launch(MainActivity::class.java).onActivity {
-            it.setContent { ColorCanyyTheme { EditorScreen(viewModel, exports, onBack = {}) } }
+            it.setContent { ColorCanyyTheme { EditorScreen(viewModel, exports, sections = emptyList(), onSections = {}, onBack = {}) } }
         }
         Screen.await("$tag.png")
         return viewModel

@@ -1,12 +1,18 @@
 package com.mertcan.colorcanyy.ui.editor
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,10 +36,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.coerceAtMost
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.engine.EditorException
@@ -44,13 +58,33 @@ import com.mertcan.colorcanyy.ui.text
 import com.mertcan.colorcanyy.ui.theme.Spacing
 import kotlinx.coroutines.delay
 
-/** The photo, as large as fits. The tools come in the later phases. */
+/** The photo, as large as fits, and the tools that edit it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditorScreen(viewModel: EditorViewModel, exportViewModel: ExportViewModel, onBack: () -> Unit) {
+fun EditorScreen(
+    viewModel: EditorViewModel,
+    exportViewModel: ExportViewModel,
+    /** In the order they were last used, see [open]. */
+    sections: List<Section>,
+    onSections: (List<Section>) -> Unit,
+    onBack: () -> Unit,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbars = remember { SnackbarHostState() }
     var exporting by rememberSaveable { mutableStateOf(false) }
+    /** The slider whose number is being typed. */
+    var typing by rememberSaveable { mutableStateOf<String?>(null) }
+    val actions = remember(viewModel) {
+        object : SliderActions {
+            override fun drag(id: String, value: Double) = viewModel.drag(id, value)
+            override fun endDrag(id: String) = viewModel.endDrag(id)
+            override fun set(id: String, value: Double) = viewModel.set(id, value)
+            override fun reset(id: String) = viewModel.reset(id)
+            override fun type(id: String) {
+                typing = id
+            }
+        }
+    }
 
     val startExport = {
         snackbars.currentSnackbarData?.dismiss() // the sheet waits for the message about the last export
@@ -58,6 +92,18 @@ fun EditorScreen(viewModel: EditorViewModel, exportViewModel: ExportViewModel, o
     }
 
     if (state.gone) LaunchedEffect(Unit) { onBack() }
+    // the app can be ended any time once it is not in front: what a held slider changed is saved before
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.endDrag() }
+    state.notice?.let { notice ->
+        val message = stringResource(notice.text)
+        LaunchedEffect(notice) {
+            try {
+                snackbars.showSnackbar(message)
+            } finally {
+                viewModel.noticeShown(notice)
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -67,23 +113,58 @@ fun EditorScreen(viewModel: EditorViewModel, exportViewModel: ExportViewModel, o
                 actions = { TextButton(startExport, enabled = state.photo != null) { Text(stringResource(R.string.export)) } },
             )
         },
-        snackbarHost = { SnackbarHost(snackbars) },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        // also behind the system's buttons, next to the panel
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) { padding ->
-        Box(
-            Modifier.fillMaxSize().padding(padding).onSizeChanged { viewModel.fit(it.width, it.height) },
-            contentAlignment = Alignment.Center,
-        ) {
-            state.image?.let {
-                Image(it.asImageBitmap(), state.photo?.fileName, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-            }
-            if (state.loading && !state.opened) Loading(isRaw = state.photo?.isRaw == true)
-            if (state.loading && state.opened) Refreshing(Modifier.align(Alignment.TopCenter))
+        val section = sections.lastOrNull() ?: Section.Light
+        val onTool = { tool: Tool -> onSections(sections.open(sections.latestOf(tool))) }
+        val panel = @Composable { modifier: Modifier ->
+            ToolPanel(section, state.controls, actions, onSection = { onSections(sections.open(it)) }, modifier)
         }
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            val panelWidth = min(360.dp, maxWidth / 2)
+            if (maxWidth > maxHeight) {
+                Row {
+                    Photo(state, snackbars, viewModel::fit, Modifier.weight(1f).fillMaxHeight())
+                    panel(Modifier.width(panelWidth).fillMaxHeight())
+                    ToolRail(section.tool, onTool, Modifier.fillMaxHeight())
+                }
+            } else {
+                val screen = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+                // two sliders under the section buttons at least, but never more than the photo has
+                val height = (screen * 0.35f).coerceAtLeast(200.dp).coerceAtMost(maxHeight / 2)
+                Column {
+                    Photo(state, snackbars, viewModel::fit, Modifier.weight(1f).fillMaxWidth())
+                    panel(Modifier.height(height).fillMaxWidth())
+                    ToolTabs(section.tool, onTool, Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+
+    typing?.let { id ->
+        val control = state.controls[id]
+        if (control != null) NumberDialog(control, onDone = { viewModel.set(id, it) }, onClose = { typing = null })
     }
 
     state.photo?.let { ExportHost(it, exportViewModel, open = exporting, snackbars, onClose = { exporting = false }) }
     state.error?.let { ErrorDialog(it, onRetry = viewModel::retry, onBack = onBack) }
+}
+
+/** The part of the screen that belongs to the photo; messages come up here, clear of the tools. */
+@Composable
+private fun Photo(state: EditorState, snackbars: SnackbarHostState, onSize: (Int, Int) -> Unit, modifier: Modifier) {
+    Box(
+        modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).onSizeChanged { onSize(it.width, it.height) },
+        contentAlignment = Alignment.Center,
+    ) {
+        state.image?.let {
+            Image(it.asImageBitmap(), state.photo?.fileName, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        }
+        if (state.loading && !state.opened) Loading(isRaw = state.photo?.isRaw == true)
+        if (state.loading && state.opened) Refreshing(Modifier.align(Alignment.TopCenter))
+        SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter))
+    }
 }
 
 @Composable

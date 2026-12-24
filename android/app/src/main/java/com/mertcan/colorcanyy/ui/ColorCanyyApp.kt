@@ -1,6 +1,10 @@
 package com.mertcan.colorcanyy.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -11,6 +15,7 @@ import androidx.navigation.navArgument
 import com.mertcan.colorcanyy.ColorCanyyApplication
 import com.mertcan.colorcanyy.ui.editor.EditorScreen
 import com.mertcan.colorcanyy.ui.editor.EditorViewModel
+import com.mertcan.colorcanyy.ui.editor.Section
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
 import com.mertcan.colorcanyy.ui.library.LibraryScreen
 import com.mertcan.colorcanyy.ui.library.LibraryViewModel
@@ -27,6 +32,9 @@ fun ColorCanyyApp() {
     // named, so that a second tap while the screen is leaving does not close the library too
     val backToLibrary: () -> Unit = { navController.popBackStack(LIBRARY, inclusive = false) }
 
+    // the same tool is open again for the next photo
+    var sections by rememberSaveable { mutableStateOf(emptyList<Section>()) }
+
     NavHost(navController, startDestination = LIBRARY) {
         composable(LIBRARY) {
             LibraryScreen(
@@ -39,8 +47,10 @@ fun ColorCanyyApp() {
         composable("editor/{$PHOTO_ID}", listOf(navArgument(PHOTO_ID) { type = NavType.LongType })) { entry ->
             val id = checkNotNull(entry.arguments).getLong(PHOTO_ID).toULong()
             EditorScreen(
-                viewModel = viewModel { EditorViewModel(id, app.editor, app.thumbnails) },
+                viewModel = viewModel { EditorViewModel(id, app.editor, app.thumbnails, app.edits) },
                 exportViewModel = viewModel { ExportViewModel(id, app.editor, app.exporter) },
+                sections = sections,
+                onSections = { sections = it },
                 onBack = backToLibrary,
             )
         }

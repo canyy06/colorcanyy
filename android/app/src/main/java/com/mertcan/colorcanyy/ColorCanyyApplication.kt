@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.app.Application
 import android.content.ComponentCallbacks2
 import androidx.core.content.FileProvider
+import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
@@ -33,6 +34,8 @@ class ColorCanyyApplication : Application() {
         val memory = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
         Editor.open(filesDir.path, memory.totalMem.toULong())
     }
+
+    val edits = EditQueue(scope)
 
     val importer by lazy { PhotoImporter(contentResolver, importCache, editor) }
 

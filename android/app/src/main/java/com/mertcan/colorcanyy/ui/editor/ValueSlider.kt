@@ -1,0 +1,205 @@
+package com.mertcan.colorcanyy.ui.editor
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.core.view.HapticFeedbackConstantsCompat
+import androidx.core.view.ViewCompat
+import com.mertcan.colorcanyy.R
+import com.mertcan.colorcanyy.data.Control
+import com.mertcan.colorcanyy.data.ControlSpec
+import com.mertcan.colorcanyy.ui.theme.Spacing
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/** What a slider can ask for. */
+interface SliderActions {
+    /** The value moves with a finger or a held key, until [endDrag]. */
+    fun drag(id: String, value: Double)
+    fun endDrag(id: String)
+    fun set(id: String, value: Double)
+    fun reset(id: String)
+
+    /** Opens the field a number is typed into. */
+    fun type(id: String)
+}
+
+/**
+ * One adjustment: its name, its value and a track. A finger moves the value from where it is, wherever on the row it is put
+ * down; a tap changes nothing, a double tap resets and a tap on the value opens the number field.
+ */
+@Composable
+fun ValueSlider(name: String, control: Control, locale: Locale, actions: SliderActions, modifier: Modifier = Modifier, fullName: String = name) {
+    val spec = control.spec
+    val value by rememberUpdatedState(control.value)
+    val currentActions by rememberUpdatedState(actions)
+    val view = LocalView.current
+    fun tick() {
+        ViewCompat.performHapticFeedback(view, HapticFeedbackConstantsCompat.SEGMENT_TICK)
+    }
+    var hasFocus by remember { mutableStateOf(false) }
+    /** Where a held arrow key has brought the value: its repeats can be faster than the screen. */
+    var held by remember { mutableStateOf<Double?>(null) }
+    fun letGo() {
+        held = null
+        currentActions.endDrag(spec.id)
+    }
+    val text = spec.format(control.value, locale)
+    val reset = stringResource(R.string.reset)
+    val type = stringResource(R.string.type_value)
+    val accent = MaterialTheme.colorScheme.primary
+
+    Column(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .onFocusChanged {
+                if (hasFocus && !it.isFocused) letGo()
+                hasFocus = it.isFocused
+            }
+            .onKeyEvent { event ->
+                val steps = when (event.key) {
+                    Key.DirectionRight -> 1
+                    Key.DirectionLeft -> -1
+                    else -> 0
+                }
+                when {
+                    !hasFocus -> false
+                    steps != 0 && event.type == KeyEventType.KeyDown -> {
+                        val next = spec.snap((held ?: value) + steps * spec.step)
+                        held = next
+                        currentActions.drag(spec.id, next)
+                        true
+                    }
+                    steps != 0 -> letGo().let { true }
+                    event.key == Key.Enter && event.type == KeyEventType.KeyUp -> currentActions.type(spec.id).let { true }
+                    else -> false
+                }
+            }
+            .focusable()
+            .clearAndSetSemantics {
+                contentDescription = fullName
+                stateDescription = text
+                progressBarRangeInfo =
+                    ProgressBarRangeInfo(control.value.toFloat(), spec.min.toFloat()..spec.max.toFloat(), ((spec.max - spec.min) / spec.step).roundToInt() - 1)
+                setProgress { target ->
+                    val snapped = spec.snap(target.toDouble())
+                    (snapped != value).also { if (it) currentActions.set(spec.id, snapped) }
+                }
+                customActions = listOf(
+                    CustomAccessibilityAction(reset) { currentActions.reset(spec.id).let { true } },
+                    CustomAccessibilityAction(type) { currentActions.type(spec.id).let { true } },
+                )
+            }
+            .then(if (hasFocus) Modifier.border(2.dp, accent, RoundedCornerShape(8.dp)) else Modifier)
+            .pointerInput(spec) {
+                detectTapGestures(
+                    onDoubleTap = {
+                        currentActions.reset(spec.id)
+                        tick()
+                    },
+                )
+            }
+            .pointerInput(spec) {
+                var position = 0.0
+                var shown = 0.0
+                try {
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            position = value
+                            shown = value
+                        },
+                        onDragEnd = { currentActions.endDrag(spec.id) },
+                        onDragCancel = { currentActions.endDrag(spec.id) },
+                    ) { change, moved ->
+                        change.consume()
+                        val track = size.width - 2 * Spacing.medium.toPx()
+                        position = (position + moved / track * (spec.max - spec.min)).coerceIn(spec.min, spec.max)
+                        val next = spec.snap(position)
+                        if (next != shown) {
+                            if (spec.isLandmark(shown, next)) tick()
+                            shown = next
+                            currentActions.drag(spec.id, next)
+                        }
+                    }
+                } finally {
+                    // the screen went away under the finger, as when the phone turns
+                    currentActions.endDrag(spec.id)
+                }
+            }
+            .padding(horizontal = Spacing.medium),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+            val style = MaterialTheme.typography.labelLarge
+            Text(name, Modifier.weight(1f).padding(top = 12.dp), style = style)
+            Text(
+                text,
+                Modifier
+                    .clickable { currentActions.type(spec.id) }
+                    .widthIn(min = 64.dp)
+                    .heightIn(min = 40.dp)
+                    .padding(top = 12.dp),
+                textAlign = TextAlign.End,
+                style = style.copy(fontFeatureSettings = "tnum"),
+            )
+        }
+        Track(spec, control.value, accent, MaterialTheme.colorScheme.outline)
+    }
+}
+
+/** Reaching or passing the default, and arriving at an end. */
+private fun ControlSpec.isLandmark(from: Double, to: Double) =
+    to == min || to == max || (from != default && (from - default) * (to - default) <= 0)
+
+@Composable
+private fun Track(spec: ControlSpec, value: Double, filled: Color, empty: Color) {
+    Canvas(Modifier.fillMaxWidth().height(24.dp)) {
+        fun at(value: Double) = Offset(((value - spec.min) / (spec.max - spec.min)).toFloat() * size.width, size.height / 2)
+        drawLine(empty, at(spec.min), at(spec.max), 4.dp.toPx(), StrokeCap.Round)
+        drawLine(filled, at(if (spec.signed) 0.0 else spec.min), at(value), 4.dp.toPx(), StrokeCap.Round)
+        drawCircle(filled, 10.dp.toPx(), at(value))
+    }
+}

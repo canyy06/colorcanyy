@@ -1,0 +1,296 @@
+package com.mertcan.colorcanyy
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.lifecycle.ViewModelStore
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.data.EditQueue
+import com.mertcan.colorcanyy.data.EditorHost
+import com.mertcan.colorcanyy.data.Thumbnails
+import com.mertcan.colorcanyy.data.controls
+import com.mertcan.colorcanyy.engine.Editor
+import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.engine.EditorInterface
+import com.mertcan.colorcanyy.engine.PixelImage
+import com.mertcan.colorcanyy.engine.PreviewRequest
+import com.mertcan.colorcanyy.ui.editor.EditorState
+import com.mertcan.colorcanyy.ui.editor.EditorViewModel
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+private const val EXPOSURE = "light.exposure"
+private const val CONTRAST = "light.contrast"
+
+/** What sliders do to a photo, with the real engine behind them. */
+@RunWith(AndroidJUnit4::class)
+class EditingTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val dir = File(instrumentation.targetContext.filesDir, "editing-test")
+    private lateinit var engine: Editor
+
+    /** The commands and previews in the order they reached the engine. */
+    private val calls = CopyOnWriteArrayList<String>()
+    private val requests = CopyOnWriteArrayList<PreviewRequest>()
+
+    /** Runs before the engine gets a command, to make it fail. */
+    @Volatile
+    private var before: (command: String) -> Unit = {}
+
+    @Volatile
+    private var beforePreview: () -> Unit = {}
+
+    private val host = EditorHost {
+        object : EditorInterface by engine {
+            override fun execute(photoId: ULong?, command: String, paramsJson: String): String {
+                before(command)
+                calls += command
+                return engine.execute(photoId, command, paramsJson)
+            }
+
+            override fun renderPreview(request: PreviewRequest): PixelImage {
+                beforePreview()
+                requests += request
+                return engine.renderPreview(request)
+            }
+        }
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val edits = EditQueue(scope)
+
+    @Before
+    fun openLibrary() {
+        dir.deleteRecursively()
+        dir.mkdirs()
+        engine = Editor.open(dir.path, (4L shl 30).toULong())
+    }
+
+    @After
+    fun closeLibrary() {
+        engine.close()
+        dir.deleteRecursively()
+    }
+
+    private fun photo(color: Int = Color.GRAY): ULong {
+        val file = File(dir, "photo.png")
+        val bitmap = Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return engine.importPhoto(file.path).photo.id
+    }
+
+    private fun <T> onUi(block: () -> T): T {
+        var result: Result<T>? = null
+        instrumentation.runOnMainSync { result = runCatching(block) }
+        return result!!.getOrThrow()
+    }
+
+    private fun EditorViewModel.awaitState(what: String, condition: (EditorState) -> Boolean): EditorState =
+        Screen.awaitThat(what) { state.value.takeIf(condition) }
+
+    private fun EditorState.shown(control: String) = controls.getValue(control).value
+
+    private fun engineHas(id: ULong, control: String = EXPOSURE) = engine.controls(id).getValue(control).value
+
+    /** The first edit also puts what the photo was before it on the list. */
+    private fun steps(id: ULong) = (JSONObject(engine.execute(id, "history.list", "{}")).getJSONArray("history").length() - 1).coerceAtLeast(0)
+
+    private fun open(id: ULong): EditorViewModel {
+        val viewModel = onUi { EditorViewModel(id, host, Thumbnails(host), edits).also { it.fit(60, 40) } }
+        viewModel.awaitState("the photo") { it.opened && it.controls.isNotEmpty() }
+        return viewModel
+    }
+
+    /** Closes the photo the way the navigation does. */
+    private fun leave(viewModel: EditorViewModel) = onUi { ViewModelStore().apply { put("editor", viewModel) }.clear() }
+
+    /** The last edit has gone through and its sharp preview is there. */
+    private fun awaitSettled(previews: Int) {
+        Screen.awaitThat("a sharp preview") { true.takeIf { requests.drop(previews).any { !it.draft } } }
+    }
+
+    @Test
+    fun aFastDragIsOneStepAndKeepsItsLastValue() {
+        val id = photo()
+        val viewModel = open(id)
+        val (stepsBefore, previewsBefore, first) = Triple(steps(id), requests.size, viewModel.state.value)
+        calls.clear()
+        repeat(100) { onUi { viewModel.drag(EXPOSURE, (it + 1) / 100.0) } }
+        onUi { viewModel.endDrag(EXPOSURE) }
+        awaitSettled(previewsBefore)
+        val last = viewModel.awaitState("the new revision") { it.photo?.revision != first.photo?.revision }
+
+        assertEquals(1.0, engineHas(id), 1e-9)
+        assertEquals(1.0, last.shown(EXPOSURE), 1e-9)
+        assertEquals(stepsBefore + 1, steps(id))
+        assertEquals(1, calls.count { it == "develop.beginInteraction" })
+        assertEquals(1, calls.count { it == "develop.endInteraction" })
+        assertEquals("develop.beginInteraction", calls.first())
+        val previews = requests.drop(previewsBefore)
+        assertEquals(PreviewRequest(id, 60u, 40u, false), previews.last())
+        assertTrue(previews.filter { it.draft }.all { it.maxWidth == 30u && it.maxHeight == 20u })
+        viewModel.awaitState("a brighter photo") { Color.red(it.image!!.getPixel(30, 20)) > Color.red(first.image!!.getPixel(30, 20)) }
+    }
+
+    /** While one preview is made, the values in between are not drawn. */
+    @Test
+    fun previewsThatAreOvertakenAreSkipped() {
+        val id = photo()
+        val viewModel = open(id)
+        val previewsBefore = requests.size
+        val slow = CountDownLatch(1)
+        beforePreview = { slow.await() }
+        for (value in 1..50) {
+            onUi { viewModel.drag(EXPOSURE, value / 50.0) }
+            Screen.awaitThat("the engine to have $value") { true.takeIf { engineHas(id) == value / 50.0 } }
+        }
+        beforePreview = {}
+        slow.countDown()
+        onUi { viewModel.endDrag() }
+        awaitSettled(previewsBefore)
+        assertTrue("${requests.size - previewsBefore} previews", requests.size - previewsBefore <= 4)
+    }
+
+    @Test
+    fun aDragBackToWhereItStartedLeavesNoStep() {
+        val id = photo()
+        val viewModel = open(id)
+        val (stepsBefore, previewsBefore) = steps(id) to requests.size
+        for (value in listOf(0.5, 1.0, 0.0)) onUi { viewModel.drag(EXPOSURE, value) }
+        onUi { viewModel.endDrag() }
+        awaitSettled(previewsBefore)
+        assertEquals(stepsBefore, steps(id))
+    }
+
+    @Test
+    fun aSecondFingerDoesNotCutTheDragInTwo() {
+        val id = photo()
+        val viewModel = open(id)
+        val (stepsBefore, previewsBefore) = steps(id) to requests.size
+        onUi {
+            viewModel.drag(EXPOSURE, 0.5)
+            viewModel.drag(CONTRAST, 40.0)
+            viewModel.endDrag(CONTRAST)
+            viewModel.drag(EXPOSURE, 0.7)
+            viewModel.endDrag(EXPOSURE)
+        }
+        awaitSettled(previewsBefore)
+        assertEquals(0.7, engineHas(id), 1e-9)
+        assertEquals(0.0, engineHas(id, CONTRAST), 0.0)
+        assertEquals(0.0, viewModel.state.value.shown(CONTRAST), 0.0)
+        assertEquals(stepsBefore + 1, steps(id))
+    }
+
+    @Test
+    fun aTypedValueAndAResetAreOneStepEach() {
+        val id = photo()
+        val viewModel = open(id)
+        val stepsBefore = steps(id)
+        onUi { viewModel.set(EXPOSURE, -1.25) }
+        Screen.awaitThat("the typed value") { true.takeIf { engineHas(id) == -1.25 } }
+        onUi { viewModel.reset(EXPOSURE) }
+        Screen.awaitThat("the default") { true.takeIf { engineHas(id) == 0.0 } }
+        // nothing left to reset
+        onUi { viewModel.reset(EXPOSURE) }
+        Thread.sleep(300)
+        assertEquals(stepsBefore + 2, steps(id))
+    }
+
+    @Test
+    fun aRefusedEditBringsTheSliderBack() {
+        val id = photo()
+        val viewModel = open(id)
+        before = { if (it == "develop.set") throw EditorException.Internal("no") }
+        onUi {
+            viewModel.drag(EXPOSURE, 2.0)
+            viewModel.endDrag()
+        }
+        val state = viewModel.awaitState("the message and the old value") { it.notice != null && it.shown(EXPOSURE) == 0.0 }
+        assertTrue(state.notice is EditorException.Internal)
+        onUi { viewModel.noticeShown(state.notice!!) }
+        assertNull(viewModel.state.value.notice)
+
+        before = {}
+        onUi { viewModel.set(EXPOSURE, 1.0) }
+        Screen.awaitThat("the next edit") { true.takeIf { engineHas(id) == 1.0 } }
+    }
+
+    /** The engine has such an edit and saves it later, so the slider stays where it is. */
+    @Test
+    fun anEditThatIsNotSavedYetStays() {
+        val id = photo()
+        val viewModel = open(id)
+        val previewsBefore = requests.size
+        before = {}
+        val host = EditorHost {
+            object : EditorInterface by engine {
+                override fun execute(photoId: ULong?, command: String, paramsJson: String): String {
+                    val result = engine.execute(photoId, command, paramsJson)
+                    if (command == "develop.set") throw EditorException.NotSaved("disk")
+                    return result
+                }
+            }
+        }
+        val unsaved = onUi { EditorViewModel(id, host, Thumbnails(host), edits).also { it.fit(60, 40) } }
+        unsaved.awaitState("the photo") { it.controls.isNotEmpty() }
+        onUi { unsaved.set(EXPOSURE, 1.5) }
+        val state = unsaved.awaitState("the message") { it.notice is EditorException.NotSaved }
+        assertEquals(1.5, state.shown(EXPOSURE), 0.0)
+        assertEquals(1.5, engineHas(id), 0.0)
+        assertEquals(previewsBefore, requests.size)
+        assertNotEquals(viewModel, unsaved)
+    }
+
+    /** Leaving with a finger on the slider, and the next photo right after it. */
+    @Test
+    fun eachPhotoKeepsItsOwnEdit() {
+        val (first, second) = photo(Color.GRAY) to photo(Color.BLUE)
+        val stepsBefore = steps(first) to steps(second)
+        val one = open(first)
+        val two = open(second)
+        onUi { one.drag(EXPOSURE, 1.0) }
+        leave(one)
+        onUi {
+            two.drag(EXPOSURE, -2.0)
+            two.drag(EXPOSURE, -1.0)
+            two.endDrag()
+        }
+        Screen.awaitThat("both edits") { true.takeIf { engineHas(second) == -1.0 && steps(second) == stepsBefore.second + 1 } }
+        assertEquals(1.0, engineHas(first), 0.0)
+        assertEquals(stepsBefore.first + 1, steps(first))
+        assertEquals(stepsBefore.second + 1, steps(second))
+    }
+
+    /** Android ends the app without a word: what is on the disk then has to have the edit. */
+    @Test
+    fun anEditSurvivesTheEndOfTheApp() {
+        val id = photo()
+        val viewModel = open(id)
+        val previewsBefore = requests.size
+        onUi {
+            viewModel.drag(EXPOSURE, 1.5)
+            viewModel.endDrag()
+        }
+        awaitSettled(previewsBefore)
+        // the library as it is now, without closing it
+        val left = File(dir, "left")
+        val saved = Screen.awaitThat("the edit on the disk") {
+            left.deleteRecursively()
+            File(dir, "library").copyRecursively(File(left, "library"))
+            Editor.open(left.path, (4L shl 30).toULong()).use { it.controls(id).getValue(EXPOSURE).value }.takeIf { it != 0.0 }
+        }
+        assertEquals(1.5, saved, 0.0)
+    }
+}

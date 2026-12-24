@@ -3,12 +3,21 @@ package com.mertcan.colorcanyy.ui.editor
 import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mertcan.colorcanyy.data.Control
+import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.Thumbnails
+import com.mertcan.colorcanyy.data.beginDrag
+import com.mertcan.colorcanyy.data.controls
+import com.mertcan.colorcanyy.data.endDrag
+import com.mertcan.colorcanyy.data.resetControl
+import com.mertcan.colorcanyy.data.setControl
 import com.mertcan.colorcanyy.data.toBitmap
 import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.engine.EditorInterface
 import com.mertcan.colorcanyy.engine.PhotoInfo
 import com.mertcan.colorcanyy.engine.PreviewRequest
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -25,10 +34,30 @@ data class EditorState(
     val error: EditorException? = null,
     /** The library does not have this photo any more. */
     val gone: Boolean = false,
+    /** The adjustments by their id, empty until the photo is there. A drag shows here before the engine has it. */
+    val controls: Map<String, Control> = emptyMap(),
+    /** An edit went wrong, to be told once. */
+    val notice: EditorException? = null,
 )
 
-class EditorViewModel(private val photoId: ULong, private val editor: EditorHost, private val thumbnails: Thumbnails) : ViewModel() {
-    private data class Request(val width: Int, val height: Int, val attempt: Int)
+/** The open photo: its preview and its adjustments. The functions are called on the UI thread. */
+class EditorViewModel(
+    private val photoId: ULong,
+    private val editor: EditorHost,
+    private val thumbnails: Thumbnails,
+    private val edits: EditQueue,
+) : ViewModel() {
+    /** [edit] counts the edits, so that each asks for a new preview. */
+    private data class Request(val width: Int, val height: Int, val attempt: Int = 0, val edit: Int = 0, val draft: Boolean = false)
+
+    private class Drag(val control: String) {
+        /** The newest value the engine does not have yet. Null when no edit is waiting to take it. */
+        val next = AtomicReference<Double?>(null)
+
+        // these two are used by the edits only, which run one after the other
+        var begun = false
+        var failed = false
+    }
 
     private val _state = MutableStateFlow(EditorState())
     val state = _state.asStateFlow()
@@ -36,35 +65,128 @@ class EditorViewModel(private val photoId: ULong, private val editor: EditorHost
     /** Holds only the newest request, and one coroutine works on it: requests that come in during a render replace each other. */
     private val request = MutableStateFlow<Request?>(null)
 
+    @Volatile
+    private var drag: Drag? = null
+
     init {
         viewModelScope.launch { request.filterNotNull().collect { render(it) } }
     }
 
     /** Asks for a preview that fits [width] x [height] pixels. */
     fun fit(width: Int, height: Int) {
-        if (width > 0 && height > 0) request.update { Request(width, height, it?.attempt ?: 0) }
+        if (width > 0 && height > 0) request.update { it?.copy(width = width, height = height) ?: Request(width, height) }
     }
 
-    fun retry() = request.update { it?.copy(attempt = it.attempt + 1) }
+    fun retry() = request.update { it?.copy(attempt = it.attempt + 1, draft = false) }
+
+    /** A slider moves. All of it up to [endDrag] is one step in the history; meanwhile the other sliders stand still. */
+    fun drag(control: String, value: Double) {
+        val spec = state.value.controls[control]?.spec ?: return
+        val drag = drag ?: Drag(control).also { drag = it }
+        if (drag.control != control) return
+        show(control, value)
+        // an edit that is waiting takes this value along instead of the one it was made for
+        if (drag.next.getAndSet(value) != null) return
+        edits.add {
+            val newest = drag.next.getAndSet(null) ?: value
+            val failure = attempt { editor ->
+                if (!drag.begun) editor.beginDrag(photoId, spec.label)
+                drag.begun = true
+                editor.setControl(photoId, control, newest)
+            }
+            if (failure.lost) drag.failed = true
+            preview(draft = true)
+        }
+    }
+
+    /** Lets go of [control], or of whatever slider is held. */
+    fun endDrag(control: String? = null) {
+        val drag = drag?.takeIf { control == null || it.control == control } ?: return
+        this.drag = null
+        edits.add {
+            val failure = attempt { if (drag.begun) it.endDrag(photoId) }
+            settle(reload = drag.failed || failure.lost)
+        }
+    }
+
+    fun set(control: String, value: Double) = change(control, value) { it.setControl(photoId, control, value) }
+
+    fun reset(control: String) {
+        val spec = state.value.controls[control]?.spec ?: return
+        change(control, spec.default) { it.resetControl(photoId, control) }
+    }
+
+    fun noticeShown(notice: EditorException) = _state.update { if (it.notice == notice) it.copy(notice = null) else it }
+
+    /** The photo was left with a finger still on a slider. */
+    override fun onCleared() = endDrag()
+
+    private fun change(control: String, value: Double, command: (EditorInterface) -> Unit) {
+        if (drag != null || state.value.controls[control]?.value.let { it == null || it == value }) return
+        show(control, value)
+        edits.add { settle(reload = attempt(command).lost) }
+    }
+
+    private fun show(control: String, value: Double) = _state.update {
+        val shown = it.controls[control] ?: return@update it
+        it.copy(controls = it.controls + (control to shown.copy(value = value)))
+    }
+
+    private suspend fun attempt(command: (EditorInterface) -> Unit): EditorException? = try {
+        editor.call(command)
+        null
+    } catch (e: EditorException) {
+        _state.update { it.copy(notice = e) }
+        e
+    }
+
+    /** The engine keeps an edit that it could not save, and saves it with the next one. */
+    private val EditorException?.lost get() = this != null && this !is EditorException.NotSaved
+
+    /** After an edit: the photo has a new revision and gets a sharp preview. [reload] brings the sliders back to what the engine has. */
+    private suspend fun settle(reload: Boolean) {
+        try {
+            val photo = editor.call { it.photo(photoId) }
+            val controls = if (reload) editor.call { it.controls(photoId) } else null
+            _state.update {
+                val held = drag?.control?.let { id -> it.controls[id]?.let { control -> id to control } }
+                it.copy(photo = photo, controls = if (controls == null) it.controls else controls + listOfNotNull(held))
+            }
+        } catch (_: EditorException) {
+            // it was told already, or the preview will
+        }
+        preview(draft = false)
+    }
+
+    private fun preview(draft: Boolean) = request.update { it?.copy(edit = it.edit + 1, draft = draft) }
 
     private suspend fun render(request: Request) {
-        _state.update { it.copy(loading = true, error = null) }
+        if (!request.draft) _state.update { it.copy(loading = true, error = null) }
         try {
-            val photo = state.value.photo ?: find() ?: return
-            _state.update { it.copy(photo = photo, image = it.image ?: thumbnails.cached(photo)) }
-            val image = editor.call {
-                it.renderPreview(PreviewRequest(photoId, request.width.toUInt(), request.height.toUInt(), draft = false)).toBitmap()
-            }
-            _state.update { it.copy(image = image, opened = true, loading = false) }
+            if (state.value.controls.isEmpty() && !load()) return
+            // half the size is enough for what moves
+            val scale = if (request.draft) 2 else 1
+            val size = PreviewRequest(photoId, request.width.dividedBy(scale), request.height.dividedBy(scale), request.draft)
+            val image = editor.call { it.renderPreview(size).toBitmap() }
+            _state.update { it.copy(image = image, opened = true, loading = false, error = null) }
         } catch (e: EditorException) {
             _state.update { it.copy(loading = false, error = e) }
         }
     }
 
-    private suspend fun find(): PhotoInfo? = try {
-        editor.call { it.photo(photoId) }
-    } catch (_: EditorException.InvalidRequest) {
-        _state.update { it.copy(loading = false, gone = true) }
-        null
+    private fun Int.dividedBy(scale: Int) = ((this + scale - 1) / scale).toUInt()
+
+    /** False when the photo is gone. */
+    private suspend fun load(): Boolean {
+        val photo = try {
+            editor.call { it.photo(photoId) }
+        } catch (_: EditorException.InvalidRequest) {
+            _state.update { it.copy(loading = false, gone = true) }
+            return false
+        }
+        _state.update { it.copy(photo = photo, image = it.image ?: thumbnails.cached(photo)) }
+        val controls = editor.call { it.controls(photoId) }
+        _state.update { it.copy(controls = controls) }
+        return true
     }
 }

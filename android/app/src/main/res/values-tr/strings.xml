@@ -59,6 +59,7 @@
     <string name="error_library_in_use">Kütüphanen şu anda meşgul. Birazdan tekrar dene.</string>
     <string name="error_import_storage_full">Fotoğraf eklemek için yeterli yer yok. Biraz yer açıp tekrar dene.</string>
     <string name="error_source_unavailable">Fotoğraf galeriden kopyalanamadı.</string>
+    <string name="error_not_saved">Son değişikliğin kaydedilemedi.</string>
     <string name="error_generic">Bir şeyler ters gitti. Lütfen tekrar dene.</string>
 
     <string name="editor_loading">Fotoğraf açılıyor…</string>
@@ -95,6 +96,47 @@
     <string name="error_export_storage_full">Fotoğrafı kaydetmek için yeterli yer yok.</string>
     <string name="error_export_permission">Galeriye kaydetmek için depolama izni gerekiyor. Fotoğrafı yine de paylaşabilirsin.</string>
     <string name="error_export">Fotoğraf dışa aktarılamadı.</string>
+
+    <string name="ok">Tamam</string>
+    <string name="reset">Sıfırla</string>
+    <!-- Pozlama sıfırlandı: 0,00 -->
+    <string name="reset_done">%1$s sıfırlandı: %2$s</string>
+    <string name="type_value">Değer yaz</string>
+    <string name="value_range">%1$s ile %2$s arası</string>
+    <string name="change_sign">İşareti değiştir</string>
+
+    <string name="tool_light">Işık</string>
+    <string name="tool_color">Renk</string>
+    <string name="tool_effects">Efektler</string>
+    <string name="tool_detail">Detay</string>
+    <string name="section_basic">Temel</string>
+    <string name="section_vignette">Vinyet</string>
+    <string name="section_grain">Gren</string>
+    <string name="section_sharpening">Keskinlik</string>
+    <string name="section_noise">Gürültü</string>
+    <string name="group_luminance_noise">Parlaklık gürültüsü</string>
+    <string name="group_color_noise">Renk gürültüsü</string>
+    <string name="control_exposure">Pozlama</string>
+    <string name="control_contrast">Kontrast</string>
+    <string name="control_highlights">Açık tonlar</string>
+    <string name="control_shadows">Gölgeler</string>
+    <string name="control_whites">Beyazlar</string>
+    <string name="control_blacks">Siyahlar</string>
+    <string name="control_vibrance">Canlılık</string>
+    <string name="control_saturation">Doygunluk</string>
+    <string name="control_texture">Doku</string>
+    <string name="control_clarity">Netlik</string>
+    <string name="control_dehaze">Pus giderme</string>
+    <string name="control_amount">Miktar</string>
+    <string name="control_midpoint">Orta nokta</string>
+    <string name="control_roundness">Yuvarlaklık</string>
+    <string name="control_feather">Yumuşaklık</string>
+    <string name="control_size">Boyut</string>
+    <string name="control_roughness">Pürüzlülük</string>
+    <string name="control_radius">Yarıçap</string>
+    <string name="control_detail">Detay</string>
+    <string name="control_masking">Maskeleme</string>
+    <string name="control_smoothness">Yumuşaklık</string>
 
     <string name="settings">Ayarlar</string>
     <string name="settings_about">Hakkında</string>

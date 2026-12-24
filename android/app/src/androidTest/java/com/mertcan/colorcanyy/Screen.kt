@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.test.platform.app.InstrumentationRegistry
@@ -26,11 +28,24 @@ object Screen {
             Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, value) },
         )
 
+        /** Runs one of the actions TalkBack offers in its menu. */
+        fun act(name: String) = info.performAction(checkNotNull(info.actionList.firstOrNull { it.label?.toString() == name }) { "no action $name" }.id)
+
+        fun type(text: String) = info.performAction(
+            AccessibilityNodeInfo.ACTION_SET_TEXT,
+            Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) },
+        )
+
+        val editable get() = info.isEditable
+        val selected get() = info.isSelected
+        /** Asked again: Android's copy of the node can be from before the focus came. */
+        val focused get() = info.refresh() && info.isFocused
+
         /** What TalkBack says a double tap does. */
         val clickLabel get() = info.actionList.firstOrNull { it.id == AccessibilityNodeInfo.ACTION_CLICK }?.label?.toString()
 
         /** The row or button a text belongs to. */
-        fun control(): Node = generateSequence(info) { it.parent }.firstOrNull { it.isClickable || it.isCheckable || it.className == "android.widget.Button" }?.let(::Node) ?: this
+        fun control(): Node = generateSequence(info) { it.parent }.firstOrNull { it.isClickable || it.isCheckable || it.isSelected || it.className == "android.widget.Button" }?.let(::Node) ?: this
 
         fun click() = control().info.performAction(AccessibilityNodeInfo.ACTION_CLICK)
 
@@ -56,6 +71,41 @@ object Screen {
         automation.serviceInfo = automation.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
         return automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }?.root
     }
+
+    /** A finger on the screen; the touches go the way real ones do. */
+    class Finger(private var x: Float, private var y: Float) {
+        private val downTime = SystemClock.uptimeMillis()
+
+        init {
+            send(MotionEvent.ACTION_DOWN)
+        }
+
+        fun move(dx: Float, dy: Float = 0f, steps: Int = 10) = repeat(steps) {
+            x += dx / steps
+            y += dy / steps
+            SystemClock.sleep(8)
+            send(MotionEvent.ACTION_MOVE)
+        }
+
+        fun lift() = send(MotionEvent.ACTION_UP)
+
+        /** For a finger whose window is gone: the touch may arrive nowhere. */
+        fun letGo() {
+            try {
+                lift()
+            } catch (_: IllegalStateException) {
+            }
+        }
+
+        private fun send(action: Int) {
+            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            check(InstrumentationRegistry.getInstrumentation().uiAutomation.injectInputEvent(event, true)) { "the touch did not arrive" }
+            event.recycle()
+        }
+    }
+
+    fun tap(x: Int, y: Int) = Finger(x.toFloat(), y.toFloat()).lift()
 
     fun find(text: String): Node? = nodes().firstOrNull { node -> node.texts.any { it == text } }
 
