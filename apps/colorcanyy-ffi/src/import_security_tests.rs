@@ -19,6 +19,14 @@ fn png(width: u32, height: u32, seed: u8) -> Vec<u8> {
     encode_png(&EncodeImage { width, height, channels: 4, samples: Samples::U8(&data) }, &EncodeMeta::default()).unwrap()
 }
 
+/// A PNG with a whole header, so that only decoding its pixels finds the damage.
+fn damaged_png(seed: u8) -> Vec<u8> {
+    let mut bytes = png(64, 48, seed);
+    let data = bytes.windows(4).position(|w| w == b"IDAT").unwrap() + 4;
+    bytes[data..data + 40].fill(0xff);
+    bytes
+}
+
 fn jpeg() -> Vec<u8> {
     let data = pixels(64, 48, 0);
     let img = EncodeImage { width: 64, height: 48, channels: 4, samples: Samples::U8(&data) };
@@ -89,17 +97,27 @@ fn a_cut_or_damaged_file_is_corrupt_and_leaves_nothing() {
     let editor = dir.open();
     let cut = jpeg();
     let cut = &cut[..cut.len() / 2];
-    // the header is whole, so only decoding the pixels finds this
-    let mut damaged = png(64, 48, 0);
-    let data = damaged.windows(4).position(|w| w == b"IDAT").unwrap() + 4;
-    for byte in damaged.iter_mut().skip(data).take(40) {
-        *byte = 0xff;
-    }
+    let damaged = damaged_png(0);
     for (name, bytes) in [("cut.jpg", cut), ("damaged.png", damaged.as_slice())] {
         let result = import(&editor, &source(&dir, name, bytes));
         assert!(matches!(result, Err(EditorError::Corrupt(_))), "{name}: {result:?}");
     }
     assert_nothing_kept(&dir, &editor);
+}
+
+#[test]
+fn a_refused_photo_does_not_come_back_when_the_app_is_killed() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let good = import(&editor, &source(&dir, "good.png", &png(8, 8, 1))).unwrap().photo.id;
+    let result = import(&editor, &source(&dir, "damaged.png", &damaged_png(2)));
+    assert!(matches!(result, Err(EditorError::Corrupt(_))), "{result:?}");
+    // the log has a thread of its own, which is done long before a person closes the app
+    editor.session.lock().unwrap().flush_log().unwrap();
+    let after = dir.open_as_after_a_kill();
+    assert_eq!(after.photos().unwrap().iter().map(|p| p.id).collect::<Vec<_>>(), [good]);
+    let log = std::fs::read_to_string(dir.path().join("library").join("catalog.log")).unwrap();
+    assert!(log.contains("good.png") && !log.contains("damaged.png"), "a photo that does not decode is never recorded, not even for a moment");
 }
 
 #[test]
@@ -197,11 +215,7 @@ fn an_import_does_not_end_a_drag_or_change_the_active_photo() {
     editor.execute(Some(a), "develop.beginInteraction".into(), json!({"label": "Exposure"}).to_string()).unwrap();
     let before = editor.session.lock().unwrap().active();
     import(&editor, &source(&dir, "b.png", &png(8, 8, 2))).unwrap();
-    // one that is undone after its record was made
-    let mut damaged = png(8, 8, 3);
-    let data = damaged.windows(4).position(|w| w == b"IDAT").unwrap() + 4;
-    damaged.iter_mut().skip(data).take(20).for_each(|byte| *byte = 0xff);
-    assert!(matches!(import(&editor, &source(&dir, "c.png", &damaged)), Err(EditorError::Corrupt(_))));
+    assert!(matches!(import(&editor, &source(&dir, "c.png", &damaged_png(3))), Err(EditorError::Corrupt(_))));
     let session = editor.session.lock().unwrap();
     assert_eq!(session.active(), before);
     assert!(session.interaction.is_some());
