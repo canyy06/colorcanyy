@@ -39,6 +39,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -275,6 +276,7 @@ private fun Quality(quality: Int, enabled: Boolean, onChange: (Int) -> Unit) {
                 stateDescription = quality.toString()
             },
             enabled = enabled,
+            colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.outline), // the default one is hardly there
         )
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.graphics.ColorUtils
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
@@ -90,6 +91,25 @@ class ExportSheetTest {
         Screen.await("Too large for this phone's memory")
         assertFalse(Screen.await("Full size").control().enabled)
         assertTrue(Screen.await("Custom").control().checked)
+    }
+
+    /** The part of the quality slider right of the thumb, against the sheet it lies on: 3:1 for controls. */
+    @Test
+    fun theEmptyPartOfTheSliderCanBeSeen() {
+        show()
+        Screen.await("Quality")
+        Screen.awaitThat("the slider") { Screen.nodes().firstOrNull { it.progress != null } }.setProgress(1f)
+        val slider = Screen.awaitThat("the slider at its start") { Screen.nodes().firstOrNull { it.progress == 1f } }
+        val (track, sheet) = Screen.awaitThat("the sheet to come to rest") {
+            val before = Screen.nodes().first { it.progress != null }.bounds
+            Thread.sleep(300)
+            val bounds = Screen.nodes().first { it.progress != null }.bounds
+            val picture = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()).copy(Bitmap.Config.ARGB_8888, false)
+            if (before == bounds) picture.getPixel(bounds.centerX(), bounds.centerY()) to picture.getPixel(bounds.centerX(), bounds.top + 1) else null
+        }
+        assertEquals(1f, slider.progress)
+        val contrast = ColorUtils.calculateContrast(track, sheet)
+        assertTrue("contrast is $contrast", contrast >= 3)
     }
 
     @Test
