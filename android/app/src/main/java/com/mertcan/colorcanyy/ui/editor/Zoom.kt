@@ -91,15 +91,18 @@ data class ZoomArea(val screen: Size, val photo: IntSize) {
         val place = place(zoom)
         // in whole pixels of the photo as large as it is now, so that the picture of it fits onto the screen's
         fun edges(start: Float, length: Float, room: Float): Pair<Double, Double> {
-            val pixels = length.roundToInt().toDouble()
+            val pixels = length.pixels.toDouble()
             return maxOf(0f, -start) / pixels to minOf(ceil(room - start).toDouble(), pixels) / pixels
         }
         val (left, right) = edges(place.left, place.width, screen.width)
         val (top, bottom) = edges(place.top, place.height, screen.height)
-        fun covered(from: Double, to: Double, length: Float) = ((to - from) * length.roundToInt()).roundToInt().coerceAtLeast(1)
+        fun covered(from: Double, to: Double, length: Float) = ((to - from) * length.pixels).roundToInt().coerceAtLeast(1)
         return Part(left, top, right, bottom, covered(left, right, place.width), covered(top, bottom, place.height))
     }
 }
+
+/** A photo can be so long that its width is next to nothing on the screen. */
+private val Float.pixels get() = roundToInt().coerceAtLeast(1)
 
 /** The zoom of the [photo] that is open, for the photo itself and the buttons that change it. */
 @Stable

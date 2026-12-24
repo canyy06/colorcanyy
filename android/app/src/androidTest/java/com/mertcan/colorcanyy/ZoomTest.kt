@@ -87,6 +87,9 @@ class ZoomTest : EditorOnScreen() {
         assertEquals(750f, low.center.y, 1f)
         assertEquals(8f, area.changed(Zoom(), finger, 100f).scale, 0f)
         assertEquals(Zoom(), area.changed(twice, finger, 0.01f))
+        // a photo can be thinner than half a pixel here
+        val thin = ZoomArea(Size(1080f, 1500f), IntSize(1, 5000)).run { part(Zoom(1.1f)) }
+        assertTrue("$thin", thin.width == 1 && thin.right > thin.left)
         // a panorama can be longer than eight screens
         assertEquals(20000 / 1080f, ZoomArea(Size(1080f, 1500f), IntSize(20000, 3000)).closest, 0.001f)
         // what is asked for is what the screen has room for, a pixel for a pixel
