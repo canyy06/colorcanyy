@@ -8,6 +8,7 @@ import com.mertcan.colorcanyy.data.ControlSpec
 import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.ui.editor.Section
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
 import org.junit.Assert.assertEquals
@@ -54,6 +55,26 @@ class DevelopTest {
         assertEquals(radius.default, radius.snap(1.04), 0.0)
         // as a boxed value too: a negative zero would count as a change
         assertEquals(0.0 as Any, exposure.snap(-0.001) as Any)
+    }
+
+    /** Only a raw photo has a known color temperature. */
+    @Test
+    fun whiteBalanceHasTheScaleOfThePhoto() {
+        val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "develop-test").apply { mkdirs() }
+        try {
+            Editor.open(dir.path, (4L shl 30).toULong()).use { engine ->
+                fun scale(name: String, bytes: ByteArray) =
+                    engine.sliders(engine.importPhoto(File(dir, name).apply { writeBytes(bytes) }.path).photo.id).getValue("wb.temp")
+                val png = ByteArrayOutputStream().also { Bitmap.createBitmap(30, 20, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
+                val plain = scale("a.png", png.toByteArray())
+                assertEquals(-100.0, plain.spec.min, 0.0)
+                assertEquals(0.0, plain.value, 0.0)
+                val raw = scale("a.dng", dng(64, 48))
+                assertTrue("$raw", raw.spec.min > 0 && raw.value in 2000.0..12000.0 && raw.value == raw.spec.default)
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test

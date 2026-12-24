@@ -48,22 +48,10 @@ data class Track(val kind: String, val band: Int = 0)
 /** An adjustment and what a photo has it at. */
 data class Control(val spec: ControlSpec, val value: Double)
 
-/** Every adjustment of the engine by its id, and the [BRIGHTNESS]. */
-fun EditorInterface.sliders(photoId: ULong): Map<String, Control> {
-    val list = JSONArray(execute(photoId, "develop.controls", "{}"))
-    return (0 until list.length()).map(list::getJSONObject).associate {
-        val spec = ControlSpec(
-            id = it.getString("id"),
-            min = it.getDouble("min"),
-            max = it.getDouble("max"),
-            default = it.getDouble("default"),
-            step = it.getDouble("step"),
-            decimals = it.getInt("decimals"),
-            track = it.getJSONObject("track").let { track -> Track(track.getString("kind"), track.optInt("band")) },
-        )
-        spec.id to Control(spec, it.optDouble("value", spec.default))
-    }.withBrightness()
-}
+/** Every adjustment of the photo by its id, and the [BRIGHTNESS]. White balance has another range where the photo is no raw file. */
+fun EditorInterface.sliders(photoId: ULong): Map<String, Control> = controls(photoId).associate {
+    it.id to Control(ControlSpec(it.id, it.min, it.max, it.defaultValue, it.step, it.decimals.toInt(), Track(it.trackKind, it.trackBand.toInt())), it.value)
+}.withBrightness()
 
 /** From here to [endDrag], changes are one step in the photo's history. Returns the number of the drag, for [setControl]. */
 fun EditorInterface.beginDrag(photoId: ULong, label: String): Long =
