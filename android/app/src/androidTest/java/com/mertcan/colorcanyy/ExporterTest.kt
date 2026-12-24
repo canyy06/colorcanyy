@@ -136,6 +136,14 @@ class ExporterTest {
         assertFalse(work.exists())
     }
 
+    /** Android numbers equal names, but gives up after 32 of them. */
+    @Test
+    fun oneMorePhotoOfTheSameNameAlwaysFits() {
+        val (exporter, id) = exporter()
+        repeat(36) { assertTrue("photo ${it + 1}", exporter.export(id, ExportTarget.Gallery) is ExportResult.Saved) }
+        assertEquals(36, inGallery().map { it.name }.toSet().size)
+    }
+
     @Test
     fun aFullPhoneIsReportedAndLeavesNothing() {
         val full = Gallery(resolver) {

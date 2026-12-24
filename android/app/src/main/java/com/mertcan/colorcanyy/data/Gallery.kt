@@ -14,6 +14,9 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** `Pictures/ColorCanyy` in the phone's gallery. [open] opens a new entry for writing. All of it blocks. */
 class Gallery(
@@ -62,12 +65,24 @@ class Gallery(
         try {
             val output = open(uri) ?: throw EditorException.Internal("the gallery cannot be written to")
             output.use { copy(file, it, proceed) }
-            val published = ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }
-            if (resolver.update(uri, published, null, null) != 1) throw EditorException.Internal("the gallery lost the photo")
+            if (publish(uri, name) != 1) throw EditorException.Internal("the gallery lost the photo")
             saved = true
             return uri
         } finally {
             if (!saved) delete(uri)
+        }
+    }
+
+    /** Android numbers a name that is taken, but refuses it after 32 numbers; the time makes it a new one. */
+    @RequiresApi(29)
+    private fun publish(uri: Uri, name: String): Int {
+        val values = ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }
+        return try {
+            resolver.update(uri, values, null, null)
+        } catch (_: IllegalStateException) {
+            val time = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss", Locale.ROOT).format(LocalDateTime.now())
+            values.put(MediaColumns.DISPLAY_NAME, "${name.substringBeforeLast('.')} $time.${name.substringAfterLast('.')}")
+            resolver.update(uri, values, null, null)
         }
     }
 
