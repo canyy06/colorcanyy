@@ -541,6 +541,8 @@ class EditorViewModel(
         @StringRes done: Int?,
         quiet: Boolean = false,
         shuffles: Boolean = true,
+        /** It changes the photo. */
+        preview: Boolean = true,
         /** What of it is known before it is done. */
         show: (EditorState) -> EditorState = { it },
         command: (EditorInterface) -> Unit,
@@ -554,7 +556,7 @@ class EditorViewModel(
         add {
             if (attempt(command) == null && done != null) _state.update { it.copy(done = Done(done, quiet)) }
             forgetCrop()
-            settle(reload = true)
+            settle(reload = true) { if (preview) preview(draft = false) }
             replacedAt = request.value?.edit ?: 0
             replacing.decrementAndGet()
             if (shuffles) {
@@ -634,7 +636,7 @@ class EditorViewModel(
      * has. Only the engine knows that after a failure: it keeps an edit it could not save, but choosing the photo for the edit
      * can fail with the same error, and then there was no edit.
      */
-    private suspend fun settle(reload: Boolean, preview: Boolean = true) {
+    private suspend fun settle(reload: Boolean, show: () -> Unit = { preview(draft = false) }) {
         if (reload) astray = true
         try {
             val (photo, history) = editor.call { it.photo(photoId) to it.history(photoId) }
@@ -662,8 +664,12 @@ class EditorViewModel(
         } catch (_: EditorException) {
             // it was told already, or the preview will
         }
-        // with the frame the photo behind it stays the same
-        if (preview || cropMissed || !cropping || cropNow == null) preview(draft = false)
+        show()
+    }
+
+    /** With the frame the photo behind it stays the same. */
+    private fun previewBehindFrame() {
+        if (cropMissed || !cropping || cropNow == null) preview(draft = false)
     }
 
     /** Opens the Retouch or the Mask tool; any other [tool] closes it. */
@@ -761,7 +767,7 @@ class EditorViewModel(
     /** False while it is not known which mask has this [id]. */
     fun renameMask(id: Long, name: String): Boolean {
         if (!masksRead || state.value.masks.all.none { it.id == id }) return false
-        edit(R.string.mask_renamed, { it.copy(masks = it.masks.renamed(id, name)) }) { it.renameMask(photoId, id, name) }
+        edit(R.string.mask_renamed, { it.copy(masks = it.masks.renamed(id, name)) }, preview = false) { it.renameMask(photoId, id, name) }
         return true
     }
 
@@ -846,11 +852,11 @@ class EditorViewModel(
     }
 
     private fun editSpots(@StringRes done: Int?, change: (Retouch) -> Retouch, command: (EditorInterface) -> Unit) =
-        edit(done, { it.copy(retouch = change(it.retouch)) }, command)
+        edit(done, { it.copy(retouch = change(it.retouch)) }, command = command)
 
     /** Shows [change] at once: what comes next counts the spots and masks as the engine will have them after the [command]. */
-    private fun edit(@StringRes done: Int?, change: (EditorState) -> EditorState, command: (EditorInterface) -> Unit) =
-        replace(done, quiet = true, shuffles = false, show = { change(it).withLocal() }, command)
+    private fun edit(@StringRes done: Int?, change: (EditorState) -> EditorState, preview: Boolean = true, command: (EditorInterface) -> Unit) =
+        replace(done, quiet = true, shuffles = false, preview, show = { change(it).withLocal() }, command)
 
     /** Opens or closes the Crop tool. */
     fun openCrop(open: Boolean) {
@@ -890,7 +896,7 @@ class EditorViewModel(
         showCrop(now)
         if (now.rect != held.from.rect || now.angle != held.from.angle) {
             waiting.incrementAndGet()
-            add { settle(reload = !cropStep(held.from, now) { it.setCrop(photoId, now, held.edit) }, preview = false) }
+            add { settle(reload = !cropStep(held.from, now) { it.setCrop(photoId, now, held.edit) }, ::previewBehindFrame) }
         } else if (now.ratio != held.from.ratio) {
             // nothing to see in the photo, so no step: the next one takes it along
             edits.add { engineCrop = engineCrop?.copy(ratio = now.ratio) }
@@ -942,7 +948,7 @@ class EditorViewModel(
                 }
             }
             if (failure != null) forgetCrop()
-            settle(reload = !right, preview = false)
+            settle(reload = !right, ::previewBehindFrame)
             replacing.decrementAndGet()
         }
     }
@@ -995,7 +1001,7 @@ class EditorViewModel(
         add {
             val right = cropStep(before, after) { command(it, before) }
             // turned, the photo has another size on the screen
-            settle(reload = !right, preview = turnsImage)
+            settle(reload = !right) { if (turnsImage) preview(draft = false) else previewBehindFrame() }
         }
         return true
     }

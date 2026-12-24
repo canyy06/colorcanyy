@@ -68,6 +68,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -1190,6 +1191,20 @@ class MaskTest : EditorOnScreen() {
         add("Radial gradient")
         Screen.awaitStill()
         assertNull(field())
+    }
+
+    /** The photo is the same with it. */
+    @Test
+    fun aNameDoesNotMakeThePhotoAgain() {
+        open(Section.MaskShape, grey(2400, 1600))
+        add("Radial gradient")
+        zoom(radialHelp, closer = true)
+        val detail = Screen.awaitThat("the detail") { viewModel.state.value.detail?.takeIf { !viewModel.state.value.detailing } }
+        change { viewModel.renameMask(1, "Above") }
+        Screen.awaitThat("the name") { true.takeIf { engineMasks().single().name == "Above" } }
+        Screen.awaitStill()
+        assertSame(detail, viewModel.state.value.detail)
+        assertEquals("Above", masks.mask?.name)
     }
 
     @Test
