@@ -7,8 +7,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
+import com.mertcan.colorcanyy.data.PhotoImporter
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.data.controls
+import com.mertcan.colorcanyy.data.resetControl
+import com.mertcan.colorcanyy.data.setControl
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.EditorInterface
@@ -16,12 +19,14 @@ import com.mertcan.colorcanyy.engine.PixelImage
 import com.mertcan.colorcanyy.engine.PreviewRequest
 import com.mertcan.colorcanyy.ui.editor.EditorState
 import com.mertcan.colorcanyy.ui.editor.EditorViewModel
+import com.mertcan.colorcanyy.ui.library.LibraryViewModel
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -292,5 +297,21 @@ class EditingTest {
             Editor.open(left.path, (4L shl 30).toULong()).use { it.controls(id).getValue(EXPOSURE).value }.takeIf { it != 0.0 }
         }
         assertEquals(1.5, saved, 0.0)
+    }
+
+    /** Choosing the photo saves the one before it: when that fails, the edit itself has not been made. */
+    @Test
+    fun anEditThatNeverReachedTheEngineIsNotShown() {
+        val id = photo()
+        val viewModel = open(id)
+        before = {
+            if (it == "develop.set") {
+                before = {}
+                throw EditorException.NotSaved("the photo before it")
+            }
+        }
+        onUi { viewModel.set(EXPOSURE, 1.5) }
+        viewModel.awaitState("the message") { it.notice is EditorException.NotSaved }
+        viewModel.awaitState("what the engine has, ${engineHas(id)}") { it.shown(EXPOSURE) == engineHas(id) }
     }
 }

@@ -21,7 +21,11 @@ object Screen {
         val live get() = info.liveRegion != 0
         val progress: Float? get() = info.rangeInfo?.current
 
-        val bounds get() = Rect().also(info::getBoundsInScreen)
+        /** Asked again, as Android's copy of the node can be from before a scroll. */
+        val bounds get() = Rect().also {
+            info.refresh()
+            info.getBoundsInScreen(it)
+        }
 
         fun setProgress(value: Float) = info.performAction(
             AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id,
@@ -100,6 +104,46 @@ object Screen {
         private fun send(action: Int) {
             val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
+            check(InstrumentationRegistry.getInstrumentation().uiAutomation.injectInputEvent(event, true)) { "the touch did not arrive" }
+            event.recycle()
+        }
+    }
+
+    /** Two fingers that are down at the same time, each at x to y. */
+    class TwoFingers(first: Pair<Float, Float>, second: Pair<Float, Float>) {
+        private val downTime = SystemClock.uptimeMillis()
+        private val x = floatArrayOf(first.first, second.first)
+        private val y = floatArrayOf(first.second, second.second)
+
+        init {
+            send(MotionEvent.ACTION_DOWN, 0)
+            send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 0, 1)
+        }
+
+        fun move(first: Float, second: Float) = repeat(10) {
+            x[0] += first / 10
+            x[1] += second / 10
+            SystemClock.sleep(8)
+            send(MotionEvent.ACTION_MOVE, 0, 1)
+        }
+
+        fun liftFirst() = send(MotionEvent.ACTION_POINTER_UP, 0, 1)
+
+        fun moveSecond(dx: Float) {
+            x[1] += dx
+            send(MotionEvent.ACTION_MOVE, 1)
+        }
+
+        fun liftSecond() = send(MotionEvent.ACTION_UP, 1)
+
+        private fun send(action: Int, vararg fingers: Int) {
+            val properties = Array(fingers.size) { MotionEvent.PointerProperties().apply { id = fingers[it]; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+            val places = Array(fingers.size) {
+                MotionEvent.PointerCoords().apply { x = this@TwoFingers.x[fingers[it]]; y = this@TwoFingers.y[fingers[it]]; pressure = 1f; size = 1f }
+            }
+            val event = MotionEvent.obtain(
+                downTime, SystemClock.uptimeMillis(), action, fingers.size, properties, places, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
+            )
             check(InstrumentationRegistry.getInstrumentation().uiAutomation.injectInputEvent(event, true)) { "the touch did not arrive" }
             event.recycle()
         }

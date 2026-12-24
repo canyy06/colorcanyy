@@ -94,7 +94,7 @@ class EditorViewModel(
                 drag.begun = true
                 editor.setControl(photoId, control, newest)
             }
-            if (failure.lost) drag.failed = true
+            if (failure != null) drag.failed = true
             preview(draft = true)
         }
     }
@@ -105,7 +105,7 @@ class EditorViewModel(
         this.drag = null
         edits.add {
             val failure = attempt { if (drag.begun) it.endDrag(photoId) }
-            settle(reload = drag.failed || failure.lost)
+            settle(reload = drag.failed || failure != null)
         }
     }
 
@@ -124,7 +124,7 @@ class EditorViewModel(
     private fun change(control: String, value: Double, command: (EditorInterface) -> Unit) {
         if (drag != null || state.value.controls[control]?.value.let { it == null || it == value }) return
         show(control, value)
-        edits.add { settle(reload = attempt(command).lost) }
+        edits.add { settle(reload = attempt(command) != null) }
     }
 
     private fun show(control: String, value: Double) = _state.update {
@@ -140,10 +140,11 @@ class EditorViewModel(
         e
     }
 
-    /** The engine keeps an edit that it could not save, and saves it with the next one. */
-    private val EditorException?.lost get() = this != null && this !is EditorException.NotSaved
-
-    /** After an edit: the photo has a new revision and gets a sharp preview. [reload] brings the sliders back to what the engine has. */
+    /**
+     * After an edit: the photo has a new revision and gets a sharp preview. [reload] brings the sliders back to what the engine
+     * has. Only the engine knows that after a failure: it keeps an edit it could not save, but choosing the photo for the edit
+     * can fail with the same error, and then there was no edit.
+     */
     private suspend fun settle(reload: Boolean) {
         try {
             val photo = editor.call { it.photo(photoId) }
