@@ -342,7 +342,15 @@ class SlidersTest {
     fun aWheelAndASliderThatAreHeldTogetherDoNotUndoEachOther() {
         sections = listOf(Section.Grading)
         open(slider = "Midtones")
-        scrollTo("Saturation, Shadows")
+        // so far that the lower half of the wheel and the slider are both there
+        Screen.Finger(dp(14).toFloat(), wheel().bounds.exactCenterY()).apply {
+            move(dx = 0f, dy = -dp(120).toFloat())
+            SystemClock.sleep(300) // no fling
+            move(dx = 0f, dy = -1f, steps = 1)
+            lift()
+        }
+        SystemClock.sleep(600)
+        Screen.lookAgain()
         for (wheelFirst in listOf(false, true)) {
             instrumentation.runOnMainSync { viewModel.reset(setOf("grading.shadows.hue", "grading.shadows.sat")) }
             awaitEngine(0.0, "grading.shadows.sat")
@@ -389,7 +397,7 @@ class SlidersTest {
             true.takeIf { Screen.find("Exposure")?.focused == true }
         }
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
-        Screen.awaitThat("the keyboard on the next one") { true.takeIf { Screen.find("Contrast")?.focused == true } }
+        Screen.awaitThat("the keyboard on the next one") { true.takeIf { Screen.find("Brightness")?.focused == true } }
     }
 
     @Test
