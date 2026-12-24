@@ -1,5 +1,7 @@
 package com.mertcan.colorcanyy
 
+import android.graphics.Rect
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
@@ -10,6 +12,20 @@ object Screen {
         val texts = listOfNotNull(info.text?.toString(), info.contentDescription?.toString(), info.stateDescriptionOrNull())
         val enabled get() = info.isEnabled
         val checked get() = info.isChecked
+
+        /** Announced by itself whenever it changes. */
+        val live get() = info.liveRegion != 0
+        val progress: Float? get() = info.rangeInfo?.current
+
+        val bounds get() = Rect().also(info::getBoundsInScreen)
+
+        fun setProgress(value: Float) = info.performAction(
+            AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id,
+            Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, value) },
+        )
+
+        /** What TalkBack says a double tap does. */
+        val clickLabel get() = info.actionList.firstOrNull { it.id == AccessibilityNodeInfo.ACTION_CLICK }?.label?.toString()
 
         /** The row or button a text belongs to. */
         fun control(): Node = generateSequence(info) { it.parent }.firstOrNull { it.isClickable || it.isCheckable || it.className == "android.widget.Button" }?.let(::Node) ?: this
@@ -35,12 +51,12 @@ object Screen {
 
     fun await(text: String): Node = awaitThat("\"$text\"") { find(text) }
 
-    fun awaitGone(text: String) {
-        awaitThat("no \"$text\"") { if (find(text) == null) true else null }
+    fun awaitGone(text: String, timeout: Long = 8000) {
+        awaitThat("no \"$text\"", timeout) { if (find(text) == null) true else null }
     }
 
-    fun <T : Any> awaitThat(what: String, look: () -> T?): T {
-        val end = SystemClock.uptimeMillis() + 8000
+    fun <T : Any> awaitThat(what: String, timeout: Long = 8000, look: () -> T?): T {
+        val end = SystemClock.uptimeMillis() + timeout
         while (true) {
             look()?.let { return it }
             check(SystemClock.uptimeMillis() < end) { "waited for $what, the screen has ${nodes().flatMap { it.texts }}" }

@@ -71,6 +71,8 @@ fun LibraryScreen(viewModel: LibraryViewModel, thumbnails: Thumbnails, onOpenPho
     // also when coming back from a photo, which may have changed there
     LaunchedEffect(viewModel) { viewModel.refresh() }
     BackHandler(enabled = selection != null, onBack = viewModel::endSelection)
+    // Android can give the question back without the selection it was about
+    if (selection == null) LaunchedEffect(Unit) { confirmRemoval = false }
 
     Scaffold(
         topBar = {
