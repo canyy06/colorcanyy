@@ -56,11 +56,13 @@ import kotlin.math.roundToInt
 
 /** What a slider can ask for. */
 interface SliderActions {
-    /** The value moves with a finger or a held key, until [endDrag]. */
-    fun drag(id: String, value: Double)
+    /** The value moves with a finger or a held key, until [endDrag]. False when it stays: another slider is held. */
+    fun drag(id: String, value: Double): Boolean
     fun endDrag(id: String)
     fun set(id: String, value: Double)
-    fun reset(id: String)
+
+    /** False when nothing happens because a slider is held. */
+    fun reset(id: String): Boolean
 
     /** Opens the field a number is typed into. */
     fun type(id: String)
@@ -110,8 +112,7 @@ fun ValueSlider(name: String, control: Control, locale: Locale, actions: SliderA
                     !hasFocus -> false
                     steps != 0 && event.type == KeyEventType.KeyDown -> {
                         val next = spec.snap((held ?: value) + steps * spec.step)
-                        held = next
-                        currentActions.drag(spec.id, next)
+                        if (currentActions.drag(spec.id, next)) held = next
                         true
                     }
                     steps != 0 -> letGo().let { true }
@@ -130,7 +131,7 @@ fun ValueSlider(name: String, control: Control, locale: Locale, actions: SliderA
                     (snapped != value).also { if (it) currentActions.set(spec.id, snapped) }
                 }
                 customActions = listOf(
-                    CustomAccessibilityAction(reset) { currentActions.reset(spec.id).let { true } },
+                    CustomAccessibilityAction(reset) { currentActions.reset(spec.id) },
                     CustomAccessibilityAction(type) { currentActions.type(spec.id).let { true } },
                 )
             }
@@ -143,8 +144,7 @@ fun ValueSlider(name: String, control: Control, locale: Locale, actions: SliderA
                         if (fromNumberEdge < 96.dp.toPx() && it.y < 48.dp.toPx()) currentActions.type(spec.id)
                     },
                     onDoubleTap = {
-                        currentActions.reset(spec.id)
-                        tick()
+                        if (currentActions.reset(spec.id)) tick()
                     },
                 )
             }
@@ -165,9 +165,13 @@ fun ValueSlider(name: String, control: Control, locale: Locale, actions: SliderA
                         position = (position + moved / track * (spec.max - spec.min)).coerceIn(spec.min, spec.max)
                         val next = spec.snap(position)
                         if (next != shown) {
-                            if (spec.isLandmark(shown, next)) tick()
-                            shown = next
-                            currentActions.drag(spec.id, next)
+                            if (currentActions.drag(spec.id, next)) {
+                                if (spec.isLandmark(shown, next)) tick()
+                                shown = next
+                            } else {
+                                // or it would jump by all of this once the other slider is let go
+                                position = shown
+                            }
                         }
                     }
                 } finally {

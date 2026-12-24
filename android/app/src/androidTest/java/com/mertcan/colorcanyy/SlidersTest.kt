@@ -317,6 +317,23 @@ class SlidersTest {
         Screen.await("Type a number from −5.00 to +5.00")
     }
 
+    /** While one slider is held the others stand still, and none of them jumps when it is let go. */
+    @Test
+    fun aSecondFingerNeitherMovesItsSliderNorMakesItJump() {
+        open()
+        val (exposure, contrast) = Screen.await("Exposure").bounds to Screen.await("Contrast").bounds
+        Screen.TwoFingers(exposure.exactCenterX() to exposure.exactCenterY(), contrast.exactCenterX() to contrast.exactCenterY()).apply {
+            move(first = 100f, second = 0f)
+            move(first = 0f, second = 200f)
+            liftFirst()
+            moveSecond(3f)
+            liftSecond()
+        }
+        Screen.awaitThat("the first slider") { true.takeIf { engineHas() > 0 } }
+        SystemClock.sleep(300)
+        assertEquals(0.0, engineHas("light.contrast"), 3.0)
+    }
+
     @Test
     fun aDoubleTapOnTheNumberResetsToo() {
         open()

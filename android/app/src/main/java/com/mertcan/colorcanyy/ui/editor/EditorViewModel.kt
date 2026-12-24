@@ -86,17 +86,17 @@ class EditorViewModel(
 
     fun retry() = request.update { it?.copy(attempt = it.attempt + 1, draft = false) }
 
-    /** A slider moves. All of it up to [endDrag] is one step in the history; meanwhile the other sliders stand still. */
-    fun drag(control: String, value: Double) {
-        val spec = state.value.controls[control]?.spec ?: return
+    /** A slider moves. All of it up to [endDrag] is one step in the history; meanwhile the other sliders stand still: false. */
+    fun drag(control: String, value: Double): Boolean {
+        val spec = state.value.controls[control]?.spec ?: return false
         val drag = drag ?: Drag(control).also { drag = it }
-        if (drag.control != control) return
+        if (drag.control != control) return false
         waiting.incrementAndGet()
         show(control, value)
         // an edit that is waiting takes this value along instead of the one it was made for
         if (drag.next.getAndSet(value) != null) {
             waiting.decrementAndGet()
-            return
+            return true
         }
         add {
             val newest = drag.next.getAndSet(null) ?: value
@@ -116,6 +116,7 @@ class EditorViewModel(
             if (failure != null) drag.failed = true
             preview(draft = true)
         }
+        return true
     }
 
     /** Lets go of [control], or of whatever slider is held. */
@@ -131,9 +132,11 @@ class EditorViewModel(
 
     fun set(control: String, value: Double) = change(control, value) { it.setControl(photoId, control, value) }
 
-    fun reset(control: String) {
-        val spec = state.value.controls[control]?.spec ?: return
+    /** False while a slider is held. */
+    fun reset(control: String): Boolean {
+        val spec = state.value.controls[control]?.spec?.takeIf { drag == null } ?: return false
         change(control, spec.default) { it.resetControl(photoId, control) }
+        return true
     }
 
     fun noticeShown(notice: EditorException) = _state.update { if (it.notice == notice) it.copy(notice = null) else it }

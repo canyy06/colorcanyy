@@ -89,10 +89,11 @@ fun ToolPanel(section: Section, controls: Map<String, Control>, actions: SliderA
                         val control = controls[slider.id] ?: return@forEach
                         val fullName = fullName(slider, group)
                         val announcing = object : SliderActions by actions {
-                            override fun reset(id: String) {
-                                actions.reset(id)
+                            override fun reset(id: String): Boolean {
+                                if (!actions.reset(id)) return false
                                 announced = id
                                 announcement = resources.getString(R.string.reset_done, fullName, control.spec.format(control.spec.default, locale))
+                                return true
                             }
                         }
                         ValueSlider(stringResource(slider.name), control, locale, announcing, fullName = fullName)
