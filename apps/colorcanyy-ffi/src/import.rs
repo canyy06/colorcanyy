@@ -39,19 +39,19 @@ fn single_imported_id(report: &Value) -> Option<u64> {
 }
 
 impl Editor {
-    fn cleanup_failed_import(&self, imported: Option<u64>, dest: &Path, dest_dir: &Path) {
+    fn cleanup_failed_import(&self, dest: &Path, dest_dir: &Path) {
         {
             let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
-            let ids: Vec<PhotoId> = session
-                .catalog
-                .photos()
-                .filter(|p| Some(p.id.0) == imported || matches!(&p.source, Source::File { path } if Path::new(path) == dest))
-                .map(|p| p.id)
-                .collect();
+            let ids: Vec<PhotoId> =
+                session.catalog.photos().filter(|p| matches!(&p.source, Source::File { path } if Path::new(path) == dest)).map(|p| p.id).collect();
             if !ids.is_empty() {
                 // Not `photo.deletePermanently`: that command ends the user's drag and moves the selection.
                 let op = session.catalog.delete_photos_permanently_ops(&ids);
                 let _ = session.commit("Delete Permanently", op);
+                // A record still on the disk would come back at the next start: it keeps its file.
+                if session.persist().and_then(|()| session.flush_log()).is_err() {
+                    return;
+                }
             }
         }
         let _ = std::fs::remove_file(dest);
@@ -61,7 +61,7 @@ impl Editor {
 
 #[uniffi::export]
 impl Editor {
-    /// Copy a file into the library's `Originals` folder, catalogue it and verify that its pixels decode.
+    /// Verify that a file's pixels decode, copy it into the library's `Originals` folder and catalogue it.
     pub fn import_photo(&self, path: String) -> Result<ImportResult, EditorError> {
         catch("Editor::import_photo", || {
             let _files = self.files.lock().unwrap_or_else(PoisonError::into_inner);
@@ -125,6 +125,11 @@ impl Editor {
                 }
             }
 
+            // Before anything is recorded: undoing a record leaves a moment in which closing the app would keep it.
+            lightcraft_engine::guard::catch("decode", || lightcraft_engine::files::load_bytes(&bytes, 256))
+                .flatten()
+                .map_err(EditorError::Corrupt)?;
+
             let dest_dir = self.originals_dir.join(&content_hash);
             let dest = dest_dir.join(name);
             let dest_str = dest.to_str().ok_or_else(|| EditorError::InvalidRequest("non-UTF-8 library path".into()))?.to_owned();
@@ -156,17 +161,18 @@ impl Editor {
                 Ok(report) => report,
                 Err(e) => {
                     let err = EditorError::from(e);
-                    self.cleanup_failed_import(None, &dest, &dest_dir);
+                    self.cleanup_failed_import(&dest, &dest_dir);
                     return Err(err);
                 }
             };
             let Some(photo_id) = single_imported_id(&report) else {
-                self.cleanup_failed_import(None, &dest, &dest_dir);
+                self.cleanup_failed_import(&dest, &dest_dir);
                 return Err(EditorError::Internal(format!("unexpected import report: {report}")));
             };
 
+            // The first render also corrects a raw photo's as-shot white balance, so it comes before the revision is read.
             if let Err(e) = self.run_render(|session| Ok(session.thumb_job(PhotoId(photo_id), 256))) {
-                self.cleanup_failed_import(Some(photo_id), &dest, &dest_dir);
+                self.cleanup_failed_import(&dest, &dest_dir);
                 return Err(e);
             }
 
@@ -175,7 +181,7 @@ impl Editor {
                 session.catalog.photo(PhotoId(photo_id)).filter(|p| p.in_library()).map(|p| PhotoInfo::from_photo(p))
             };
             let Some(photo) = photo else {
-                self.cleanup_failed_import(Some(photo_id), &dest, &dest_dir);
+                self.cleanup_failed_import(&dest, &dest_dir);
                 return Err(EditorError::Internal(format!("imported photo {photo_id} missing from catalog")));
             };
             Ok(ImportResult { photo, already_in_library: false })

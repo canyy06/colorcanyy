@@ -66,6 +66,17 @@ fn a_deleted_photo_and_its_copy_are_gone_for_good_and_the_others_stay() {
 }
 
 #[test]
+fn a_deleted_photo_does_not_come_back_without_its_file_when_the_app_is_killed() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let a = import(&editor, &dir, "a.png", 1);
+    let copy = stored(&editor, a);
+    editor.delete_photos(vec![a]).unwrap();
+    // no flush here: the record has to be gone from the disk before its file is
+    assert!(!copy.exists() && ids(&dir.open_as_after_a_kill()).is_empty());
+}
+
+#[test]
 fn one_unknown_id_deletes_nothing() {
     let dir = Scratch::new();
     let editor = dir.open();
@@ -91,6 +102,8 @@ fn naming_a_photo_twice_deletes_it_once() {
 fn a_file_outside_originals_is_never_removed() {
     let dir = Scratch::new();
     let editor = dir.open();
+    // without this folder nothing is ever removed, and Linux cannot resolve the path that climbs out of it
+    std::fs::create_dir_all(originals(&dir)).unwrap();
     let outside = file(&dir.path().join("outside").join("o.png"), 1);
     let climbing = file(&dir.path().join("library").join("climb.png"), 2);
     // a folder whose name starts like `Originals` is not inside it

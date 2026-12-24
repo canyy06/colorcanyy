@@ -1,6 +1,7 @@
 package com.mertcan.colorcanyy.data
 
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.ContentValues
 import android.net.Uri
 import android.os.Build
@@ -146,7 +147,7 @@ class Gallery(
             resolver.query(MediaStore.setIncludePending(images()), id, "${MediaColumns.IS_PENDING} = 1", null, null)
         }
         return rows?.use { generateSequence { if (it.moveToNext()) it.getLong(0) else null }.toList() }.orEmpty()
-            .map { MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY, it) }
+            .map { ContentUris.withAppendedId(images(), it) }
     }
 
     private companion object {
