@@ -36,7 +36,7 @@ import kotlin.math.roundToLong
 @Composable
 fun BrushCanvas(masks: Masks, painted: Painted, size: PhotoSize, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier = Modifier) {
     val area = zoom.area
-    val place = remember(area, zoom.now, masks.crop, size) { area?.let { PhotoPlace(it.place(zoom.now), masks.crop, size) } }
+    val place = remember(area, zoom.now, masks.crop, size) { area?.let { PhotoPlace(it.place(zoom.now), masks.crop, size, it.screen) } }
     fun now() = viewModel.state.value.masks
     val currentPlace by rememberUpdatedState(place)
     val currentZoom by rememberUpdatedState(zoom)
@@ -112,7 +112,13 @@ fun BrushCanvas(masks: Masks, painted: Painted, size: PhotoSize, zoom: PhotoZoom
     ) {
         if (place == null || !masks.placed) return@Canvas
         clipRect(place.place.left, place.place.top, place.place.right, place.place.bottom) {
-            outline(paths.map { (stroke, path) -> Line(place.onScreen(path), stroke.points.size == 1, stroke.size.toFloat() * place.scale, stroke.erase) })
+            outline(
+                paths.map { (stroke, path) ->
+                    val radius = stroke.size.toFloat() * place.scale
+                    if (stroke.points.size == 1) Line(null, place.toScreen(stroke.points[0]), radius, stroke.erase)
+                    else Line(place.onScreen(path, stroke.points, radius), Offset.Zero, radius, stroke.erase)
+                },
+            )
         }
         if (isCrossSeen) {
             cross.onScreen()?.let {
@@ -127,8 +133,8 @@ fun BrushCanvas(masks: Masks, painted: Painted, size: PhotoSize, zoom: PhotoZoom
 /** Finer than a pixel of any photo, and short to write: the engine gets all strokes each time. */
 private fun PhotoPlace.point(at: Offset) = beside(at).run { PhotoPoint((x * 1e5).roundToLong() / 1e5, (y * 1e5).roundToLong() / 1e5) }
 
-/** The middle of a stroke on the screen. */
-private class Line(val path: Path, val isDab: Boolean, val radius: Float, val erases: Boolean)
+/** The middle of a stroke on the screen; the [path] is null for a dab, which is only at one place. */
+private class Line(val path: Path?, val dab: Offset, val radius: Float, val erases: Boolean)
 
 /** The edge of what the [lines] cover together, each on top of those before it. */
 private fun DrawScope.outline(lines: List<Line>) {
@@ -147,7 +153,7 @@ private fun DrawScope.edge(lines: List<Line>, color: Color, outside: Float, insi
         when {
             radius <= 0 -> Unit
             // a line without a length is not drawn everywhere
-            line.isDab -> drawCircle(Color.Black, radius, line.path.getBounds().center, blendMode = blend)
+            line.path == null -> drawCircle(Color.Black, radius, line.dab, blendMode = blend)
             else -> drawPath(line.path, Color.Black, style = Stroke(2 * radius, cap = StrokeCap.Round, join = StrokeJoin.Round), blendMode = blend)
         }
     }

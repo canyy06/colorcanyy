@@ -170,7 +170,8 @@ private fun PartList(parts: List<MaskPart>, selected: Int, onSelect: (Int) -> Un
             val name = stringResource(kind.title)
             key(index) {
                 KindChip(
-                    if (index == 0 && part.op == MaskOp.Add) name else stringResource(R.string.mask_part, stringResource(part.op.title), name),
+                    // the engine takes the first one as it is, whatever it would do with others
+                    if (index == 0) name else stringResource(R.string.mask_part, stringResource(part.op.title), name),
                     kind, index == selected, { onSelect(index) },
                 )
             }
@@ -247,7 +248,7 @@ fun MaskCanvas(masks: Masks, size: PhotoSize, zoom: PhotoZoom, viewModel: Editor
 @Composable
 private fun HandleCanvas(masks: Masks, shape: MaskShape, size: PhotoSize, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier) {
     val area = zoom.area
-    val place = remember(area, zoom.now, masks.crop, size) { area?.let { PhotoPlace(it.place(zoom.now), masks.crop, size) } }
+    val place = remember(area, zoom.now, masks.crop, size) { area?.let { PhotoPlace(it.place(zoom.now), masks.crop, size, it.screen) } }
     /** For a finger or a key, which can be faster than what it did is shown. */
     fun now() = viewModel.state.value.masks
     val currentPlace by rememberUpdatedState(place)
@@ -360,9 +361,9 @@ private fun HandleCanvas(masks: Masks, shape: MaskShape, size: PhotoSize, zoom: 
         clipRect(place.place.left, place.place.top, place.place.right, place.place.bottom) {
             handles.forEachIndexed { index, handle ->
                 val along = handle.along ?: return@forEachIndexed
+                // longer than any photo
+                val (from, to) = place.cut(place.onScreen(handle.at - along * 4f), place.onScreen(handle.at + along * 4f)) ?: return@forEachIndexed
                 val line = Path().apply {
-                    // longer than any photo
-                    val (from, to) = place.onScreen(handle.at - along * 4f) to place.onScreen(handle.at + along * 4f)
                     moveTo(from.x, from.y)
                     lineTo(to.x, to.y)
                 }

@@ -2,6 +2,7 @@ package com.mertcan.colorcanyy.ui.editor
 
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RectF
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -9,6 +10,7 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -27,8 +29,8 @@ import kotlin.math.max
 /** Lengths on the photo are parts of its longer side. A [Path] on it has so many units for that, or its curves would be coarse. */
 private const val UNITS = 2000
 
-/** Where the whole photo is on the screen, of which the cropped one lies at [place]: turned, mirrored and larger than that. */
-class PhotoPlace(val place: Rect, private val crop: Crop, private val size: PhotoSize) {
+/** Where the whole photo is on the [screen], of which the cropped one lies at [place]: turned, mirrored and larger than that. */
+class PhotoPlace(val place: Rect, private val crop: Crop, private val size: PhotoSize, private val screen: Size) {
     private val long = max(size.width, size.height)
 
     /** The longer side of the whole photo in pixels of the screen. */
@@ -58,7 +60,48 @@ class PhotoPlace(val place: Rect, private val crop: Crop, private val size: Phot
         setPolyToPoly(floatArrayOf(0f, 0f, width, 0f, 0f, height), 0, floatArrayOf(origin.x, origin.y, right.x, right.y, below.x, below.y), 0, 3)
     }
 
-    fun onScreen(path: Path): Path = android.graphics.Path().also { path.asAndroidPath().transform(matrix, it) }.asComposePath()
+    private fun transformed(path: Path) = android.graphics.Path().also { path.asAndroidPath().transform(matrix, it) }
+
+    // when the photo is close, a line across it is many times as long as the screen, and some phones do not draw such a one at all
+    private fun android.graphics.Path.isTooLarge() = RectF().also { computeBounds(it, true) }.run { max(width(), height()) > 2 * screen.maxDimension }
+    private val near = Rect(Offset.Zero, screen).inflate(screen.maxDimension / 8)
+
+    /** An area; the edge of one that is much larger than the screen is a different one where that cannot be seen. */
+    fun onScreen(area: Path): Path = transformed(area).apply {
+        if (isTooLarge()) op(android.graphics.Path().apply { addRect(near.left, near.top, near.right, near.bottom, android.graphics.Path.Direction.CW) }, android.graphics.Path.Op.INTERSECT)
+    }.asComposePath()
+
+    /** The [line] through these [points], to be drawn with this [radius]. Without what is far from the screen, when it is long. */
+    fun onScreen(line: Path, points: List<PhotoPoint>, radius: Float): Path {
+        val all = transformed(line)
+        if (!all.isTooLarge()) return all.asComposePath()
+        val path = Path()
+        var last: Offset? = null
+        for ((from, to) in points.map(::toScreen).zipWithNext()) {
+            val (start, end) = cut(from, to, radius) ?: continue
+            if (start != last) path.moveTo(start.x, start.y)
+            path.lineTo(end.x, end.y)
+            last = end
+        }
+        return path
+    }
+
+    /** What of a line of this [radius] is on the screen or not far from it. */
+    fun cut(from: Offset, to: Offset, radius: Float = 0f): Pair<Offset, Offset>? {
+        val room = near.inflate(radius)
+        val way = to - from
+        var (start, end) = 0f to 1f
+        for ((at, by, bounds) in listOf(Triple(from.x, way.x, room.left..room.right), Triple(from.y, way.y, room.top..room.bottom))) {
+            if (by == 0f) {
+                if (at !in bounds) return null
+                continue
+            }
+            val (one, other) = (bounds.start - at) / by to (bounds.endInclusive - at) / by
+            start = maxOf(start, minOf(one, other))
+            end = minOf(end, maxOf(one, other))
+        }
+        return if (start > end) null else from + way * start to from + way * end
+    }
 }
 
 /** Through the [points], for [PhotoPlace.onScreen]. */

@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mertcan.colorcanyy.data.BRUSH_FEATHER
 import com.mertcan.colorcanyy.data.BRUSH_FLOW
@@ -225,7 +226,7 @@ class MaskTest : EditorOnScreen() {
     private fun radialHandles(): List<PointF> {
         val density = context.resources.displayMetrics.density
         val size = viewModel.size(masks.crop)
-        val place = photoIn(radialHelp).let { PhotoPlace(Rect(it.left, it.top, it.right, it.bottom), masks.crop, size) }
+        val place = photoIn(radialHelp).let { PhotoPlace(Rect(it.left, it.top, it.right, it.bottom), masks.crop, size, Size(it.width(), it.height())) }
         val shape = shape<RadialGradient>()
         // all of the photo is on the screen, and with it this side
         return shape.handles(size, shape.turnHandle(0, 40 * density / place.scale, size)).map { handle -> place.onScreen(handle.at).let { PointF(it.x, it.y) } }
@@ -542,6 +543,40 @@ class MaskTest : EditorOnScreen() {
         assertEquals(listOf(null, MaskKind.Radial), engineMasks().single().parts.map { it.shape.kind })
         val kinds = JSONObject(engine.execute(id, "develop.get", "{}")).getJSONArray("masks").getJSONObject(0).getJSONArray("components")
         assertEquals("luminanceRange", kinds.getJSONObject(0).getJSONObject("shape").getString("kind"))
+    }
+
+    /** A line across a photo that is close is so long that Android 9 did not draw it. */
+    @Test
+    fun theShapesAreDrawnOnAPhotoThatIsClose() {
+        open(Section.MaskShape, grey())
+        add("Linear gradient")
+        val photo = photoIn(linearHelp)
+        repeat(2) {
+            Screen.TwoFingers(photo.centerX() - 60 to photo.centerY(), photo.centerX() + 60 to photo.centerY()).run {
+                move(-340f, 340f)
+                liftFirst()
+                liftSecond()
+            }
+            SystemClock.sleep(400)
+        }
+        /** Each has a part of its edge that is level and goes through the middle of the photo, which is in the middle of the screen. */
+        fun awaitLine(shape: MaskShape, beside: Float) {
+            change { assertTrue(viewModel.moveShape(shape)) }
+            change { viewModel.endShape() }
+            awaitMasks(masks.all.size)
+            Screen.awaitThat("a white line of $shape") {
+                val screen = instrumentation.uiAutomation.takeScreenshot()?.copy(Bitmap.Config.ARGB_8888, false) ?: return@awaitThat null
+                true.takeIf { (-8..8).any { Color.blue(screen.getPixel((photo.centerX() + beside).toInt(), photo.centerY().toInt() + it)) > 230 } }
+            }
+        }
+        val ratio = WIDTH.toDouble() / HEIGHT
+        awaitLine(LinearGradient(PhotoPoint(0.5, 0.5), PhotoPoint(0.5, 0.9)), 150f)
+        add("Radial gradient")
+        awaitLine(RadialGradient(PhotoPoint(0.5, 0.5 + 1.5 * ratio), 1.5, 1.5, 0.0, 50.0), 60f)
+        add("Brush")
+        for (size in listOf(0.03, 0.25)) {
+            awaitLine(Painted(listOf(BrushStroke(listOf(PhotoPoint(0.01, 0.5 + size * ratio), PhotoPoint(0.99, 0.5 + size * ratio)), size, 50.0, 100.0))), 150f)
+        }
     }
 
     @Test

@@ -72,7 +72,7 @@ private val Source = setOf(SOURCE_X, SOURCE_Y)
 @Composable
 fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier = Modifier) {
     val area = zoom.area
-    val place = remember(area, zoom.now, retouch.crop, size) { area?.let { PhotoPlace(it.place(zoom.now), retouch.crop, size) } }
+    val place = remember(area, zoom.now, retouch.crop, size) { area?.let { PhotoPlace(it.place(zoom.now), retouch.crop, size, it.screen) } }
     /** For a finger, which can be faster than what it did is shown. */
     fun now() = viewModel.state.value.retouch
     val currentPlace by rememberUpdatedState(place)
