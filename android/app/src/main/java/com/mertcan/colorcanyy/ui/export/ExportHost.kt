@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
@@ -49,7 +50,11 @@ fun ExportHost(photo: PhotoInfo, viewModel: ExportViewModel, open: Boolean, snac
         result is ExportResult.Saved -> LaunchedEffect(result) {
             onClose()
             try {
-                val pressed = snackbars.showSnackbar(resources.getString(R.string.export_saved), resources.getString(R.string.show))
+                val pressed = snackbars.showSnackbar(
+                    message = resources.getString(R.string.export_saved),
+                    actionLabel = resources.getString(R.string.show),
+                    duration = SnackbarDuration.Long, // with an action it would stay for ever
+                )
                 if (pressed == SnackbarResult.ActionPerformed && !context.show(result.uri, result.mimeType)) {
                     snackbars.showSnackbar(resources.getString(R.string.error_generic))
                 }

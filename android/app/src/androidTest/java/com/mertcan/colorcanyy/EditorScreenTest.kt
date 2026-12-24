@@ -78,6 +78,14 @@ class EditorScreenTest {
         Screen.await("Saved to gallery")
     }
 
+    @Test
+    @SdkSuppress(minSdkVersion = 29)
+    fun theMessageGoesByItself() {
+        open()
+        saveToGallery()
+        Screen.awaitGone("Saved to gallery", timeout = 20_000)
+    }
+
     /** What turning the phone does: the photo is on the screen already and only gets sharper. */
     @Test
     fun aPhotoThatIsOpenIsNotOpenedAgainForAnotherSize() {
