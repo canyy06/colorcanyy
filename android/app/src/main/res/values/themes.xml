@@ -1,9 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <color name="smoke">#16181B</color>
+    <color name="paper">#F5F6F8</color>
 
     <!-- Only what shows before Compose draws; the app's own theme is in ui/theme/Theme.kt. -->
     <style name="Theme.ColorCanyy" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/smoke</item>
     </style>
+
+    <!-- The same for the light theme and for the system's, from Android 12: see MainActivity. -->
+    <style name="Theme.ColorCanyy.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
+    </style>
+    <style name="Theme.ColorCanyy.System" parent="Theme.ColorCanyy.Light" />
 </resources>

@@ -2,6 +2,7 @@ package com.mertcan.colorcanyy.ui.settings
 
 import android.content.SharedPreferences
 import androidx.annotation.StringRes
+import androidx.annotation.StyleRes
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -14,10 +15,10 @@ import com.mertcan.colorcanyy.ui.theme.Accent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-enum class ThemeChoice(@StringRes val label: Int) {
-    System(R.string.theme_system),
-    Light(R.string.theme_light),
-    Dark(R.string.theme_dark),
+enum class ThemeChoice(@StringRes val label: Int, @StyleRes val launch: Int) {
+    System(R.string.theme_system, R.style.Theme_ColorCanyy_System),
+    Light(R.string.theme_light, R.style.Theme_ColorCanyy_Light),
+    Dark(R.string.theme_dark, R.style.Theme_ColorCanyy),
 }
 
 /** How much of the editor the tools take: of the screen's height, or this width when the tools are beside the photo. */

@@ -1,6 +1,7 @@
 package com.mertcan.colorcanyy
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
@@ -21,6 +22,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.core.content.edit
+import androidx.core.content.res.use
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import androidx.core.view.children
@@ -278,6 +280,22 @@ class SettingsTest {
         }
     }
 
+    /** Before the app runs Android draws its window, by the theme that MainActivity gave it last. */
+    @Test
+    fun theFirstWindowLooksLikeTheApp() {
+        fun background(theme: ThemeChoice, night: Boolean) = context.createConfigurationContext(
+            Configuration().apply { uiMode = if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO },
+        ).run {
+            setTheme(theme.launch)
+            obtainStyledAttributes(intArrayOf(android.R.attr.windowBackground)).use { Color(it.getColor(0, 0)) }
+        }
+        for (night in listOf(true, false)) {
+            assertEquals(colorScheme(true, Accent.Amber).background, background(ThemeChoice.Dark, night))
+            assertEquals(colorScheme(false, Accent.Amber).background, background(ThemeChoice.Light, night))
+            assertEquals(colorScheme(night, Accent.Amber).background, background(ThemeChoice.System, night))
+        }
+    }
+
     /** The app itself, with its own settings. */
     @Test
     fun theWholeAppFollowsTheSettings() {
@@ -291,7 +309,7 @@ class SettingsTest {
                 scenario!!.onActivity {
                     val content = (it.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup).getChildAt(0)
                     // dark icons on a light screen; and no ticks while they are off
-                    now = WindowCompat.getInsetsController(it.window, it.window.decorView).isAppearanceLightStatusBars &&
+                    now = WindowCompat.getInsetsController(it.window, it.window.decorView).run { isAppearanceLightStatusBars && isAppearanceLightNavigationBars } &&
                         !content.isHapticFeedbackEnabled
                 }
                 true.takeIf { now == light }
