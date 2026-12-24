@@ -515,7 +515,8 @@ class EditorViewModel(
         cropping = open
         if (open) _state.update { it.copy(crop = it.crop ?: CropView()) }
         forgetBefore()
-        preview(draft = false)
+        // while the photo before its edits is made for the tool, the engine has no crop: the photo without the tool comes after it
+        if (open) preview(draft = false) else edits.add { preview(draft = false) }
     }
 
     /**

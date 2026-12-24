@@ -601,6 +601,32 @@ class EditingTest {
         assertEquals(before + 2, steps(id))
     }
 
+    /** Showing all of a cropped photo takes its crop away for a moment, also when the Crop tool is closed meanwhile. */
+    @Test
+    fun aPhotoLeavesTheCropToolWithItsCrop() {
+        val id = photo()
+        engine.setCrop(id, Crop(CropRect(0.0, 0.0, 0.5, 1.0)), CropEdit.Frame)
+        val viewModel = open(id)
+        onUi { viewModel.openCrop(true) }
+        viewModel.awaitState("the frame") { it.crop?.image != null && !it.loading }
+        val (reached, goOn) = CountDownLatch(1) to CountDownLatch(1)
+        beforePreview = {
+            if (it.before) {
+                reached.countDown()
+                goOn.await()
+            }
+        }
+        onUi { viewModel.compare(true) }
+        assertTrue(reached.await(8, TimeUnit.SECONDS))
+        onUi { viewModel.openCrop(false) }
+        Thread.sleep(500)
+        goOn.countDown()
+        runBlocking { edits.awaitEarlier() }
+        Thread.sleep(500)
+        val state = viewModel.awaitState("the photo") { !it.loading && it.crop == null }
+        assertEquals("half of it", listOf(30, 30, 40), listOf(state.full!!.width, state.image!!.width, state.image.height))
+    }
+
     private fun curve(id: ULong) = engineHas(id, "curve.lights") to engineHas(id, "curve.darks")
 
     /** It has no place of its own in the engine: the Curve section's lights and darks are what it moves. */
