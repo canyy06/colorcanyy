@@ -96,6 +96,10 @@ fun PhotoView(
         modifier
             .focusRing()
             .onKeyEvent { event ->
+                if (event.key in listOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter, Key.Spacebar)) {
+                    if (event.type == KeyEventType.KeyUp) zoom.toggle()
+                    return@onKeyEvent true
+                }
                 val change: () -> Boolean = when (event.key) {
                     Key.Plus, Key.Equals, Key.NumPadAdd -> ({ zoom.change(CLOSER) })
                     Key.Minus, Key.NumPadSubtract -> ({ zoom.change(1 / CLOSER) })

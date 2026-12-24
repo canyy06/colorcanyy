@@ -269,6 +269,11 @@ class ZoomTest : EditorOnScreen() {
 
         awaitZoom(fit).perform(AccessibilityAction.ACTION_FOCUS)
         Screen.awaitThat("the keyboard on the photo") { true.takeIf { Screen.find("photo.png")?.focused == true } }
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        awaitZoom(100)
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_SPACE)
+        awaitZoom(fit)
+        Screen.awaitThat("no detail") { true.takeIf { viewModel.state.value.detail == null } }
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_PLUS)
         val closer = awaitDetail()
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT)
