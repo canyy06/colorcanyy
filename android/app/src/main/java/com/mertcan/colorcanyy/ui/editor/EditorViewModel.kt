@@ -195,8 +195,9 @@ class EditorViewModel(
         _state.update { it.copy(photo = photo) }
     }
 
-    /** With every edit made before this call. Null when it could not be read, which is told as a notice. */
+    /** With every edit made before this call, the one that is held included. Null when it could not be read, which is told as a notice. */
     suspend fun history(): History? {
+        endDrag()
         edits.awaitEarlier()
         var history: History? = null
         attempt { history = it.history(photoId) }

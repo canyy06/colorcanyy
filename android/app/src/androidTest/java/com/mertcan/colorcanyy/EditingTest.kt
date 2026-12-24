@@ -26,7 +26,9 @@ import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -259,6 +261,18 @@ class EditingTest {
         assertFalse(moved)
         assertEquals(0.0, engineHas(id), 0.0)
         assertTrue("it moves again", onUi { viewModel.drag(EXPOSURE, 0.5).also { viewModel.endDrag() } })
+    }
+
+    /** Or its step would be missing from the list, and going back to another one would hit the wrong one. */
+    @Test
+    fun theHistoryHasTheEditThatIsStillHeld() {
+        val viewModel = open(photo())
+        onUi { viewModel.set("light.contrast", 10.0) }
+        onUi { viewModel.drag(EXPOSURE, 1.0) }
+        val pending = scope.async { withContext(Dispatchers.Main) { viewModel.history() } }
+        val history = checkNotNull(runBlocking { pending.await() })
+        assertEquals(EXPOSURE, history.labels.last())
+        assertEquals(history.labels.lastIndex, history.current)
     }
     /** The engine has such an edit and saves it later, so the slider stays where it is. */
     @Test
