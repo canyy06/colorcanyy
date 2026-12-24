@@ -40,6 +40,7 @@ import java.io.IOException
 import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -306,6 +307,29 @@ class ExporterTest {
             InstrumentationRegistry.getInstrumentation().runOnMainSync { viewModel.reset("color.saturation") }
             runBlocking { edits.awaitEarlier() }
         }
+    }
+
+    /** A render cannot be stopped, so one that nobody wants any more would only keep the next one waiting. */
+    @Test
+    fun anExportCancelledWhileItWaitsForTheEditsIsNotStarted() {
+        var exports = 0
+        val (exporter, id) = exporter {
+            object : EditorInterface by it {
+                override fun exportPhoto(photoId: ULong, settings: ExportSettings, outputDir: String, listener: ExportListener): ExportedFile {
+                    exports++
+                    return it.exportPhoto(photoId, settings, outputDir, listener)
+                }
+            }
+        }
+        val edit = CompletableDeferred<Unit>()
+        edits.add { edit.await() }
+        assertTrue(exporter.start(id, settings, ExportTarget.Gallery))
+        exporter.cancel(id)
+        edit.complete(Unit)
+        exporter.await { it == ExportState.Idle }
+        assertEquals(0, exports)
+        assertNothingLeft()
+        assertTrue(exporter.export(id, ExportTarget.Gallery) is ExportResult.Saved)
     }
 
     private fun editorViewModel(id: ULong): EditorViewModel {

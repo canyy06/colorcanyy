@@ -63,6 +63,7 @@ class Exporter(
         scope.launch(Dispatchers.IO) {
             val result = try {
                 edits.awaitEarlier()
+                if (!proceed()) throw EditorException.Cancelled("cancelled")
                 export(photoId, settings, target)
             } catch (_: EditorException.Cancelled) {
                 null
