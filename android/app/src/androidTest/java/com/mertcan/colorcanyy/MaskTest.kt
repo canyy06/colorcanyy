@@ -32,6 +32,7 @@ import com.mertcan.colorcanyy.data.PhotoPoint
 import com.mertcan.colorcanyy.data.PhotoSize
 import com.mertcan.colorcanyy.data.RadialGradient
 import com.mertcan.colorcanyy.data.addMask
+import com.mertcan.colorcanyy.data.addPart
 import com.mertcan.colorcanyy.data.flip
 import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.masks
@@ -1123,6 +1124,38 @@ class MaskTest : EditorOnScreen() {
         Screen.click("History")
         Screen.await("Delete shape")
         assertFalse("each step has a name: ${engine.history(id).labels}", Screen.nodes().any { "Edit" in it.texts })
+    }
+
+    /** The undo puts the deleted one back in front of the chosen one. */
+    @Test
+    fun theChosenShapeStaysTheChosenOneWhenAnotherComesBack() {
+        fun painted(x: Double) = Painted(listOf(BrushStroke(listOf(PhotoPoint(x, 0.5)), 0.05, 0.0, 100.0)))
+        open(Section.MaskShape, grey()) {
+            engine.addMask(id, MaskKind.Brush, painted(0.2))
+            for ((count, x) in listOf(1 to 0.4, 2 to 0.6)) engine.addPart(id, 1, count, MaskOp.Add, MaskKind.Brush, painted(x))
+            engine.addMask(id, MaskKind.Brush, painted(0.8))
+        }
+        fun awaitParts(count: Int) = Screen.awaitThat("$count parts") { true.takeIf { masks.mask?.parts?.size == count && masks.placed && engineMasks()[0].parts.size == count } }
+        awaitMasks(2)
+        change { viewModel.selectMask(1) }
+        awaitParts(3)
+        change { viewModel.selectMaskPart(0) }
+        change { viewModel.deleteMaskPart() }
+        awaitParts(2)
+        change { viewModel.selectMaskPart(0) }
+        change { viewModel.setErasing(true) }
+        change { viewModel.undo() }
+        awaitParts(3)
+        assertEquals(painted(0.4), masks.shape)
+        assertTrue("it is still the one to erase from", masks.erases)
+
+        // another mask starts with its last one
+        change { viewModel.selectMask(2) }
+        change { viewModel.selectMaskPart(0) }
+        change { viewModel.deleteMask() }
+        awaitParts(3)
+        assertEquals(painted(0.6), masks.shape)
+        assertFalse(masks.erasing)
     }
 
     @Test

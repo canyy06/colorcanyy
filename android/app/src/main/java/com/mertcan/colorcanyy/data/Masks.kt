@@ -187,7 +187,7 @@ data class Masks(
 
     /** Without the chosen part. The last one takes the mask along. */
     fun withoutPart() = (if (mask?.parts.orEmpty().size > 1) changed { it.copy(parts = it.parts.filterIndexed { index, _ -> index != partIndex }) } else withoutMask()).copy(erasing = false)
-    fun withoutMask() = copy(all = all.filter { it !== mask }, erasing = false)
+    fun withoutMask() = copy(all = all.filter { it !== mask }, chosenPart = null, erasing = false)
 
     fun renamed(id: Long, name: String) = copy(all = all.map { if (it.id == id) it.copy(name = ownName(id, name)) else it })
 
@@ -205,9 +205,14 @@ data class Masks(
     }
 
     /** As the engine has it now. */
-    fun reloaded(engine: Masks) = copy(all = engine.all, frame = engine.frame, placed = placed && frame == engine.frame).let {
+    fun reloaded(engine: Masks): Masks {
+        val read = copy(all = engine.all, frame = engine.frame, placed = placed && frame == engine.frame)
+        val (before, after) = mask?.parts.orEmpty() to read.mask?.takeIf { it.id == mask?.id }?.parts.orEmpty()
+        /** Where the chosen part is now: an undo can have brought one back in front of it. Null when it is not there. */
+        val part = if (after.size == before.size) partIndex else after.indexOf(before.getOrNull(partIndex)).takeIf { it >= 0 }
+        val next = read.copy(chosenPart = if (chosenPart == null || after.isEmpty()) null else part ?: chosenPart)
         // the switch goes where nothing is left to erase, and is not on when it comes back
-        it.copy(erasing = it.erases && it.mask?.id == mask?.id && it.partIndex == partIndex)
+        return next.copy(erasing = next.erases && next.partIndex == part)
     }
 }
 
