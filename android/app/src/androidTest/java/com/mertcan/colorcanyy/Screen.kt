@@ -181,7 +181,8 @@ object Screen {
         fun places() = nodes().map { it.bounds }
         val before = places()
         SystemClock.sleep(100)
-        true.takeIf { topWindow()?.isFocused == true && places() == before }
+        // Android 9 can have an empty list of windows for a while: then what it finds on the screen is all there is to go by
+        true.takeIf { topWindow()?.isFocused != false && before.isNotEmpty() && places() == before }
     }
 
     fun back(): Boolean {

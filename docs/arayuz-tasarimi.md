@@ -177,8 +177,15 @@ Arayüzde sabit sayı yazılmaz.
 - **Üst çubuktaki Önce/Sonra düğmesi:** dokununca karşılaştırma açılıp kapanır (TalkBack kullanıcıları için de erişilebilir yol).
   Açıkken herhangi bir düzenleme yapılırsa kendiliğinden kapanır. Önce görüntüsü kırpmayı geri almaz, iki görüntü üst üste oturur
   (Mert, 2026-12-24).
-- **Yakınlaştırma:** iki parmakla 1×–8×. Çift dokunma: sığdır ↔ dokunulan noktada %100 (`region_job` ile tam ayrıntı).
-  Yakınlaşmışken tek parmak kaydırır. Fırça ve rötuş araçlarında tek parmak boyadığı için kaydırma iki parmakla yapılır.
+- **Yakınlaştırma:** iki parmakla 1×–8×; %100'ü 8×'ten ileride olan çok büyük fotoğrafta %100'e kadar. Çift dokunma: sığdır ↔ dokunulan
+  noktada %100. %100 ekrana sığmış hâlin 1,5 katından yakın değilse 2×'e gider.
+  - Ekrandaki parça, fotoğraf durduktan 0,15 saniye sonra köprüden tam ayrıntıyla istenir (`renderRegion`). Gelene kadar eldeki önizleme
+    büyütülmüş hâlde durur, ekran hiç boş kalmaz. Slider sürüklenirken yeni parça istenmez; taslak büyütülerek gösterilir.
+  - Bellek yetmediği için ayrıntı eksik geldiyse (`reduced`) sağ üstte EN "Not all detail fits in memory right now" / TR "Ayrıntının
+    tamamı şu an belleğe sığmıyor" yazar.
+  - Kırp aracına geçince ve fotoğrafın boyutu değişince (kırpma, geri alma) sığdırılmış hâle döner. Önce/sonra yakınken de çalışır.
+  - Klavyede + ve − ile oklar, TalkBack'te çift dokunma ve taşıma eylemleri aynı işi görür; yakınlık yüzde olarak okunur.
+  - Yakınlaşmışken tek parmak kaydırır. Fırça ve rötuş araçlarında tek parmak boyadığı için kaydırma iki parmakla yapılır.
 - **Geri al / yinele:** üst çubukta; yapılacak bir şey yoksa pasiftir. Her fotoğrafın kendi geçmişi vardır: geri al, yinele ve Geçmiş
   yalnızca açık fotoğrafın adımlarında çalışır. Başka bir fotoğrafa geçip geri dönünce o fotoğrafın geçmişi kaldığı yerden devam eder;
   bir fotoğrafta geri almak başka bir fotoğrafı asla değiştirmez. Motor bu geçmişi fotoğraf başına katalogda tutar; düğmeler
@@ -311,6 +318,7 @@ slider'ları durur; bunlar hem hassas ayar hem de erişilebilir yoldur. En altta
 - **Keskinlik:** Miktar (0–150), Yarıçap (0,5–3,0), Detay, Maskeleme.
 - **Gürültü:** Parlaklık gürültüsü: Miktar, Detay, Kontrast. Renk gürültüsü: Miktar, Detay, Yumuşaklık.
 - Panelin üstünde ipucu ve düğme: EN "Judge detail at 100%" + "Zoom to 100%" / TR "Ayrıntıyı %100'de değerlendir" + "%100'e yakınlaştır".
+  %100'deyken düğme "Zoom to fit" / "Ekrana sığdır" olur. Ekrandan küçük fotoğrafta ikisi de görünmez.
 
 ### 4.7 Maske
 

@@ -58,7 +58,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.toSize
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.ui.focusRing
 import com.mertcan.colorcanyy.ui.theme.Spacing
@@ -96,15 +95,17 @@ fun Size.fitting(width: Int, height: Int): Rect {
 }
 
 /**
- * Asks for a point of the [image], which is shown behind this as large as fits. A finger looks for it with a magnifier and
+ * Asks for a point of the [image], which is shown behind this where [zoom] puts it, and stays there. A finger looks for it with a magnifier and
  * takes it when it lifts; beside the photo it takes none. A keyboard moves it with the arrows and takes it with Enter.
  */
 @Composable
-fun PointPicker(image: Bitmap, onPick: (x: Double, y: Double) -> Unit, modifier: Modifier = Modifier) {
+fun PointPicker(image: Bitmap, zoom: PhotoZoom, onPick: (x: Double, y: Double) -> Unit, modifier: Modifier = Modifier) {
     val pick by rememberUpdatedState(onPick)
-    val shown by rememberUpdatedState(image)
+    val currentZoom by rememberUpdatedState(zoom)
+    /** What of the photo is on the screen. */
+    val visible = zoom.area?.visible(zoom.now) ?: Rect(0f, 0f, 1f, 1f)
     /** On the photo, from 0 to 1. */
-    var at by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
+    var at by remember { mutableStateOf(visible.center) }
     var touched by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
@@ -112,7 +113,8 @@ fun PointPicker(image: Bitmap, onPick: (x: Double, y: Double) -> Unit, modifier:
     LaunchedEffect(Unit) { focus.requestFocus() }
 
     fun move(x: Int, y: Int, by: Float) {
-        at = Offset((at.x + x * by).coerceIn(0f, 1f), (at.y + y * by).coerceIn(0f, 1f))
+        val step = by / zoom.now.scale
+        at = Offset((at.x + x * step).coerceIn(visible.left, visible.right), (at.y + y * step).coerceIn(visible.top, visible.bottom))
     }
     fun take() = pick(at.x.toDouble(), at.y.toDouble())
     val help = stringResource(R.string.pick_neutral_help)
@@ -156,7 +158,7 @@ fun PointPicker(image: Bitmap, onPick: (x: Double, y: Double) -> Unit, modifier:
                 }
                 .pointerInput(Unit) {
                     awaitEachGesture {
-                        val photo = size.toSize().fitting(shown.width, shown.height)
+                        val photo = currentZoom.run { area?.place(now) } ?: return@awaitEachGesture
                         fun look(position: Offset) {
                             touched = photo.contains(position)
                             if (touched) at = Offset((position.x - photo.left) / photo.width, (position.y - photo.top) / photo.height)
@@ -181,11 +183,11 @@ fun PointPicker(image: Bitmap, onPick: (x: Double, y: Double) -> Unit, modifier:
                 },
         ) {
             if (!touched && !(focused && byKeyboard)) return@Canvas
-            val photo = size.fitting(image.width, image.height)
+            val photo = zoom.area?.place(zoom.now) ?: return@Canvas
             val point = Offset(photo.left + at.x * photo.width, photo.top + at.y * photo.height)
             magnifier(point, accent) { middle ->
-                val zoom = photo.width / image.width * MAGNIFIED
-                val shown = Size(image.width * zoom, image.height * zoom)
+                val magnified = photo.width / image.width * maxOf(1.5f, MAGNIFIED / zoom.now.scale)
+                val shown = Size(image.width * magnified, image.height * magnified)
                 drawImage(
                     pixels,
                     dstOffset = IntOffset((middle.x - at.x * shown.width).roundToInt(), (middle.y - at.y * shown.height).roundToInt()),

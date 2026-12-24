@@ -1,0 +1,131 @@
+package com.mertcan.colorcanyy
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.data.EditQueue
+import com.mertcan.colorcanyy.data.EditorHost
+import com.mertcan.colorcanyy.data.Exporter
+import com.mertcan.colorcanyy.data.Gallery
+import com.mertcan.colorcanyy.data.Thumbnails
+import com.mertcan.colorcanyy.data.history
+import com.mertcan.colorcanyy.data.sliders
+import com.mertcan.colorcanyy.engine.Editor
+import com.mertcan.colorcanyy.engine.EditorInterface
+import com.mertcan.colorcanyy.engine.RegionImage
+import com.mertcan.colorcanyy.engine.RegionRequest
+import com.mertcan.colorcanyy.ui.editor.EditorScreen
+import com.mertcan.colorcanyy.ui.editor.EditorViewModel
+import com.mertcan.colorcanyy.ui.editor.Section
+import com.mertcan.colorcanyy.ui.export.ExportViewModel
+import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+
+/** The editing screen on a photo in the real engine. */
+abstract class EditorOnScreen {
+    protected val instrumentation = InstrumentationRegistry.getInstrumentation()
+    protected val context = instrumentation.targetContext
+    protected val dir = File(context.filesDir, "photo-tools-test").apply {
+        deleteRecursively()
+        mkdirs()
+    }
+    protected val engine = Editor.open(dir.path, (4L shl 30).toULong())
+    /** Runs before a part of a photo is rendered. */
+    @Volatile
+    protected var beforeRegion: () -> Unit = {}
+    protected val regions = CopyOnWriteArrayList<RegionRequest>()
+    protected val host = EditorHost {
+        object : EditorInterface by engine {
+            override fun renderRegion(request: RegionRequest): RegionImage {
+                regions += request
+                beforeRegion()
+                return engine.renderRegion(request)
+            }
+        }
+    }
+    protected val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    protected val edits = EditQueue(scope)
+    protected var scenario: ActivityScenario<MainActivity>? = null
+    protected var sections by mutableStateOf(emptyList<Section>())
+    protected var id = 0uL
+    protected var left = false
+    protected lateinit var viewModel: EditorViewModel
+
+    @After
+    fun close() {
+        scenario?.close()
+        engine.close()
+        dir.deleteRecursively()
+    }
+
+    /** Left half warm, right half cold, neither far from grey. */
+    protected fun halves(width: Int = 300, height: Int = 200) = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+        eraseColor(Color.rgb(150, 130, 112))
+        for (x in width / 2 until width) for (y in 0 until height) setPixel(x, y, Color.rgb(112, 130, 150))
+    }
+
+    protected fun open(section: Section, photo: Bitmap = halves(), prepare: () -> Unit = {}) {
+        sections = listOf(section)
+        val source = File(dir, "photo.png")
+        source.outputStream().use { photo.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        id = runBlocking { host.call { it.importPhoto(source.path) } }.photo.id
+        prepare()
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits)
+        show()
+    }
+
+    protected fun show(textSize: Float = 1f) {
+        val exports = ExportViewModel(id, Exporter(scope, host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) })
+        scenario!!.onActivity {
+            it.setContent {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, textSize)) {
+                    ColorCanyyTheme { EditorScreen(viewModel, exports, sections, onSections = { sections = it }, onBack = { left = true }) }
+                }
+            }
+        }
+        // it asks for the photo once it has been drawn: a button pressed before belongs to the last one
+        Screen.awaitThat("the photo") { true.takeIf { viewModel.state.value.opened } }
+    }
+
+    protected fun value(control: String) = engine.sliders(id).getValue(control).value
+    protected fun steps() = (engine.history(id).labels.size - 1).coerceAtLeast(0)
+
+    protected fun awaitValue(control: String, value: Double) =
+        Screen.awaitThat("$control at $value, it is at ${value(control)}") { true.takeIf { value(control) == value && viewModel.state.value.controls[control]?.value == value } }
+
+    protected fun set(control: String, value: Double) {
+        instrumentation.runOnMainSync { viewModel.set(control, value) }
+        awaitValue(control, value)
+    }
+
+    /** The button named [name] once it can be pressed, or cannot. */
+    protected fun awaitButton(name: String, enabled: Boolean = true) =
+        Screen.awaitThat("$name, enabled: $enabled, ${engine.history(id)}") { Screen.find(name)?.control()?.takeIf { it.enabled == enabled } }
+
+    /** Where the photo is on the screen: as large as fits, in the middle of what [name] covers. */
+    protected fun photoIn(name: String): android.graphics.RectF {
+        Screen.await(name)
+        Screen.awaitStill()
+        val area = Screen.await(name).bounds
+        val image = viewModel.state.value.image!!
+        val scale = minOf(area.width().toFloat() / image.width, area.height().toFloat() / image.height)
+        val (width, height) = image.width * scale to image.height * scale
+        return android.graphics.RectF(0f, 0f, width, height).apply { offset(area.exactCenterX() - width / 2, area.exactCenterY() - height / 2) }
+    }
+}

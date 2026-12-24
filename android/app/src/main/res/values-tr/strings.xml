@@ -117,6 +117,13 @@
     <string name="redone">Yinelendi</string>
     <string name="compare">Önce ve sonra</string>
     <string name="before">Önce</string>
+    <string name="zoom_state">Yakınlaştırma %%%1$d</string>
+    <string name="zoom_in">Yakınlaştır</string>
+    <string name="zoom_out">Uzaklaştır</string>
+    <string name="zoom_fit">Ekrana sığdır</string>
+    <string name="zoom_full">%100\'e yakınlaştır</string>
+    <string name="detail_hint">Ayrıntıyı %100\'de değerlendir</string>
+    <string name="detail_reduced">Ayrıntının tamamı şu an belleğe sığmıyor</string>
     <string name="copy_settings">Ayarları kopyala</string>
     <string name="paste_settings">Ayarları yapıştır</string>
     <string name="history">Geçmiş</string>

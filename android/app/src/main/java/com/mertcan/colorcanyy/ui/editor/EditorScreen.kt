@@ -1,11 +1,7 @@
 package com.mertcan.colorcanyy.ui.editor
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,14 +35,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -97,6 +88,7 @@ fun EditorScreen(
     var picking by rememberSaveable { mutableStateOf(false) }
     /** What was done to the photo, for a screen reader that is not at it. */
     var said by remember { mutableStateOf("") }
+    val zoom = rememberPhotoZoom(state.full)
     val say = { text: String -> said = if (text == said) "$text\u00A0" else text } // the same words again would be no change
     LaunchedEffect(said) {
         delay(3000)
@@ -179,7 +171,10 @@ fun EditorScreen(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) { padding ->
         val section = sections.lastOrNull() ?: Section.Light
-        LaunchedEffect(viewModel, section == Section.Crop) { viewModel.openCrop(section == Section.Crop) }
+        LaunchedEffect(viewModel, section == Section.Crop) {
+            viewModel.openCrop(section == Section.Crop)
+            if (section == Section.Crop) zoom.reset()
+        }
         LaunchedEffect(section) { if (section != Section.Color) picking = false }
         BackHandler(picking) { picking = false }
         val (help, picked) = stringResource(R.string.pick_neutral_help) to stringResource(R.string.neutral_picked)
@@ -195,6 +190,7 @@ fun EditorScreen(
                 state.blackAndWhite, chosen = chosen[section] ?: 0, onChosen = { chosen = chosen + (section to it) },
                 above = {
                     if (section == Section.Crop) CropRatios(state.crop, viewModel, say)
+                    if (section.tool == Tool.Detail) DetailHeader(zoom, say)
                     if (section == Section.Color) {
                         Box(Modifier.padding(horizontal = Spacing.medium)) {
                             SwitchRow(R.string.black_and_white, state.blackAndWhite, enabled = state.opened, onChange = viewModel::setBlackAndWhite)
@@ -218,7 +214,7 @@ fun EditorScreen(
                         // a color wheel and room to scroll beside it at least
                         val width = min(size.width, (maxWidth / 2).coerceAtLeast(160.dp))
                         Row {
-                            Photo(state, snackbars, viewModel, guides, onPick, Modifier.weight(1f).fillMaxHeight())
+                            Photo(state, snackbars, viewModel, guides, zoom, onPick, Modifier.weight(1f).fillMaxHeight())
                             panel(Modifier.width(width).fillMaxHeight())
                         }
                     }
@@ -231,7 +227,7 @@ fun EditorScreen(
                         // two sliders under the section buttons at least
                         val height = (screen * size.heightShare).coerceAtLeast(200.dp).coerceAtMost(maxHeight / 2)
                         Column {
-                            Photo(state, snackbars, viewModel, guides, onPick, Modifier.weight(1f).fillMaxWidth())
+                            Photo(state, snackbars, viewModel, guides, zoom, onPick, Modifier.weight(1f).fillMaxWidth())
                             panel(Modifier.height(height).fillMaxWidth())
                         }
                     }
@@ -269,52 +265,48 @@ private fun Photo(
     snackbars: SnackbarHostState,
     viewModel: EditorViewModel,
     guides: Guides,
+    zoom: PhotoZoom,
     /** Takes a point of the photo, from 0 to 1, while one is asked for. */
     onPick: ((x: Double, y: Double) -> Unit)?,
     modifier: Modifier,
 ) {
+    val part = zoom.takeIf { it.isClose }?.run { area?.part(now) }
+    LaunchedEffect(viewModel, part) { viewModel.look(part) }
     Box(
-        modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).onSizeChanged { viewModel.fit(it.width, it.height) },
+        modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).onSizeChanged {
+            viewModel.fit(it.width, it.height)
+            zoom.fit(it.width, it.height)
+        },
         contentAlignment = Alignment.Center,
     ) {
         val (crop, uncropped) = state.crop?.crop to state.crop?.image
         val hasFrame = crop != null && uncropped != null
         val before = state.before?.takeIf { state.comparing && it.whole == hasFrame }?.image
+        val detail = if (before == null) state.detail else state.detailBefore
         if (crop != null && uncropped != null) {
             CropFrame(
                 before ?: uncropped, crop, viewModel.size(crop), guides, moving = state.crop?.straightening == true,
                 onMove = { gesture, change -> viewModel.moveCrop(CropEdit.Frame, gesture, change) }, onEnd = { viewModel.endCrop(CropEdit.Frame) }, Modifier.fillMaxSize(),
             )
         } else state.image?.let {
-            Image((before ?: it).asImageBitmap(), state.photo?.fileName, Modifier.fillMaxSize().comparedWhileHeld(viewModel), contentScale = ContentScale.Fit)
-            if (onPick != null) PointPicker(it, onPick, Modifier.fillMaxSize())
+            var held by remember { mutableStateOf(false) }
+            PhotoView(
+                before ?: it, detail, state.photo?.fileName, zoom,
+                onHold = { holds ->
+                    // switched on by the button in the top bar, it stays on
+                    val changes = if (holds) !state.comparing else held
+                    held = holds && changes
+                    if (changes) viewModel.compare(holds)
+                },
+                Modifier.fillMaxSize(),
+            )
+            if (onPick != null) PointPicker(it, zoom, onPick, Modifier.fillMaxSize())
         }
         if (state.loading && !state.opened) Loading(isRaw = state.photo?.isRaw == true)
-        if ((state.loading && state.opened) || (state.comparing && before == null)) Refreshing(Modifier.align(Alignment.TopCenter))
+        if ((state.loading && state.opened) || (state.comparing && before == null) || state.detailing) Refreshing(Modifier.align(Alignment.TopCenter))
         if (before != null) PhotoNote(stringResource(R.string.before), Modifier.align(Alignment.TopStart), announced = true)
+        if (detail?.reduced == true && !hasFrame) PhotoNote(stringResource(R.string.detail_reduced), Modifier.align(Alignment.TopEnd), announced = true)
         SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter))
-    }
-}
-
-/** For as long as a finger rests on the photo. The button in the top bar does the same for good, and stays as it is. */
-@Composable
-private fun Modifier.comparedWhileHeld(viewModel: EditorViewModel): Modifier {
-    val haptics = LocalHapticFeedback.current
-    return pointerInput(viewModel) {
-        awaitEachGesture {
-            val finger = awaitFirstDown()
-            if (awaitLongPressOrCancellation(finger.id) == null || viewModel.state.value.comparing) return@awaitEachGesture
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            viewModel.compare(true)
-            try {
-                do {
-                    val event = awaitPointerEvent()
-                    event.changes.forEach { it.consume() }
-                } while (event.changes.any { it.pressed })
-            } finally {
-                viewModel.compare(false)
-            }
-        }
     }
 }
 

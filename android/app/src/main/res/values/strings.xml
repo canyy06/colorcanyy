@@ -128,6 +128,13 @@
     <string name="redone">Redone</string>
     <string name="compare">Before and after</string>
     <string name="before">Before</string>
+    <string name="zoom_state">Zoom %1$d%%</string>
+    <string name="zoom_in">Zoom in</string>
+    <string name="zoom_out">Zoom out</string>
+    <string name="zoom_fit">Zoom to fit</string>
+    <string name="zoom_full">Zoom to 100%</string>
+    <string name="detail_hint">Judge detail at 100%</string>
+    <string name="detail_reduced">Not all detail fits in memory right now</string>
     <string name="copy_settings">Copy settings</string>
     <string name="paste_settings">Paste settings</string>
     <string name="history">History</string>

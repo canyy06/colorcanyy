@@ -2,6 +2,7 @@ package com.mertcan.colorcanyy.ui.editor
 
 import android.graphics.Bitmap
 import androidx.annotation.StringRes
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mertcan.colorcanyy.R
@@ -47,20 +48,35 @@ import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.EditorInterface
 import com.mertcan.colorcanyy.engine.PhotoInfo
 import com.mertcan.colorcanyy.engine.PreviewRequest
+import com.mertcan.colorcanyy.engine.RegionRequest
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class EditorState(
     val photo: PhotoInfo? = null,
     /** The thumbnail until the preview is there. */
     val image: Bitmap? = null,
+    /** The size the photo of [image] has with all of its pixels. Null until the preview is there. */
+    val full: IntSize? = null,
+    /** More of a photo that is zoomed in. It goes with the [image], or with [before]. */
+    val detail: Detail? = null,
+    val detailBefore: Detail? = null,
+    val detailing: Boolean = false,
     /** The photo before its edits is wanted instead: until it is there the other one stays. */
     val comparing: Boolean = false,
     val before: Before? = null,
@@ -99,6 +115,14 @@ data class CropView(
 
 /** The photo as it was added, in the crop it has now, or [whole] while the Crop tool shows all of it. */
 class Before(val image: Bitmap, val whole: Boolean)
+
+/** The photo between these edges, from 0 to 1, with more in it than the preview has; made for [part] after so many edits. */
+class Detail(
+    val image: Bitmap, val left: Double, val top: Double, val right: Double, val bottom: Double,
+    /** Not all there is: it would not have fit in memory. */
+    val reduced: Boolean,
+    val part: Part, val edit: Int,
+)
 
 /** Not a data class: the same words again are a new message. */
 class Done(@StringRes val text: Int)
@@ -165,7 +189,13 @@ class EditorViewModel(
 
     private var beforeJob: Job? = null
 
+    /** What is on the screen of a photo that is zoomed in; null while all of it is. */
+    private val part = MutableStateFlow<Part?>(null)
+
     init {
+        viewModelScope.launch {
+            combine(part, request.filterNotNull(), state.map { it.comparing }.distinctUntilChanged(), ::Triple).collectLatest { (part, request, before) -> showDetail(part, request, before) }
+        }
         viewModelScope.launch { request.filterNotNull().collect { render(it) } }
     }
 
@@ -174,6 +204,50 @@ class EditorViewModel(
         if (width <= 0 || height <= 0) return
         val last = request.getAndUpdate { it?.copy(width = width, height = height) ?: Request(width, height) }
         if (last?.width != width || last.height != height) forgetBefore()
+    }
+
+    /** The photo is zoomed in, and [part] of it is on the screen. */
+    fun look(part: Part?) {
+        this.part.value = part
+    }
+
+    /**
+     * Once the photo rests, the part of it that is on the screen comes with all of its detail; until then the preview is there,
+     * enlarged. A started one cannot be stopped and is shown even when the photo has moved on, but not when it was edited.
+     */
+    private suspend fun showDetail(part: Part?, request: Request, before: Boolean) {
+        if (part == null) return _state.update { it.copy(detail = null, detailBefore = null) }
+        // while a slider is dragged the processor is needed for the drafts
+        if (request.draft) return
+        delay(150)
+        val loaded = state.first { !it.loading }
+        val shown = if (before) loaded.detailBefore else loaded.detail
+        if (shown?.part == part && shown.edit == request.edit) return
+        // the preview has it all already
+        if (loaded.full.let { it == null || it.width <= (loaded.image?.width ?: 0) }) return
+        // meanwhile the photo can be without its crop
+        edits.awaitEarlier()
+        if (cropping || drag != null) return
+        withContext(NonCancellable) {
+            _state.update { it.copy(detailing = true) }
+            try {
+                val size = RegionRequest(photoId, part.left, part.top, part.right, part.bottom, part.width.toUInt(), part.height.toUInt(), before)
+                val detail = editor.call { it.renderRegion(size).run { Detail(image.toBitmap(), left, top, right, bottom, reduced, part, request.edit) } }
+                _state.update {
+                    when {
+                        this@EditorViewModel.request.value?.edit != request.edit || this@EditorViewModel.part.value == null -> it
+                        before -> it.copy(detailBefore = detail)
+                        else -> it.copy(detail = detail)
+                    }
+                }
+            } catch (_: EditorException.InvalidRequest) {
+                // the photo is gone, which its preview tells
+            } catch (e: EditorException) {
+                _state.update { it.copy(notice = e) }
+            } finally {
+                _state.update { it.copy(detailing = false) }
+            }
+        }
     }
 
     /** Shows the photo before its edits until this is turned off or something is edited. The crop stays: the two lie on each other. */
@@ -206,7 +280,7 @@ class EditorViewModel(
     private fun forgetBefore() {
         beforeJob?.cancel()
         beforeJob = null
-        _state.update { it.copy(before = null) }
+        _state.update { it.copy(before = null, detailBefore = null) }
         if (state.value.comparing) renderBefore()
     }
 
@@ -621,8 +695,9 @@ class EditorViewModel(
             // half the size is enough for what moves
             val scale = if (request.draft) 2 else 1
             val size = PreviewRequest(photoId, request.width.dividedBy(scale), request.height.dividedBy(scale), request.draft)
-            val image = editor.call { it.renderPreview(size).toBitmap() }
-            _state.update { it.copy(image = image, opened = true, loading = false, error = null, crop = it.crop.takeIf { cropping }) }
+            val (image, photo) = editor.call { it.renderPreview(size).toBitmap() to it.photo(photoId) }
+            val full = IntSize(photo.outputWidth.toInt(), photo.outputHeight.toInt())
+            _state.update { it.copy(image = image, full = full, detail = it.detail?.takeIf { it.edit == request.edit }, opened = true, loading = false, error = null, crop = it.crop.takeIf { cropping }) }
         } catch (_: EditorException.InvalidRequest) {
             // the size is never what is wrong, see fit()
             _state.update { it.copy(loading = false, gone = true) }
