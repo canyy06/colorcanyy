@@ -15,7 +15,7 @@ import org.junit.runner.RunWith
 class TransferBenchmark {
     @Test
     fun rgbaFromRustToBitmap() {
-        for ((width, height) in listOf(1920 to 1080, 1080 to 2400)) {
+        for ((width, height) in listOf(1920 to 1080, 1080 to 2400, 540 to 1200)) {
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val bridge = mutableListOf<Double>()
             val copy = mutableListOf<Double>()

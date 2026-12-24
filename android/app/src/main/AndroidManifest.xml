@@ -22,9 +22,11 @@
             </intent-filter>
         </activity>
 
-        <!-- A library's hook for adb tools. Only the launcher activity may be reachable from outside the app. -->
+        <!-- A library's hook for adb tools. Only the launcher activity may be reachable from outside the app.
+             Lint looks for the class of a node that is being removed, which is not on the compile classpath. -->
         <receiver
             android:name="androidx.profileinstaller.ProfileInstallReceiver"
+            tools:ignore="MissingClass"
             tools:node="remove" />
     </application>
 </manifest>
