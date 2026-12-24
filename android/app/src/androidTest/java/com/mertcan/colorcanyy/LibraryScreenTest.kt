@@ -85,6 +85,25 @@ class LibraryScreenTest {
         assertNull(Screen.nodes().flatMap { it.texts }.firstOrNull { it.startsWith("Remove ") })
     }
 
+    /** Trying again must show, or a second failure looks as if the button did nothing. */
+    @Test
+    fun aLibraryThatStaysClosedSaysSoEachTime() {
+        val busy = "Your library is busy. Try again in a moment."
+        val second = CountDownLatch(1)
+        var tries = 0
+        host = EditorHost {
+            if (++tries > 1) second.await()
+            throw EditorException.LibraryInUse("busy")
+        }
+        viewModel = newViewModel()
+        launch()
+        assertEquals("announced", true, Screen.await(busy).live)
+        Screen.await("Try again").click()
+        Screen.awaitGone(busy)
+        second.countDown()
+        Screen.await(busy)
+    }
+
     /** Or TalkBack reads out every photo of a long import. */
     @Test
     fun theProgressIsAnnouncedOnce() {

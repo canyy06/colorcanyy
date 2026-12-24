@@ -96,7 +96,7 @@ fun LibraryScreen(viewModel: LibraryViewModel, thumbnails: Thumbnails, onOpenPho
     ) { padding ->
         Box(Modifier.fillMaxSize()) {
             when {
-                state.error != null && photos == null -> Message(stringResource(checkNotNull(state.error).text), R.string.try_again, viewModel::refresh)
+                state.error != null && photos == null -> Message(stringResource(checkNotNull(state.error).text), R.string.try_again, viewModel::refresh, announce = true)
                 photos == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 photos.isEmpty() && state.importing == null -> Message(stringResource(R.string.library_empty), R.string.library_add, addPhotos)
                 else -> PhotoGrid(
@@ -197,7 +197,7 @@ private fun PhotoGrid(
 }
 
 @Composable
-private fun Message(message: String, @StringRes action: Int, onAction: () -> Unit) {
+private fun Message(message: String, @StringRes action: Int, onAction: () -> Unit, announce: Boolean = false) {
     Column(
         modifier = Modifier.fillMaxSize().padding(Spacing.large),
         verticalArrangement = Arrangement.spacedBy(Spacing.medium, Alignment.CenterVertically),
@@ -205,6 +205,7 @@ private fun Message(message: String, @StringRes action: Int, onAction: () -> Uni
     ) {
         Text(
             message,
+            modifier = if (announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
