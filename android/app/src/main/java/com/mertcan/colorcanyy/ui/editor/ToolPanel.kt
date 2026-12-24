@@ -1,10 +1,15 @@
 package com.mertcan.colorcanyy.ui.editor
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -21,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -65,10 +72,20 @@ fun ToolPanel(section: Section, controls: Map<String, Control>, actions: SliderA
     Column(modifier) {
         val sections = section.tool.sections
         if (sections.size > 1) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = Spacing.medium, vertical = Spacing.small)) {
-                sections.forEachIndexed { index, it ->
-                    SegmentedButton(it == section, { onSection(it) }, SegmentedButtonDefaults.itemShape(index, sections.size)) {
-                        Text(stringResource(it.label))
+            BoxWithConstraints(Modifier.padding(horizontal = Spacing.medium, vertical = Spacing.small)) {
+                // as wide as the panel, or as its words need: with large text it scrolls
+                SingleChoiceSegmentedButtonRow(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth)) {
+                    sections.forEachIndexed { index, it ->
+                        val view = remember { BringIntoViewRequester() }
+                        var width by remember { mutableIntStateOf(0) }
+                        // again when the check mark has made it wider
+                        if (it == section) LaunchedEffect(width) { view.bringIntoView() }
+                        SegmentedButton(
+                            it == section, { onSection(it) }, SegmentedButtonDefaults.itemShape(index, sections.size),
+                            Modifier.bringIntoViewRequester(view).onSizeChanged { size -> width = size.width },
+                        ) {
+                            Text(stringResource(it.label), maxLines = 1, softWrap = false)
+                        }
                     }
                 }
             }

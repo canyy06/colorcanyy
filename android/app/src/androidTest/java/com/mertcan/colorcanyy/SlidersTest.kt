@@ -399,4 +399,31 @@ class SlidersTest {
             true.takeIf { rects.any { it.contains(handle) } }
         }
     }
+
+    /** Half of a split screen is wider than high too, and text can be twice as large. */
+    @Test
+    fun theSectionsKeepTheirWordsWhole() {
+        sections = listOf(Section.Effects)
+        open(slider = "Texture")
+        for ((width, height, font) in listOf(Triple(411, 350, 1f), Triple(360, 640, 2f))) {
+            scenario!!.onActivity {
+                it.setContent {
+                    ColorCanyyTheme {
+                        CompositionLocalProvider(LocalDensity provides Density(density, font)) {
+                            Box(Modifier.size(width.dp, height.dp)) { EditorScreen(viewModel, exports, sections, onSections = { sections = it }, onBack = {}) }
+                        }
+                    }
+                }
+            }
+            for ((word, section) in listOf("Basic" to Section.Effects, "Vignette" to Section.Vignette, "Grain" to Section.Grain)) {
+                instrumentation.runOnMainSync { sections = listOf(section) }
+                SystemClock.sleep(500) // the open one comes into view
+                val button = Screen.await(word).control().bounds
+                // one line of 20 sp with 8 dp above and below, or the 48 dp a finger needs
+                assertTrue("$word at $width: $button", button.height() <= (maxOf(48f, 20 * font + 16) + 2) * density)
+                val paint = Paint().apply { textSize = 14 * font * density }
+                assertTrue("$word at $width: $button", button.width() >= paint.measureText(word) + 24 * density)
+            }
+        }
+    }
 }
