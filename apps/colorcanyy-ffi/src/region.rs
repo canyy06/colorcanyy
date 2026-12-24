@@ -25,6 +25,9 @@ pub struct RegionRequest {
     pub before: bool,
     #[uniffi(default = false)]
     pub draft: bool,
+    /// As in [`crate::PreviewRequest`].
+    #[uniffi(default = None)]
+    pub mask_overlay: Option<u32>,
 }
 
 /// A rendered part of a photo, and the edges it really has: the ones asked for, moved to whole pixels.
@@ -177,6 +180,7 @@ impl Editor {
                 check_photo(session, request.photo_id)?;
                 let Some((job, at)) = self.region_job(session, &request, no_export.is_some()) else { return Ok(None) };
                 cut = Some(at);
+                let job = job.with_overlay(preview::overlay(request.mask_overlay));
                 Ok(Some(if request.draft { job.draft() } else { job }))
             })?;
             cut.ok_or_else(|| EditorError::Internal("no region was rendered".into()))?.image(&rendered)

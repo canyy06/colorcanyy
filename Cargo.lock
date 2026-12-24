@@ -1439,6 +1439,7 @@ dependencies = [
  "craft-image-codecs",
  "lightcraft-codecs",
  "lightcraft-engine",
+ "lightcraft-geom",
  "lightcraft-meta",
  "lightcraft-raw",
  "serde_json",

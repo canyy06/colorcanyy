@@ -335,7 +335,9 @@ fn importing_a_photo_again_brings_its_lost_or_shortened_copy_back() {
     let id = import(&editor, &path).unwrap().photo.id;
     let copy = originals(&dir).pop().unwrap();
     editor.execute(Some(id), "develop.set".into(), json!({"control": "light.exposure", "value": 1.0}).to_string()).unwrap();
-    let show = || editor.render_preview(crate::PreviewRequest { photo_id: id, max_width: 40, max_height: 40, draft: false, before: false });
+    let show = || {
+        editor.render_preview(crate::PreviewRequest { photo_id: id, max_width: 40, max_height: 40, draft: false, before: false, mask_overlay: None })
+    };
 
     for lose in [|p: &Path| std::fs::remove_file(p).unwrap(), |p: &Path| std::fs::write(p, b"short").unwrap()] {
         lose(&copy);

@@ -4,7 +4,7 @@ use crate::export::size_only;
 use crate::{Editor, EditorError, catch, check_photo, limits};
 use lightcraft_engine::catalog::PhotoId;
 use lightcraft_engine::export::output_size;
-use lightcraft_engine::pipeline::Rendered;
+use lightcraft_engine::pipeline::{MaskView, Overlay, Rendered};
 use lightcraft_engine::{RenderJob, Session};
 use std::sync::PoisonError;
 use std::sync::atomic::Ordering;
@@ -36,6 +36,15 @@ pub struct PreviewRequest {
     /// The photo as it was added, with the crop and the turns it has now.
     #[uniffi(default = false)]
     pub before: bool,
+    /// The mask to show in half-transparent red. One that selects nothing or is gone leaves the photo as it is.
+    #[uniffi(default = None)]
+    pub mask_overlay: Option<u32>,
+}
+
+/// What draws the mask `id` over a render.
+pub(crate) fn overlay(id: Option<u32>) -> Overlay {
+    let id = id.and_then(|id| u16::try_from(id).ok());
+    id.map_or(Overlay::None, |id| Overlay::Mask { id, view: MaskView::Color, color: [255, 0, 0], opacity: 50 })
 }
 
 /// Drop the decoded sources and the previews held in memory.
@@ -93,6 +102,7 @@ impl Editor {
                     if max_w * h > max_h * w { (at(max_h, w, h), max_h) } else { (max_w, at(max_w, h, w)) }
                 });
                 let job = if request.before { session.render_job(id, max_w, max_h, true, true) } else { session.loupe_job(id, max_w, max_h, true) };
+                let job = job.map(|job| job.with_overlay(overlay(request.mask_overlay)));
                 Ok(job.map(|job| if request.draft { job.draft() } else { job }))
             })?;
             PixelImage::from_rendered(rendered)

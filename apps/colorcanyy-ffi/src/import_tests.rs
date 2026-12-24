@@ -5,7 +5,8 @@ use crate::{Editor, EditorError, ImportResult};
 use lightcraft_codecs::exif::minimal_exif;
 use lightcraft_codecs::{ChromaSubsampling, EncodeImage, EncodeMeta, Samples, encode_jpeg, encode_png, encode_webp_lossless};
 use lightcraft_raw::{
-    BlackLevel, Cfa, ColorData, DngCompression, DngWriteOptions, Mat3, OpcodeLists, Orientation, RawData, RawFormat, RawImage, Rect, write_dng,
+    BlackLevel, Cfa, ColorData, DngCompression, DngWriteOptions, Mat3, Opcode, OpcodeLists, Orientation, RawData, RawFormat, RawImage, Rect,
+    write_dng,
 };
 use serde_json::json;
 use std::path::PathBuf;
@@ -125,15 +126,22 @@ fn unknown_photo_id_is_invalid_request() {
 
 /// A raw photo whose camera read `neutral` as neutral.
 pub(crate) fn dng(w: usize, h: usize, neutral: [f64; 3]) -> Vec<u8> {
-    dng_as(w, h, neutral, DngCompression::Uncompressed)
+    dng_as(w, h, neutral, DngCompression::Uncompressed, vec![])
 }
 
 /// [`dng`] with its pixels in one compressed tile.
 pub(crate) fn dng_packed(w: usize, h: usize, neutral: [f64; 3]) -> Vec<u8> {
-    dng_as(w, h, neutral, DngCompression::Lj92 { tile: 256 })
+    dng_as(w, h, neutral, DngCompression::Lj92 { tile: 256 }, vec![])
 }
 
-fn dng_as(w: usize, h: usize, neutral: [f64; 3], compression: DngCompression) -> Vec<u8> {
+/// [`dng`] whose lens bends straight lines: a point `r` from the middle (1 in the corners) was recorded at
+/// `r * (1 + bend * r * r)`.
+pub(crate) fn dng_with_lens(w: usize, h: usize, neutral: [f64; 3], bend: f64) -> Vec<u8> {
+    let warp = Opcode::WarpRectilinear { planes: vec![[1.0, bend, 0.0, 0.0, 0.0, 0.0]], center: [0.5, 0.5] };
+    dng_as(w, h, neutral, DngCompression::Uncompressed, vec![warp])
+}
+
+fn dng_as(w: usize, h: usize, neutral: [f64; 3], compression: DngCompression, corrections: Vec<Opcode>) -> Vec<u8> {
     let data: Vec<u16> = (0..w * h).map(|i| (64 + (i * 31) % 3000) as u16).collect();
     let raw = RawImage {
         format: RawFormat::Dng,
@@ -157,7 +165,7 @@ fn dng_as(w: usize, h: usize, neutral: [f64; 3], compression: DngCompression) ->
         wb_multipliers: None,
         linearized: false,
         pixel_aspect: 1.0,
-        opcodes: OpcodeLists::default(),
+        opcodes: OpcodeLists { list3: corrections, ..Default::default() },
         metadata: Default::default(),
         lens_metadata: Default::default(),
     };
