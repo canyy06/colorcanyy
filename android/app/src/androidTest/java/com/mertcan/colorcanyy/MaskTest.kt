@@ -555,6 +555,17 @@ class MaskTest : EditorOnScreen() {
         assertEquals("luminanceRange", kinds.getJSONObject(0).getJSONObject("shape").getString("kind"))
     }
 
+    /** Smaller than it can be made by hand, it could not be made larger either. */
+    @Test
+    fun aNewOneOnASmallPieceOfThePhotoIsNotTooSmall() {
+        val (crop, seen) = Crop(CropRect(0.35, 0.35, 0.65, 0.65)) to CropRect(0.4375, 0.4375, 0.5625, 0.5625)
+        for (kind in listOf(MaskKind.Linear, MaskKind.Radial)) for (size in listOf(PhotoSize(4000.0, 3000.0), PhotoSize(1000.0, 4000.0))) {
+            val shape = newShape(kind, crop, size, seen)
+            assertNotNull("$shape", shape.resized(1.05f, size))
+            assertNotNull("$shape", shape.turned(3f, size))
+        }
+    }
+
     /** The place at the very edge is on the photo. */
     @Test
     fun aScreenReaderPaintsAtTheEdgeToo() {

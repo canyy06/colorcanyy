@@ -184,19 +184,20 @@ data class Masks(
 /** A new one in the middle of [seen], the part of the cropped photo that is on the screen. */
 fun newShape(kind: MaskKind, crop: Crop, size: PhotoSize, seen: CropRect): MaskShape {
     fun at(x: Double, y: Double) = crop.onPhoto(seen.left + x * seen.width, seen.top + y * seen.height, size).let { (x, y) -> PhotoPoint(x, y) }
+    val long = max(size.width, size.height)
+    val (wide, high) = seen.width * crop.rect.width * size.width / long to seen.height * crop.rect.height * size.height / long
+    // on a small piece of the photo it is still so large that it can be held and changed
+    val least = 0.012
     return when (kind) {
         MaskKind.Brush -> Painted()
         MaskKind.Sky, MaskKind.Subject -> OtherShape(kind)
         // where the engine has them on a photo that is not cropped
-        MaskKind.Linear -> LinearGradient(at(0.5, 0.25), at(0.5, 0.6))
-        MaskKind.Radial -> {
-            val long = max(size.width, size.height)
-            RadialGradient(
-                at(0.5, 0.5), 0.23 * seen.width * crop.rect.width * size.width / long, 0.23 * seen.height * crop.rect.height * size.height / long,
-                // upright on the screen
-                angle = -crop.angle, feather = Feather.default,
-            )
-        }
+        MaskKind.Linear -> if (0.35 * high > least) LinearGradient(at(0.5, 0.25), at(0.5, 0.6)) else LinearGradient(at(0.5, 0.5 - least / 2 / high), at(0.5, 0.5 + least / 2 / high))
+        MaskKind.Radial -> RadialGradient(
+            at(0.5, 0.5), max(0.23 * wide, least), max(0.23 * high, least),
+            // upright on the screen
+            angle = -crop.angle, feather = Feather.default,
+        )
     }
 }
 
