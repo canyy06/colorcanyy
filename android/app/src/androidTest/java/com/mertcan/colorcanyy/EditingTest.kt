@@ -30,6 +30,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -239,6 +240,26 @@ class EditingTest {
         Screen.awaitThat("the next edit") { true.takeIf { engineHas(id) == 1.0 } }
     }
 
+    /** Until the sliders are at the new settings, a drag would start from the old ones. */
+    @Test
+    fun theSlidersWaitForAResetOfEverything() {
+        val id = photo()
+        val viewModel = open(id)
+        onUi { viewModel.set(EXPOSURE, 2.0) }
+        Screen.awaitThat("the edit") { true.takeIf { engineHas(id) == 2.0 } }
+        val go = CountDownLatch(1)
+        before = { if (it == "develop.reset") go.await() }
+        val moved = onUi {
+            viewModel.resetAll()
+            viewModel.drag(EXPOSURE, 2.05).also { viewModel.endDrag() }
+        }
+        go.countDown()
+        viewModel.awaitState("the slider at its new value") { it.shown(EXPOSURE) == 0.0 }
+        runBlocking { edits.awaitEarlier() }
+        assertFalse(moved)
+        assertEquals(0.0, engineHas(id), 0.0)
+        assertTrue("it moves again", onUi { viewModel.drag(EXPOSURE, 0.5).also { viewModel.endDrag() } })
+    }
     /** The engine has such an edit and saves it later, so the slider stays where it is. */
     @Test
     fun anEditThatIsNotSavedYetStays() {

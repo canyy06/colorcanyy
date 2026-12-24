@@ -94,6 +94,9 @@ class EditorViewModel(
     /** This photo's edits that are not done yet, the running one included. Counted before their value shows. */
     private val waiting = AtomicInteger()
 
+    /** Commands on their way that change any adjustment. Until the sliders show what came of it, an edit would start from old values. */
+    private val replacing = AtomicInteger()
+
     /** An edit went wrong and the sliders have not been brought back yet. Used by the edits only. */
     private var astray = false
 
@@ -110,10 +113,10 @@ class EditorViewModel(
 
     /**
      * A slider moves, or a color wheel with its two [values]. All of it up to [endDrag] is one step in the history; meanwhile
-     * the other sliders stand still: false.
+     * the other sliders stand still: false, as while all adjustments are replaced.
      */
     fun drag(values: Map<String, Double>): Boolean {
-        if (values.keys.any { it !in state.value.controls }) return false
+        if (replacing.get() > 0 || values.keys.any { it !in state.value.controls }) return false
         val label = editLabel(values.keys)
         val drag = drag ?: Drag(values.keys.toSet(), state.value.controls).also { drag = it }
         if (drag.controls != values.keys) return false
@@ -163,9 +166,9 @@ class EditorViewModel(
 
     fun set(control: String, value: Double) = change(mapOf(control to value))
 
-    /** Brings [controls] back in one step. False while a slider is held. */
+    /** Brings [controls] back in one step. False while a slider is held or all adjustments are replaced. */
     fun reset(controls: Set<String>): Boolean {
-        if (drag != null) return false
+        if (drag != null || replacing.get() > 0) return false
         val defaults = controls.associateWith { state.value.controls[it]?.spec?.default ?: return false }
         change(defaults, editLabel(controls, reset = true))
         return true
@@ -211,10 +214,12 @@ class EditorViewModel(
     /** Runs a [command] after which any adjustment can be another. */
     private fun replace(@StringRes done: Int?, command: (EditorInterface) -> Unit) {
         endDrag()
+        replacing.incrementAndGet()
         waiting.incrementAndGet()
         add {
             if (attempt(command) == null && done != null) _state.update { it.copy(done = Done(done)) }
             settle(reload = true)
+            replacing.decrementAndGet()
         }
     }
 
@@ -225,7 +230,7 @@ class EditorViewModel(
 
     private fun change(values: Map<String, Double>, label: String = editLabel(values.keys)) {
         val now = state.value.controls
-        if (drag != null || values.keys.any { it !in now } || values.all { (control, value) -> now[control]?.value == value }) return
+        if (drag != null || replacing.get() > 0 || values.keys.any { it !in now } || values.all { (control, value) -> now[control]?.value == value }) return
         val changed = engineValues(values, now)
         waiting.incrementAndGet()
         show(changed)
