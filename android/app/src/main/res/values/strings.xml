@@ -317,4 +317,19 @@
     <string name="control_darken">Darken</string>
     <string name="history_spot_deleted">Delete spot</string>
     <string name="history_source">Source</string>
+    <string name="tool_masks">Masks</string>
+    <string name="section_shape">Shape</string>
+    <string name="masks_empty">No masks yet. Add one to adjust part of the photo.</string>
+    <string name="mask_name">Mask %1$d</string>
+    <string name="mask_add">Add mask</string>
+    <string name="mask_added">Mask added</string>
+    <string name="mask_delete">Delete mask</string>
+    <string name="mask_deleted">Mask deleted</string>
+    <string name="mask_linear">Linear gradient</string>
+    <string name="mask_radial">Radial gradient</string>
+    <string name="mask_other">Other</string>
+    <string name="mask_linear_help">Drag the lines on the photo. Up to the thick line the effect is full, from the dashed one on there is none.</string>
+    <string name="mask_radial_help">Drag the ellipse on the photo. The points on its edge make it larger or smaller, the one outside turns it, the one inside makes the edge softer.</string>
+    <string name="mask_turn_left">Turn left</string>
+    <string name="mask_turn_right">Turn right</string>
 </resources>

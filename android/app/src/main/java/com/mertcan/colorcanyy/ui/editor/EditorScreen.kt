@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -62,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.CROP_ANGLE
 import com.mertcan.colorcanyy.data.CropEdit
+import com.mertcan.colorcanyy.data.CropRect
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.ui.IconAction
 import com.mertcan.colorcanyy.ui.SwitchRow
@@ -181,10 +183,12 @@ fun EditorScreen(
         LaunchedEffect(section == Section.Crop, state.crop?.image == null) { if (section == Section.Crop) zoom.reset() }
         LaunchedEffect(section) { if (section != Section.Color) picking = false }
         BackHandler(picking) { picking = false }
-        LaunchedEffect(viewModel, section == Section.Retouch) { viewModel.openRetouch(section == Section.Retouch) }
+        LaunchedEffect(viewModel, section.tool) { viewModel.openMarks(section.tool) }
         BackHandler(section == Section.Retouch && state.retouch.selected != null) { viewModel.select(null) }
-        val tools: (@Composable (Modifier) -> Unit)? = if (section != Section.Retouch || marksHidden) null else { modifier ->
-            RetouchCanvas(state.retouch, viewModel.size(state.retouch.crop), zoom, viewModel, modifier)
+        val tools: (@Composable (Modifier) -> Unit)? = when {
+            section == Section.Retouch && !marksHidden -> ({ RetouchCanvas(state.retouch, viewModel.size(state.retouch.crop), zoom, viewModel, it) })
+            section == Section.MaskShape && state.masks.shape?.kind.isDrawn -> ({ MaskCanvas(state.masks, viewModel.size(state.masks.crop), zoom, viewModel, it) })
+            else -> null
         }
         val help = stringResource(R.string.pick_neutral_help)
         val onPick: ((Double, Double) -> Unit)? = if (!picking || section != Section.Color) null else { x, y ->
@@ -195,10 +199,21 @@ fun EditorScreen(
             ToolPanel(
                 section, state.controls, actions, onSection = { onSections(sections.open(it)) }, modifier,
                 state.blackAndWhite, chosen = chosen[section] ?: 0, onChosen = { chosen = chosen + (section to it) },
+                top = {
+                    if (section.tool == Tool.Mask) {
+                        MaskList(state.masks, viewModel::selectMask, onAdd = { kind ->
+                            val seen = zoom.area?.visible(zoom.now) ?: Rect(0f, 0f, 1f, 1f)
+                            viewModel.addMask(kind, seen.run { CropRect(left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble()) })
+                            onSections(sections.open(if (kind.isDrawn) Section.MaskShape else Section.MaskAdjust))
+                        })
+                    }
+                },
+                hasSections = section.tool != Tool.Mask || state.masks.mask != null,
                 above = {
                     if (section == Section.Crop) CropRatios(state.crop, viewModel, say)
                     if (section.tool == Tool.Detail) DetailHeader(zoom, say)
                     if (section == Section.Retouch) RetouchHeader(state.retouch, viewModel)
+                    if (section == Section.MaskShape) MaskShapePanel(state.masks, viewModel)
                     if (section == Section.Color) {
                         Box(Modifier.padding(horizontal = Spacing.medium)) {
                             SwitchRow(R.string.black_and_white, state.blackAndWhite, enabled = state.opened, onChange = viewModel::setBlackAndWhite)

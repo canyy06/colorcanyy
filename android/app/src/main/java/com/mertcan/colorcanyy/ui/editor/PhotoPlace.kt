@@ -39,10 +39,16 @@ class PhotoPlace(val place: Rect, private val crop: Crop, private val size: Phot
         return Offset(place.left + x.toFloat() * place.width, place.top + y.toFloat() * place.height)
     }
 
-    fun toPhoto(at: Offset): PhotoPoint {
+    private fun beside(at: Offset): PhotoPoint {
         val (x, y) = crop.onPhoto((at.x - place.left).toDouble() / place.width, (at.y - place.top).toDouble() / place.height, size)
-        return PhotoPoint(x.coerceIn(0.0, 1.0), y.coerceIn(0.0, 1.0))
+        return PhotoPoint(x, y)
     }
+
+    fun toPhoto(at: Offset) = beside(at).run { PhotoPoint(x.coerceIn(0.0, 1.0), y.coerceIn(0.0, 1.0)) }
+
+    /** In the measure of [handles], also beside the photo. */
+    fun measured(at: Offset) = size.measure(beside(at))
+    fun onScreen(measured: Offset) = toScreen(size.point(measured))
 
     /** From the units of a path on the photo. */
     private val matrix = Matrix().apply {
@@ -56,9 +62,8 @@ class PhotoPlace(val place: Rect, private val crop: Crop, private val size: Phot
 
 /** What is within [radius] of a line through the [points], for [PhotoPlace.onScreen]. */
 fun outline(points: List<PhotoPoint>, radius: Double, size: PhotoSize): Path {
-    val long = max(size.width, size.height)
     val line = android.graphics.Path()
-    val inUnits = points.map { Offset((it.x * size.width / long * UNITS).toFloat(), (it.y * size.height / long * UNITS).toFloat()) }
+    val inUnits = points.map { size.measure(it) * UNITS.toFloat() }
     val r = (radius * UNITS).toFloat()
     if (inUnits.distinct().size < 2) return Path().apply { addOval(Rect(inUnits.first(), r)) }
     line.moveTo(inUnits[0].x, inUnits[0].y)
@@ -76,8 +81,7 @@ fun outline(points: List<PhotoPoint>, radius: Double, size: PhotoSize): Path {
 
 /** Turned by [angle] degrees, clockwise. */
 fun ellipse(center: PhotoPoint, rx: Double, ry: Double, angle: Double, size: PhotoSize): Path {
-    val long = max(size.width, size.height)
-    val middle = Offset((center.x * size.width / long * UNITS).toFloat(), (center.y * size.height / long * UNITS).toFloat())
+    val middle = size.measure(center) * UNITS.toFloat()
     val (x, y) = (rx * UNITS).toFloat() to (ry * UNITS).toFloat()
     val path = android.graphics.Path().apply { addOval(middle.x - x, middle.y - y, middle.x + x, middle.y + y, android.graphics.Path.Direction.CW) }
     path.transform(Matrix().apply { setRotate(angle.toFloat(), middle.x, middle.y) })

@@ -68,6 +68,9 @@ fun ToolPanel(
     /** Which of the section's choices is open. */
     chosen: Int = 0,
     onChosen: (Int) -> Unit = {},
+    /** What stays above the buttons for the sections, and whether these are there. */
+    top: @Composable () -> Unit = {},
+    hasSections: Boolean = true,
     /** What the section has besides sliders. */
     above: @Composable () -> Unit = {},
     below: @Composable () -> Unit = {},
@@ -96,8 +99,9 @@ fun ToolPanel(
     }
 
     Column(modifier) {
+        top()
         val sections = section.tool.sections
-        if (sections.size > 1) {
+        if (sections.size > 1 && hasSections) {
             BoxWithConstraints(Modifier.padding(horizontal = Spacing.medium, vertical = Spacing.small)) {
                 // as wide as the panel, or as its words need: with large text it scrolls
                 SingleChoiceSegmentedButtonRow(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth)) {

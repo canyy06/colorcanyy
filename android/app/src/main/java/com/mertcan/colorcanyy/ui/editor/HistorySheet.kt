@@ -28,6 +28,8 @@ import com.mertcan.colorcanyy.data.CropEdit
 import com.mertcan.colorcanyy.data.FLIP_LABEL
 import com.mertcan.colorcanyy.data.History
 import com.mertcan.colorcanyy.data.IMPORT_LABEL
+import com.mertcan.colorcanyy.data.MASK_DELETE_LABEL
+import com.mertcan.colorcanyy.data.MASK_SHAPE_LABEL
 import com.mertcan.colorcanyy.data.PASTE_LABEL
 import com.mertcan.colorcanyy.data.PICK_NEUTRAL_LABEL
 import com.mertcan.colorcanyy.data.RESET_ALL_LABEL
@@ -41,6 +43,7 @@ import com.mertcan.colorcanyy.data.TREATMENT_LABEL
 import com.mertcan.colorcanyy.data.editLabel
 import com.mertcan.colorcanyy.data.readCropLabel
 import com.mertcan.colorcanyy.data.readEditLabel
+import com.mertcan.colorcanyy.data.readMaskLabel
 import com.mertcan.colorcanyy.data.readRetouchLabel
 import com.mertcan.colorcanyy.ui.Sheet
 import com.mertcan.colorcanyy.ui.focusRing
@@ -104,6 +107,8 @@ private fun stepName(label: String): Pair<String, String?> {
                 "${stringResource(R.string.tool_color)} · ${stringResource(R.string.section_basic)}"
         RETOUCH_DELETE_LABEL -> return stringResource(R.string.history_spot_deleted) to stringResource(R.string.tool_retouch)
         RETOUCH_SOURCE_LABEL, editLabel(setOf(SOURCE_X, SOURCE_Y)) -> return stringResource(R.string.history_source) to stringResource(R.string.tool_retouch)
+        MASK_DELETE_LABEL, MASK_SHAPE_LABEL ->
+            return stringResource(if (label == MASK_DELETE_LABEL) R.string.mask_delete else R.string.section_shape) to stringResource(R.string.tool_masks)
         FLIP_LABEL -> return stringResource(R.string.history_flip) to stringResource(R.string.tool_crop)
     }
     readCropLabel(label)?.let { (edit) ->
@@ -115,6 +120,7 @@ private fun stepName(label: String): Pair<String, String?> {
         return stringResource(name) to stringResource(R.string.tool_crop)
     }
     readRetouchLabel(label)?.let { return stringResource(it.title) to stringResource(R.string.tool_retouch) }
+    readMaskLabel(label)?.let { return stringResource(it.title) to stringResource(R.string.tool_masks) }
     val (controls, reset) = readEditLabel(label)
     for (section in Section.entries) {
         for (group in section.allGroups) {

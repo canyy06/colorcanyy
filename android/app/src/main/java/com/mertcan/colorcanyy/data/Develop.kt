@@ -96,6 +96,16 @@ fun EditorInterface.endDrag(photoId: ULong) {
     execute(photoId, "develop.endInteraction", "{}")
 }
 
+/** Runs a [command] that is one step in the history, and gives that the name [label]. */
+fun <T> EditorInterface.step(photoId: ULong, label: String, command: () -> T): T {
+    beginDrag(photoId, label)
+    return try {
+        command()
+    } finally {
+        endDrag(photoId)
+    }
+}
+
 /** With a [drag] that something else has ended, the engine refuses this as an invalid request. */
 fun EditorInterface.setControls(photoId: ULong, values: Map<String, Double>, drag: Long? = null) {
     execute(photoId, "develop.set", JSONObject().put("values", JSONObject(values)).putOpt("interaction", drag).toString())

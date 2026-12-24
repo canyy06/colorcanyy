@@ -304,4 +304,19 @@
     <string name="control_darken">Koyulaştırma</string>
     <string name="history_spot_deleted">Nokta silme</string>
     <string name="history_source">Kaynak</string>
+    <string name="tool_masks">Maske</string>
+    <string name="section_shape">Şekil</string>
+    <string name="masks_empty">Henüz maske yok. Fotoğrafın bir bölümünü ayarlamak için ekle.</string>
+    <string name="mask_name">Maske %1$d</string>
+    <string name="mask_add">Maske ekle</string>
+    <string name="mask_added">Maske eklendi</string>
+    <string name="mask_delete">Maskeyi sil</string>
+    <string name="mask_deleted">Maske silindi</string>
+    <string name="mask_linear">Doğrusal gradyan</string>
+    <string name="mask_radial">Radyal gradyan</string>
+    <string name="mask_other">Diğer</string>
+    <string name="mask_linear_help">Çizgileri fotoğrafta sürükle. Etki kalın çizgiye kadar tamdır, kesik çizgiden sonra yoktur.</string>
+    <string name="mask_radial_help">Elipsi fotoğrafta sürükle. Kenarındaki noktalar boyutunu değiştirir, dışındaki nokta onu döndürür, içindeki nokta kenarını yumuşatır.</string>
+    <string name="mask_turn_left">Sola döndür</string>
+    <string name="mask_turn_right">Sağa döndür</string>
 </resources>

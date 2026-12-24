@@ -1,0 +1,444 @@
+package com.mertcan.colorcanyy
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.PointF
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mertcan.colorcanyy.data.Crop
+import com.mertcan.colorcanyy.data.CropEdit
+import com.mertcan.colorcanyy.data.CropRect
+import com.mertcan.colorcanyy.data.LinearGradient
+import com.mertcan.colorcanyy.data.MASK_FEATHER
+import com.mertcan.colorcanyy.data.MaskKind
+import com.mertcan.colorcanyy.data.MaskShape
+import com.mertcan.colorcanyy.data.PhotoPoint
+import com.mertcan.colorcanyy.data.PhotoSize
+import com.mertcan.colorcanyy.data.RadialGradient
+import com.mertcan.colorcanyy.data.addMask
+import com.mertcan.colorcanyy.data.flip
+import com.mertcan.colorcanyy.data.history
+import com.mertcan.colorcanyy.data.masks
+import com.mertcan.colorcanyy.data.rotate
+import com.mertcan.colorcanyy.data.setCrop
+import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.ui.editor.FEATHER_HANDLE
+import com.mertcan.colorcanyy.ui.editor.PhotoPlace
+import com.mertcan.colorcanyy.ui.editor.Section
+import com.mertcan.colorcanyy.ui.editor.TURN_HANDLE
+import com.mertcan.colorcanyy.ui.editor.handles
+import com.mertcan.colorcanyy.ui.editor.middle
+import com.mertcan.colorcanyy.ui.editor.point
+import com.mertcan.colorcanyy.ui.editor.resized
+import com.mertcan.colorcanyy.ui.editor.shifted
+import com.mertcan.colorcanyy.ui.editor.turnHandle
+import com.mertcan.colorcanyy.ui.editor.turned
+import kotlin.math.abs
+import kotlin.math.sqrt
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+private const val WIDTH = 900
+private const val HEIGHT = 600
+
+/** A mask lies where its marks on the screen say, whatever was done to the photo before. */
+@RunWith(AndroidJUnit4::class)
+class MaskTest : EditorOnScreen() {
+    private fun grey(width: Int = WIDTH, height: Int = HEIGHT) = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(110, 110, 110)) }
+
+    private val masks get() = viewModel.state.value.masks
+    private fun engineMasks() = engine.masks(id).all
+    private inline fun <reified T : MaskShape> shape() = masks.shape as T
+
+    /** What shows is what the engine has. */
+    private fun awaitMasks(count: Int) = Screen.awaitThat("$count masks, there are ${engineMasks()}, shown $masks") { masks.all.takeIf { it.size == count && engineMasks() == it } }
+
+    private fun awaitPlaced() = Screen.awaitThat("masks that can be changed") { true.takeIf { masks.placed } }
+
+    /** The button, then the kind in its list. */
+    private fun add(kind: String) {
+        val count = masks.all.size
+        Screen.click("Add mask")
+        Screen.click(kind)
+        awaitMasks(count + 1)
+        awaitPlaced()
+    }
+
+    private fun change(action: () -> Unit) = instrumentation.runOnMainSync(action)
+
+    /** The photo is on the screen as it is now, with nothing on its way. */
+    private fun awaitImage(what: String, condition: (Bitmap) -> Boolean) =
+        Screen.awaitThat(what) { viewModel.state.value.run { image?.takeIf { !loading && condition(it) } } }
+
+    /** How light the photo shows at this part of its width and height. */
+    private fun Bitmap.light(x: Double, y: Double) = Color.green(getPixel((x * (width - 1)).toInt(), (y * (height - 1)).toInt()))
+
+    private fun canvas(help: String) = Screen.await(help)
+
+    private fun act(help: String, action: String) = Screen.awaitThat(action) { Screen.find(help)?.act(action)?.takeIf { it } }
+
+    private fun awaitSteps(count: Int) = Screen.awaitThat("$count steps") { true.takeIf { steps() == count } }.also { awaitMasks(1) }
+
+    /** On the screen, where this point of the whole photo shows. */
+    private fun onScreen(point: PhotoPoint, help: String): PointF {
+        val photo = photoIn(help)
+        val (x, y) = masks.crop.onShown(point.x, point.y, viewModel.size(masks.crop))
+        return PointF(photo.left + x.toFloat() * photo.width(), photo.top + y.toFloat() * photo.height())
+    }
+
+    private fun drag(from: PointF, dx: Float, dy: Float) = Screen.Finger(from.x, from.y).apply { move(dx, dy) }.lift()
+
+    private val linearHelp = context.getString(R.string.mask_linear_help)
+    private val radialHelp = context.getString(R.string.mask_radial_help)
+
+    @Test
+    fun theEngineKeepsAShapeAsItWasMade() {
+        open(Section.MaskShape, grey())
+        for (shape in listOf(LinearGradient(PhotoPoint(0.2, 0.3), PhotoPoint(1.2, 0.7)), RadialGradient(PhotoPoint(0.3, 0.6), 0.2, 0.1, 33.0, 70.0, invert = true))) {
+            engine.addMask(id, shape.kind!!, shape)
+            assertEquals(shape, engineMasks().last().parts.single().shape)
+            assertNull("the engine's own name", engineMasks().last().name)
+        }
+        assertEquals("each is one step", engineMasks().size, steps())
+    }
+
+    @Test
+    fun aShapeIsMovedMadeLargerAndTurnedAroundItsMiddle() {
+        val size = PhotoSize(900.0, 600.0)
+        for (shape in listOf(LinearGradient(PhotoPoint(0.4, 0.2), PhotoPoint(0.6, 0.6)), RadialGradient(PhotoPoint(0.4, 0.4), 0.2, 0.1, 10.0, 50.0))) {
+            val middle = shape.middle(size)
+            for (other in listOf(shape.resized(1.5f, size)!!, shape.turned(40f, size)!!)) assertTrue("$other", (other.middle(size) - middle).getDistance() < 1e-5f)
+            val back = shape.turned(40f, size)!!.turned(-40f, size)!!.resized(2f, size)!!.resized(0.5f, size)!!
+            assertTrue("$back", (back.middle(size) - middle).getDistance() < 1e-5f)
+            // the photo ends at 1 and at two thirds of that
+            val moved = shape.shifted(Offset(5f, 5f), size).middle(size)
+            assertTrue("$moved", (moved - Offset(1f, 2 / 3f)).getDistance() < 1e-5f)
+            assertNull("too small to be held", shape.resized(0.001f, size))
+        }
+    }
+
+    @Test
+    fun aGradientIsThereAtOnceAndIsOneStep() {
+        open(Section.MaskShape, grey())
+        Screen.await("No masks yet. Add one to adjust part of the photo.")
+        assertNull("nothing to adjust yet", Screen.find("Adjust"))
+        add("Linear gradient")
+        awaitSteps(1)
+        assertTrue(Screen.await("Mask 1, Linear gradient").control().run { checked || selected })
+        canvas(linearHelp)
+        awaitButton("Undo").click()
+        awaitMasks(0)
+        Screen.await("No masks yet. Add one to adjust part of the photo.")
+    }
+
+    @Test
+    fun itsSlidersChangeOnlyItsPart() {
+        open(Section.MaskShape, grey())
+        add("Linear gradient")
+        val before = awaitImage("the photo") { true }.light(0.5, 0.1)
+        Screen.click("Adjust")
+        Screen.await("Exposure, Light")
+        change { for (step in 1..40) viewModel.drag("mask.exposure", step * 0.05) }
+        change { viewModel.endDrag("mask.exposure") }
+        awaitImage("a lighter upper part") { it.light(0.5, 0.05) > before + 40 && it.light(0.5, 0.95) in before - 3..before + 3 }
+        Screen.awaitThat("the value in the engine") { true.takeIf { engineMasks().single().adjust == mapOf("mask.exposure" to 2.0) && steps() == 2 } }
+        awaitButton("Undo").click()
+        awaitImage("the photo as it was") { it.light(0.5, 0.05) in before - 3..before + 3 }
+        assertEquals(0.0, viewModel.state.value.controls.getValue("mask.exposure").value, 0.0)
+        // the photo's own sliders are others
+        assertEquals(0.0, value("light.exposure"), 0.0)
+    }
+
+    @Test
+    fun itsLinesGoWithTheFinger() {
+        open(Section.MaskShape, grey())
+        add("Linear gradient")
+        val (start, end) = shape<LinearGradient>()
+        val height = photoIn(linearHelp).height()
+        // on the line, far from its dot
+        drag(onScreen(PhotoPoint(0.2, end.y), linearHelp), 0f, height * 0.2f)
+        Screen.awaitThat("the end lower: ${engineMasks()}") { true.takeIf { steps() == 2 } }
+        awaitMasks(1)
+        shape<LinearGradient>().let {
+            assertEquals(start, it.start)
+            assertEquals(end.y + 0.2, it.end.y, 0.01)
+        }
+        // beside the lines all of it goes along
+        drag(onScreen(PhotoPoint(0.7, 0.95), linearHelp), 0f, -height * 0.1f)
+        Screen.awaitThat("all of it higher") { true.takeIf { steps() == 3 } }
+        awaitMasks(1)
+        shape<LinearGradient>().let {
+            assertEquals(start.y - 0.1, it.start.y, 0.01)
+            assertEquals(end.y + 0.1, it.end.y, 0.01)
+        }
+    }
+
+    @Test
+    fun itLiesAsItLooksOnACroppedTurnedAndMirroredPhoto() {
+        open(Section.MaskShape, grey()) {
+            engine.rotate(id, left = true)
+            engine.setCrop(id, Crop(CropRect(0.15, 0.2, 0.9, 0.85), angle = 14.0, turned = true), CropEdit.Frame)
+            engine.flip(id, horizontally = true)
+        }
+        add("Linear gradient")
+        val before = awaitImage("the photo") { true }.light(0.5, 0.5)
+        change { viewModel.set("mask.exposure", 2.0) }
+        awaitImage("it is light above and as it was below") { it.light(0.5, 0.1) > before + 40 && it.light(0.5, 0.9) in before - 3..before + 3 }
+        val (_, end) = shape<LinearGradient>()
+        val photo = photoIn(linearHelp)
+        val at = onScreen(end, linearHelp)
+        assertEquals("the end shows in the middle, ${at.x} in $photo", photo.centerX(), at.x, 3f)
+        drag(at, photo.width() * 0.2f, photo.height() * 0.1f)
+        Screen.awaitThat("another end") { true.takeIf { steps() == 6 } }
+        awaitMasks(1)
+        onScreen(shape<LinearGradient>().end, linearHelp).let {
+            assertEquals(at.x + photo.width() * 0.2f, it.x, 3f)
+            assertEquals(at.y + photo.height() * 0.1f, it.y, 3f)
+        }
+    }
+
+    /** On the screen, in the order of its handles, the one that turns it last. */
+    private fun radialHandles(): List<PointF> {
+        val density = context.resources.displayMetrics.density
+        val size = viewModel.size(masks.crop)
+        val place = photoIn(radialHelp).let { PhotoPlace(Rect(it.left, it.top, it.right, it.bottom), masks.crop, size) }
+        val shape = shape<RadialGradient>()
+        // all of the photo is on the screen, and with it this side
+        return shape.handles(size, shape.turnHandle(0, 40 * density / place.scale, size)).map { handle -> place.onScreen(handle.at).let { PointF(it.x, it.y) } }
+    }
+
+    @Test
+    fun anEllipseIsWhereItsEdgeShows() {
+        open(Section.MaskShape, grey()) {
+            engine.rotate(id, left = false)
+            engine.setCrop(id, Crop(CropRect(0.1, 0.2, 0.9, 0.8), angle = -11.0, turned = true), CropEdit.Frame)
+            engine.flip(id, horizontally = true)
+        }
+        add("Radial gradient")
+        val before = awaitImage("the photo") { true }.light(0.5, 0.5)
+        shape<RadialGradient>().let { shape ->
+            val photo = photoIn(radialHelp)
+            val (right, below, left) = radialHandles()
+            assertEquals("it is upright: $right, $left", right.y, left.y, 2f)
+            assertEquals("and in the middle", photo.centerX(), (right.x + left.x) / 2, 2f)
+            assertEquals("as large on both ways", (below.y - photo.centerY()) / photo.height(), abs(right.x - photo.centerX()) / photo.width(), 0.01f)
+            change { assertTrue(viewModel.moveShape(shape.copy(angle = shape.angle + 30, rx = shape.rx * 1.3, feather = 0.0))) }
+            change { viewModel.endShape() }
+        }
+        change { viewModel.set("mask.exposure", 2.0) }
+        Screen.awaitThat("the engine") { true.takeIf { engineMasks() == masks.all && engineMasks()[0].adjust.isNotEmpty() } }
+        val photo = photoIn(radialHelp)
+        val edge = radialHandles().take(4)
+        awaitImage("it is light within each point of the edge, and not outside of it") { image ->
+            edge.all { at ->
+                fun light(part: Float) = image.light(0.5 + (at.x - photo.centerX()) * part / photo.width(), 0.5 + (at.y - photo.centerY()) * part / photo.height())
+                light(0.94f) > before + 40 && light(1.06f) in before - 3..before + 3
+            }
+        }
+    }
+
+    @Test
+    fun thePointsOfAnEllipseGoWithTheFinger() {
+        open(Section.MaskShape, grey()) { engine.setCrop(id, Crop(CropRect(0.1, 0.1, 0.9, 0.9), angle = 9.0), CropEdit.Frame) }
+        add("Radial gradient")
+        val first = shape<RadialGradient>()
+        var steps = steps()
+        fun pull(index: Int, dx: Float, dy: Float): RadialGradient {
+            val at = radialHandles()[index]
+            drag(at, dx, dy)
+            steps++
+            Screen.awaitThat("step $steps") { true.takeIf { steps() == steps } }
+            awaitMasks(1)
+            val now = radialHandles()[index]
+            assertEquals("handle $index went with the finger", at.x + dx, now.x, 4f)
+            assertEquals("handle $index went with the finger", at.y + dy, now.y, 4f)
+            return shape()
+        }
+        val wider = pull(0, 60f, 0f)
+        assertEquals(first.copy(rx = wider.rx), wider)
+        assertTrue(wider.rx > first.rx)
+        val taller = pull(3, 0f, -40f)
+        assertEquals(wider.copy(ry = taller.ry), taller)
+        // on a circle around the middle, by a sixth of it
+        val (at, middle) = radialHandles()[TURN_HANDLE] to photoIn(radialHelp).run { PointF(centerX(), centerY()) }
+        val distance = at.x - middle.x
+        val turned = pull(TURN_HANDLE, distance * (0.5f - 1), distance * sqrt(0.75f))
+        assertEquals(taller.copy(angle = turned.angle), turned)
+        assertEquals(60.0, turned.angle - taller.angle, 1.0)
+        val softer = radialHandles()[FEATHER_HANDLE].let { from ->
+            drag(from, (middle.x - from.x) / 2, (middle.y - from.y) / 2)
+            Screen.awaitThat("a softer edge") { shape<RadialGradient>().takeIf { steps() == steps + 1 } }
+        }
+        assertEquals("half way to the middle from 50", 75.0, softer.feather, 1.0)
+        assertEquals(turned.copy(feather = softer.feather), softer)
+        awaitMasks(1)
+        steps++
+        // beside its points all of it goes along
+        val center = onScreen(softer.center, radialHelp)
+        drag(PointF(center.x, center.y), 50f, 30f)
+        Screen.awaitThat("all of it") { true.takeIf { steps() == steps + 1 } }
+        awaitMasks(1)
+        onScreen(shape<RadialGradient>().center, radialHelp).let {
+            assertEquals(center.x + 50, it.x, 3f)
+            assertEquals(center.y + 30, it.y, 3f)
+        }
+    }
+
+    @Test
+    fun theFeatherOfAnEllipseIsASliderToo() {
+        open(Section.MaskShape, grey())
+        add("Radial gradient")
+        Screen.await("Feather")
+        val before = shape<RadialGradient>()
+        change { for (value in 51..80) viewModel.drag(MASK_FEATHER, value.toDouble()) }
+        change { viewModel.endDrag(MASK_FEATHER) }
+        Screen.awaitThat("one step") { true.takeIf { steps() == 2 && engineMasks().single().parts.single().shape == before.copy(feather = 80.0) } }
+        awaitMasks(1)
+        assertEquals(before.copy(feather = 80.0), shape<RadialGradient>())
+        change { viewModel.reset(MASK_FEATHER) }
+        Screen.awaitThat("as it came") { true.takeIf { engineMasks().single().parts.single().shape == before } }
+        add("Linear gradient")
+        Screen.awaitThat("no slider for lines") { true.takeIf { Screen.find("Feather") == null } }
+    }
+
+    @Test
+    fun aNewOneIsMadeWhereThePhotoIsZoomedTo() {
+        open(Section.MaskShape, grey())
+        add("Linear gradient")
+        val before = shape<LinearGradient>()
+        val photo = photoIn(linearHelp)
+        // the lower right is what shows then
+        Screen.TwoFingers(photo.left + photo.width() * 0.85f to photo.bottom - 20, photo.left + photo.width() * 0.95f to photo.bottom - 20).run {
+            move(-300f, 300f)
+            liftFirst()
+            liftSecond()
+        }
+        Screen.awaitStill()
+        assertEquals("two fingers do not move it", before, engineMasks().single().parts.single().shape)
+        add("Linear gradient")
+        val (start, end) = shape<LinearGradient>()
+        assertTrue("$start, $end", start.y > 0.5 && end.y < 1 && end.y - start.y < 0.2 && start.x > 0.6)
+    }
+
+    @Test
+    fun theChosenMaskIsTheOneThatChanges() {
+        open(Section.MaskShape, grey())
+        add("Linear gradient")
+        add("Linear gradient")
+        assertEquals(2L, masks.mask?.id)
+        Screen.click("Mask 1, Linear gradient")
+        Screen.awaitThat("the first one") { true.takeIf { masks.mask?.id == 1L } }
+        change { viewModel.set("mask.contrast", 30.0) }
+        Screen.awaitThat("its contrast") { true.takeIf { engineMasks().map { it.adjust["mask.contrast"] } == listOf(30.0, null) } }
+        Screen.click("Delete mask")
+        assertEquals(2L, awaitMasks(1).single().id)
+        assertEquals("the other one is selected now", 2L, masks.mask?.id)
+        assertEquals(0.0, viewModel.state.value.controls.getValue("mask.contrast").value, 0.0)
+        awaitButton("Undo").click()
+        assertEquals(30.0, awaitMasks(2)[0].adjust["mask.contrast"])
+    }
+
+    /** A second finger has chosen another mask: the first must not go on with that. */
+    @Test
+    fun aFingerOnOneMaskDoesNotMoveTheNext() {
+        open(Section.MaskShape, grey())
+        add("Linear gradient")
+        add("Linear gradient")
+        val shape = shape<LinearGradient>()
+        val moved = shape.copy(end = PhotoPoint(0.5, 0.9))
+        change {
+            assertTrue(viewModel.moveShape(moved))
+            viewModel.selectMask(1)
+            assertFalse(viewModel.moveShape(moved))
+            viewModel.endShape()
+        }
+        Screen.awaitThat("the second one moved, the first did not") { true.takeIf { engineMasks().map { it.parts.single().shape } == listOf(shape, moved) } }
+        awaitMasks(2)
+        change { assertTrue("the next finger does", viewModel.moveShape(moved)) }
+        change { viewModel.endShape() }
+        Screen.awaitThat("the first one moved") { true.takeIf { engineMasks()[0].parts.single().shape == moved } }
+    }
+
+    @Test
+    fun theKeyboardAndAScreenReaderMoveItToo() {
+        open(Section.MaskShape, grey())
+        add("Linear gradient")
+        val before = shape<LinearGradient>()
+        act(linearHelp, "Move down")
+        Screen.awaitThat("lower, one step") { true.takeIf { steps() == 2 } }
+        awaitMasks(1)
+        assertEquals(before.start.y + 0.05 * WIDTH / HEIGHT, shape<LinearGradient>().start.y, 0.001)
+        act(linearHelp, "Turn right")
+        Screen.awaitThat("turned, one step") { true.takeIf { steps() == 3 } }
+        awaitMasks(1)
+        // the top goes to the right
+        assertTrue("${shape<LinearGradient>()}", shape<LinearGradient>().run { start.x > 0.51 && end.x < 0.49 })
+        instrumentation.setInTouchMode(false)
+        Screen.awaitThat("the photo has the focus") {
+            true.takeIf { canvas(linearHelp).focused } ?: null.also { instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB) }
+        }
+        val middle = shape<LinearGradient>().run { (start.x + end.x) / 2 }
+        repeat(3) { instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT) }
+        Screen.awaitThat("three steps more") { true.takeIf { steps() == 6 } }
+        awaitMasks(1)
+        assertEquals(middle - 0.03, shape<LinearGradient>().run { (start.x + end.x) / 2 }, 0.001)
+    }
+
+    @Test
+    fun aMaskThatCannotBeAddedGoesAgain() {
+        open(Section.MaskShape, grey())
+        beforeCommand = { if (it == "mask.add") throw EditorException.StorageFull("full") }
+        Screen.click("Add mask")
+        Screen.click("Linear gradient")
+        Screen.awaitThat("it was told") { true.takeIf { viewModel.state.value.notice != null || Screen.find("Not enough space. Free up some space and try again.") != null } }
+        awaitMasks(0)
+        beforeCommand = {}
+        add("Linear gradient")
+    }
+
+    /** What the photo still shows is from before the undo: the shape would come to lie at another place. */
+    @Test
+    fun aFingerOnThePhotoBeforeAnUndoneTurnMovesNothing() {
+        open(Section.MaskShape, grey()) {
+            engine.addMask(id, MaskKind.Linear, LinearGradient(PhotoPoint(0.5, 0.3), PhotoPoint(0.5, 0.6)))
+            engine.rotate(id, left = true)
+        }
+        awaitMasks(1)
+        awaitPlaced()
+        val goesOn = java.util.concurrent.CountDownLatch(1)
+        beforePreview = { goesOn.await() }
+        change { viewModel.undo() }
+        Screen.awaitThat("the undo in the engine") { true.takeIf { viewModel.state.value.canRedo } }
+        change { assertFalse(viewModel.moveShape(LinearGradient(PhotoPoint(0.1, 0.1), PhotoPoint(0.9, 0.9)))) }
+        goesOn.countDown()
+        SystemClock.sleep(100)
+        awaitPlaced()
+        change { assertTrue(viewModel.moveShape(LinearGradient(PhotoPoint(0.1, 0.1), PhotoPoint(0.9, 0.9)))) }
+        change { viewModel.endShape() }
+        awaitMasks(1)
+    }
+
+    @Test
+    fun theHistoryNamesWhatWasDoneWithMasks() {
+        open(Section.MaskShape, grey())
+        add("Linear gradient")
+        act(linearHelp, "Larger")
+        Screen.awaitThat("a second step") { true.takeIf { steps() == 2 } }
+        change { viewModel.set("mask.noise", 40.0) }
+        Screen.awaitThat("a third step") { true.takeIf { steps() == 3 } }
+        Screen.click("Delete mask")
+        awaitMasks(0)
+        Screen.click("More options")
+        Screen.click("History")
+        for (name in listOf("Linear gradient", "Shape", "Noise, Detail", "Masks · Adjust", "Delete mask")) assertNotNull(Screen.await(name))
+        assertFalse("each step has a name: ${engine.history(id).labels}", Screen.nodes().any { "Edit" in it.texts })
+    }
+}

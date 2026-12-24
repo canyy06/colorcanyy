@@ -7,6 +7,7 @@ import com.mertcan.colorcanyy.data.BRIGHTNESS
 import com.mertcan.colorcanyy.data.CROP_ANGLE
 import com.mertcan.colorcanyy.data.EYE_DARKEN
 import com.mertcan.colorcanyy.data.EYE_PUPIL
+import com.mertcan.colorcanyy.data.MASK_FEATHER
 import com.mertcan.colorcanyy.data.SPOT_FEATHER
 import com.mertcan.colorcanyy.data.SPOT_OPACITY
 import com.mertcan.colorcanyy.data.SPOT_SIZE
@@ -173,6 +174,36 @@ enum class Section(@StringRes val label: Int, vararg val groups: SliderGroup, va
             SliderEntry(EYE_PUPIL, R.string.control_pupil),
             SliderEntry(EYE_DARKEN, R.string.control_darken),
         ),
+    ),
+    MaskShape(R.string.section_shape, SliderGroup(null, SliderEntry(MASK_FEATHER, R.string.control_feather))),
+    MaskAdjust(
+        R.string.section_adjust,
+        SliderGroup(
+            R.string.tool_light,
+            SliderEntry("mask.exposure", R.string.control_exposure),
+            SliderEntry("mask.contrast", R.string.control_contrast),
+            SliderEntry("mask.highlights", R.string.control_highlights),
+            SliderEntry("mask.shadows", R.string.control_shadows),
+            SliderEntry("mask.whites", R.string.control_whites),
+            SliderEntry("mask.blacks", R.string.control_blacks),
+        ),
+        SliderGroup(
+            R.string.tool_color,
+            SliderEntry("mask.temp", R.string.control_temperature),
+            SliderEntry("mask.tint", R.string.control_tint),
+            SliderEntry("mask.saturation", R.string.control_saturation),
+        ),
+        SliderGroup(
+            R.string.tool_effects,
+            SliderEntry("mask.texture", R.string.control_texture),
+            SliderEntry("mask.clarity", R.string.control_clarity),
+            SliderEntry("mask.dehaze", R.string.control_dehaze),
+        ),
+        SliderGroup(
+            R.string.tool_detail,
+            SliderEntry("mask.sharpness", R.string.section_sharpening),
+            SliderEntry("mask.noise", R.string.section_noise),
+        ),
     );
 
     val allGroups get() = choices + listOfNotNull(greys) + groups
@@ -185,6 +216,7 @@ enum class Tool(@StringRes val label: Int, @DrawableRes val icon: Int, vararg va
     Color(R.string.tool_color, R.drawable.ic_palette, Section.Color, Section.Mixer, Section.Grading),
     Effects(R.string.tool_effects, R.drawable.ic_grain, Section.Effects, Section.Vignette, Section.Grain),
     Detail(R.string.tool_detail, R.drawable.ic_details, Section.Sharpening, Section.Noise),
+    Mask(R.string.tool_masks, R.drawable.ic_ink_highlighter, Section.MaskShape, Section.MaskAdjust),
     Retouch(R.string.tool_retouch, R.drawable.ic_healing, Section.Retouch),
 }
 

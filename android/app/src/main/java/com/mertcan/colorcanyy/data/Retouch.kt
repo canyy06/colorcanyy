@@ -39,7 +39,7 @@ const val EYE_PUPIL = "eye.pupil"
 const val EYE_DARKEN = "eye.darken"
 
 /** Belongs to something on the photo, and not to all of it. */
-fun isLocal(control: String) = control.startsWith("spot.") || control.startsWith("eye.")
+fun isLocal(control: String) = control.startsWith("spot.") || control.startsWith("eye.") || isOfMask(control)
 
 /** The engine has no list of these, as it has of the sliders for all of the photo. The numbers are the ones its commands go by. */
 private fun percent(id: String, default: Double) = ControlSpec(id, 0.0, 100.0, default, 1.0, 0)
@@ -169,7 +169,7 @@ fun EditorInterface.retouch(photoId: ULong): Retouch {
     return Retouch(spots, eyes, crop(photoId))
 }
 
-private fun JSONArray.objects() = (0 until length()).map(::getJSONObject)
+fun JSONArray.objects() = (0 until length()).map(::getJSONObject)
 
 private const val RETOUCH_PREFIX = "retouch "
 const val RETOUCH_DELETE_LABEL = "retouch delete"
@@ -179,16 +179,6 @@ const val RETOUCH_SOURCE_LABEL = "retouch source"
 val RetouchMode.label get() = RETOUCH_PREFIX + id
 
 fun readRetouchLabel(label: String): RetouchMode? = RetouchMode.entries.firstOrNull { it.label == label }
-
-/** Runs a command that is one step, and gives that the name [label]. */
-private fun <T> EditorInterface.step(photoId: ULong, label: String, command: () -> T): T {
-    beginDrag(photoId, label)
-    return try {
-        command()
-    } finally {
-        endDrag(photoId)
-    }
-}
 
 /** Without a [Spot.source] the engine looks for one. */
 fun EditorInterface.addSpot(photoId: ULong, spot: Spot) = step(photoId, spot.mode.label) {
