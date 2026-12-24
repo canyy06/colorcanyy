@@ -1,0 +1,200 @@
+package com.mertcan.colorcanyy
+
+import android.content.Context
+import android.os.Build
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.activity.compose.setContent
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.core.content.edit
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.WindowCompat
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.engine.ExportFormat
+import com.mertcan.colorcanyy.ui.export.ExportChoice
+import com.mertcan.colorcanyy.ui.export.SizeOption
+import com.mertcan.colorcanyy.ui.settings.LocalSettings
+import com.mertcan.colorcanyy.ui.settings.PanelSize
+import com.mertcan.colorcanyy.ui.settings.Settings
+import com.mertcan.colorcanyy.ui.settings.SettingsScreen
+import com.mertcan.colorcanyy.ui.settings.SettingsStore
+import com.mertcan.colorcanyy.ui.settings.ThemeChoice
+import com.mertcan.colorcanyy.ui.theme.Accent
+import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
+import com.mertcan.colorcanyy.ui.theme.colorScheme
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class SettingsTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val preferences = context.getSharedPreferences("settings-test", Context.MODE_PRIVATE)
+    private var scenario: ActivityScenario<MainActivity>? = null
+
+    @Before
+    fun empty() = preferences.edit(commit = true) { clear() }
+
+    @After
+    fun close() {
+        scenario?.close()
+        context.deleteSharedPreferences("settings-test")
+    }
+
+    @Test
+    fun whatWasSetIsThereAfterARestart() {
+        assertEquals(Settings(), SettingsStore(preferences).state.value)
+        val other = Settings(
+            ThemeChoice.Light, Accent.Leaf, dynamicColor = true, PanelSize.Large, haptics = false,
+            ExportChoice(ExportFormat.PNG, SizeOption.Medium, quality = 71, removeLocation = false, removeCamera = true),
+        )
+        SettingsStore(preferences).update { other }
+        assertEquals(other, SettingsStore(preferences).state.value)
+    }
+
+    @Test
+    fun whatCannotBeReadIsAtItsDefault() {
+        preferences.edit(commit = true) {
+            putString("theme", "Sepia").putString("accent", "").putString("export.size", "Poster").putInt("export.quality", 900)
+        }
+        assertEquals(Settings(export = ExportChoice(quality = 100)), SettingsStore(preferences).state.value)
+    }
+
+    /** 4.5 to 1 for text and 3 to 1 for the edges of controls, on everything they are put on. */
+    @Test
+    fun everyAccentCanBeReadInBothThemes() {
+        fun check(what: String, front: Color, back: Color, least: Double) {
+            val contrast = ColorUtils.calculateContrast(front.toArgb(), back.toArgb())
+            assertTrue("$what: $contrast", contrast >= least)
+        }
+        for (dark in listOf(true, false)) for (accent in Accent.entries) with(colorScheme(dark, accent)) {
+            val name = "$accent, dark $dark"
+            for (back in listOf(background, surface, surfaceContainer, surfaceContainerHigh)) {
+                for (text in listOf(primary, onSurface, onSurfaceVariant, error)) check(name, text, back, 4.5)
+                check(name, outline, back, 3.0)
+            }
+            check(name, onPrimary, primary, 4.5)
+            check(name, onSecondaryContainer, secondaryContainer, 4.5)
+            check(name, inverseOnSurface, inverseSurface, 4.5)
+            check(name, inversePrimary, inverseSurface, 4.5)
+        }
+    }
+
+    private lateinit var store: SettingsStore
+    private lateinit var scheme: ColorScheme
+
+    private fun open() {
+        store = SettingsStore(preferences)
+        val noBrowser = object : UriHandler {
+            override fun openUri(uri: String) = throw IllegalArgumentException(uri)
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        scenario!!.onActivity { activity ->
+            activity.setContent {
+                val settings by store.state.collectAsState()
+                CompositionLocalProvider(LocalSettings provides settings, LocalUriHandler provides noBrowser) {
+                    ColorCanyyTheme {
+                        scheme = MaterialTheme.colorScheme
+                        SettingsScreen(store, onBack = {})
+                    }
+                }
+            }
+        }
+        Screen.await(text(R.string.theme))
+    }
+
+    private fun text(id: Int) = context.getString(id)
+
+    private fun choose(name: String) {
+        Screen.awaitThat(name) {
+            Screen.find(name)?.takeIf { it.control().enabled } ?: run {
+                // further down
+                Screen.nodes().any { it.perform(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD) }
+                Thread.sleep(300)
+                null
+            }
+        }.click()
+    }
+
+    @Test
+    fun aChoiceShowsAtOnce() {
+        open()
+        choose(text(R.string.theme_light))
+        Screen.awaitThat("the light theme") { true.takeIf { scheme.background == colorScheme(false, Accent.Amber).background } }
+        choose(text(R.string.accent_teal))
+        Screen.awaitThat("the accent") { true.takeIf { scheme.primary == Accent.Teal.color(false) } }
+        Screen.awaitThat("teal is marked") { true.takeIf { Screen.find(text(R.string.accent_teal))?.control()?.checked == true } }
+        assertFalse(Screen.await(text(R.string.accent_amber)).control().checked)
+        choose(text(R.string.panel_large))
+        choose(text(R.string.haptics))
+        choose(text(R.string.format_png))
+        Screen.awaitGone(text(R.string.export_quality))
+        choose(text(R.string.export_remove_location))
+        assertEquals(
+            Settings(ThemeChoice.Light, Accent.Teal, panel = PanelSize.Large, haptics = false, export = ExportChoice(ExportFormat.PNG, removeLocation = false)),
+            store.state.value,
+        )
+    }
+
+    @Test
+    fun theWallpapersAccentTakesTheChoiceAway() {
+        assumeTrue(Build.VERSION.SDK_INT >= 31)
+        open()
+        choose(text(R.string.dynamic_color))
+        Screen.await(text(R.string.accent_from_wallpaper))
+        assertFalse(Screen.await(text(R.string.accent_teal)).control().enabled)
+        assertEquals("the greys stay", colorScheme(true, Accent.Amber).surface, scheme.surface)
+        choose(text(R.string.dynamic_color))
+        Screen.awaitGone(text(R.string.accent_from_wallpaper))
+        choose(text(R.string.accent_teal))
+    }
+
+    @Test
+    fun aLinkThatNothingCanOpenIsTold() {
+        open()
+        choose(text(R.string.source_code))
+        Screen.await(text(R.string.error_no_browser))
+    }
+
+    /** The app itself, with its own settings. */
+    @Test
+    fun theWholeAppFollowsTheSettings() {
+        val own = (context.applicationContext as ColorCanyyApplication).settings
+        val before = own.state.value
+        try {
+            instrumentation.runOnMainSync { own.update { Settings(ThemeChoice.Light, haptics = false) } }
+            scenario = ActivityScenario.launch(MainActivity::class.java)
+            fun await(light: Boolean) = Screen.awaitThat("light $light") {
+                var now = !light
+                scenario!!.onActivity {
+                    val content = (it.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup).getChildAt(0)
+                    // dark icons on a light screen; and no ticks while they are off
+                    now = WindowCompat.getInsetsController(it.window, it.window.decorView).isAppearanceLightStatusBars &&
+                        !content.isHapticFeedbackEnabled
+                }
+                true.takeIf { now == light }
+            }
+            await(light = true)
+            instrumentation.runOnMainSync { own.update { Settings() } }
+            await(light = false)
+        } finally {
+            instrumentation.runOnMainSync { own.update { before } }
+        }
+    }
+}

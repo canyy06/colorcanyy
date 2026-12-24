@@ -40,6 +40,9 @@ import com.mertcan.colorcanyy.ui.editor.EditorScreen
 import com.mertcan.colorcanyy.ui.editor.EditorViewModel
 import com.mertcan.colorcanyy.ui.editor.Section
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
+import com.mertcan.colorcanyy.ui.settings.LocalSettings
+import com.mertcan.colorcanyy.ui.settings.PanelSize
+import com.mertcan.colorcanyy.ui.settings.Settings
 import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -71,6 +74,7 @@ class SlidersTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var scenario: ActivityScenario<MainActivity>? = null
     private var sections by mutableStateOf(emptyList<Section>())
+    private var panel by mutableStateOf(PanelSize.Standard)
     private var id = 0uL
     private lateinit var viewModel: EditorViewModel
     private lateinit var exports: ExportViewModel
@@ -100,7 +104,11 @@ class SlidersTest {
 
     private fun show() {
         scenario!!.onActivity {
-            it.setContent { ColorCanyyTheme { EditorScreen(viewModel, exports, sections, onSections = { sections = it }, onBack = {}) } }
+            it.setContent {
+                CompositionLocalProvider(LocalSettings provides Settings(panel = panel)) {
+                    ColorCanyyTheme { EditorScreen(viewModel, exports, sections, onSections = { sections = it }, onBack = {}) }
+                }
+            }
         }
     }
 
@@ -687,6 +695,24 @@ class SlidersTest {
             true.takeIf { Screen.find("Color wheel, Shadows")?.bounds?.top.let { it == null || it < wheel.top } }
         }
         assertEquals("only scrolled", before, steps())
+    }
+
+    @Test
+    fun thePanelIsAsHighAsTheSettingSays() {
+        open()
+        // it begins right above the first slider, and ends where the tabs are
+        val tops = PanelSize.entries.map { size ->
+            panel = size
+            SystemClock.sleep(500)
+            Screen.lookAgain()
+            Screen.await("Exposure").bounds.top
+        }
+        assertTrue("$tops", tops[0] > tops[1] && tops[1] > tops[2])
+        val tabs = Screen.await("Effects").bounds.top
+        panel = PanelSize.Compact
+        SystemClock.sleep(500)
+        Screen.lookAgain()
+        assertTrue("two sliders at least", Screen.await("Brightness").bounds.bottom < tabs)
     }
 
     @Test

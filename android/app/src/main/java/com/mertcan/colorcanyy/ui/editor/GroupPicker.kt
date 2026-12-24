@@ -16,10 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,8 +31,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.mertcan.colorcanyy.ui.ChoiceChip
 import com.mertcan.colorcanyy.ui.theme.Spacing
 
 /** Chooses which of a section's groups the sliders are for: the mixer's by their color, the others by name. */
@@ -69,13 +66,7 @@ fun GroupPicker(groups: List<SliderGroup>, colors: List<Color>?, selected: Int, 
                 val name = stringResource(checkNotNull(group.title))
                 val modifier = Modifier.onSizeChanged { widths[index] = it.width }.focusRing()
                 if (colors == null) {
-                    val edge = MaterialTheme.colorScheme.outline
-                    FilterChip(
-                        index == selected, { onSelect(index) }, { Text(name, maxLines = 1) },
-                        modifier.semantics { role = Role.RadioButton },
-                        leadingIcon = if (index == selected) ({ SegmentedButtonDefaults.ActiveIcon() }) else null,
-                        border = FilterChipDefaults.filterChipBorder(true, index == selected, borderColor = edge, selectedBorderColor = edge, selectedBorderWidth = 1.dp),
-                    )
+                    ChoiceChip(name, index == selected, { onSelect(index) }, modifier)
                 } else {
                     Band(name, colors[index], index == selected, { onSelect(index) }, modifier.widthIn(min = maxOf(width, 48.dp)))
                 }

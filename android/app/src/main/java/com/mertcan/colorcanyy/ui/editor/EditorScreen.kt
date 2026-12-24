@@ -54,6 +54,7 @@ import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.ui.IconAction
 import com.mertcan.colorcanyy.ui.export.ExportHost
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
+import com.mertcan.colorcanyy.ui.settings.LocalSettings
 import com.mertcan.colorcanyy.ui.text
 import com.mertcan.colorcanyy.ui.theme.Spacing
 import kotlinx.coroutines.delay
@@ -141,7 +142,8 @@ fun EditorScreen(
             )
         }
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-            val panelWidth = min(360.dp, maxWidth / 2)
+            val size = LocalSettings.current.panel
+            val panelWidth = min(size.width, maxWidth / 2)
             if (maxWidth > maxHeight) {
                 Row {
                     Photo(state, snackbars, viewModel::fit, Modifier.weight(1f).fillMaxHeight())
@@ -151,7 +153,7 @@ fun EditorScreen(
             } else {
                 val screen = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
                 // two sliders under the section buttons at least, but never more than the photo has
-                val height = (screen * 0.35f).coerceAtLeast(200.dp).coerceAtMost(maxHeight / 2)
+                val height = (screen * size.heightShare).coerceAtLeast(200.dp).coerceAtMost(maxHeight / 2)
                 Column {
                     Photo(state, snackbars, viewModel::fit, Modifier.weight(1f).fillMaxWidth())
                     panel(Modifier.height(height).fillMaxWidth())

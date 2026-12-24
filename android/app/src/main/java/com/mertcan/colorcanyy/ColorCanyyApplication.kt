@@ -11,6 +11,7 @@ import com.mertcan.colorcanyy.data.Gallery
 import com.mertcan.colorcanyy.data.PhotoImporter
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.engine.Editor
+import com.mertcan.colorcanyy.ui.settings.SettingsStore
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +49,8 @@ class ColorCanyyApplication : Application() {
     }
 
     val thumbnails = Thumbnails(editor)
+
+    val settings by lazy { SettingsStore(getSharedPreferences("settings", MODE_PRIVATE)) }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)

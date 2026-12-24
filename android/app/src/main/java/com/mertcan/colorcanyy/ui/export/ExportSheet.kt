@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -36,12 +35,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.SliderState
-import androidx.compose.material3.Switch
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
@@ -61,11 +56,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.mertcan.colorcanyy.R
@@ -75,17 +68,21 @@ import com.mertcan.colorcanyy.data.ExportStep
 import com.mertcan.colorcanyy.data.ExportTarget
 import com.mertcan.colorcanyy.engine.ExportFormat
 import com.mertcan.colorcanyy.engine.PhotoInfo
+import com.mertcan.colorcanyy.ui.Note
+import com.mertcan.colorcanyy.ui.Quality
+import com.mertcan.colorcanyy.ui.SwitchRow
+import com.mertcan.colorcanyy.ui.settings.LocalSettings
 import com.mertcan.colorcanyy.ui.theme.Spacing
 import kotlin.math.max
-import kotlin.math.roundToInt
 
-/** Every opening starts from the defaults; turning the phone keeps what was set. */
+/** Every opening starts from the defaults in the settings; turning the phone keeps what was set. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExportSheet(photo: PhotoInfo, limit: SizeLimit, exports: ExportState, viewModel: ExportViewModel, onClose: () -> Unit) {
     val running = (exports as? ExportState.Running)?.takeIf { it.photoId == photo.id }
     val failure = ((exports as? ExportState.Done)?.takeIf { it.photoId == photo.id }?.result as? ExportResult.Failed)?.reason
-    var choice by rememberSaveable { mutableStateOf(ExportChoice()) }
+    val defaults = LocalSettings.current.export
+    var choice by rememberSaveable { mutableStateOf(defaults) }
     var target by rememberSaveable { mutableStateOf(ExportTarget.Gallery) }
     var denied by rememberSaveable { mutableStateOf(false) }
     val sizes = remember(photo, limit) { ExportSizes(max(photo.width, photo.height).toInt(), (limit as? SizeLimit.Known)?.longEdge) }
@@ -255,50 +252,6 @@ private fun SizeRow(option: SizeOption, photo: PhotoInfo, sizes: ExportSizes, se
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun Quality(quality: Int, enabled: Boolean, onChange: (Int) -> Unit) {
-    val name = stringResource(R.string.export_quality)
-    Column {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(name, style = MaterialTheme.typography.labelLarge)
-            Text(quality.toString(), style = MaterialTheme.typography.labelLarge)
-        }
-        val state = remember { SliderState(quality.toFloat(), 0, 1f..100f) }
-        Slider(
-            state = state,
-            onValueChange = {
-                state.value = it
-                onChange(it.roundToInt())
-            },
-            modifier = Modifier.semantics {
-                contentDescription = name
-                stateDescription = quality.toString()
-            },
-            enabled = enabled,
-            colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.outline), // the default one is hardly there
-        )
-    }
-}
-
-@Composable
-private fun SwitchRow(@StringRes name: Int, checked: Boolean, enabled: Boolean, @StringRes note: Int? = null, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(name), style = MaterialTheme.typography.bodyLarge)
-            if (note != null) Note(stringResource(note))
-        }
-        Switch(checked, onCheckedChange = null, enabled = enabled)
-    }
-}
-
-@Composable
-private fun Note(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-
 @Composable
 private fun Progress(step: ExportStep, onCancel: () -> Unit) {
     Row(
@@ -340,7 +293,7 @@ private fun rememberSaveToGallery(onAllowed: () -> Unit, onDenied: () -> Unit): 
 }
 
 @get:StringRes
-private val ExportFormat.label: Int
+val ExportFormat.label: Int
     get() = when (this) {
         ExportFormat.JPEG -> R.string.format_jpeg
         ExportFormat.PNG -> R.string.format_png
@@ -348,7 +301,7 @@ private val ExportFormat.label: Int
     }
 
 @get:StringRes
-private val SizeOption.label: Int
+val SizeOption.label: Int
     get() = when (this) {
         SizeOption.Full -> R.string.export_size_full
         SizeOption.Large -> R.string.export_size_large

@@ -114,7 +114,8 @@ Dikey tutuş, yukarıdan aşağıya:
    | Standart (varsayılan) | %35 | 360dp |
    | Geniş | %45 | 420dp |
 
-   Hangi ayarda olursa olsun panel en az iki slider satırını gösterecek kadar yüksek tutulur.
+   Hangi ayarda olursa olsun panel en az iki slider satırını gösterecek kadar yüksek tutulur ve fotoğraftan fazla yer almaz:
+   sekmelerin üstündeki alanın en çok yarısıdır, yani küçük ekranda Geniş %45'e ulaşmayabilir.
 4. **Araç sekmeleri (64dp):** 8 sekme, ikon + etiket. Telefon dar ise yatay kayar ve seçili sekme görünür tutulur.
    Seçili sekme: vurgu renkli ikon ve etiket, altında kısa bir çizgi; yani renk tek işaret değildir.
 
@@ -379,6 +380,12 @@ Düzenle'deki "Dışa aktar" düğmesiyle açılan modal alt sayfa. Değerler he
 | Hakkında | Sürüm, motor sürümü (`engine_version()`), gizlilik notu, kaynak kod bağlantısı | | |
 | | Açık kaynak lisansları | Lisanslar ekranına gider | |
 
+- Karar (2026-12-24): seçenekler segmentli düğme yerine çiptir; büyük yazıda alt satıra geçerler, kelime bölünmez. Dinamik renk yalnızca
+  vurguyu duvar kâğıdından alır, griler bizim paletimizde kalır. Dışa aktarma varsayılanlarında Özel boyut yoktur, çünkü fotoğrafa
+  bağlıdır; seçilen boyut fotoğraftan büyükse sayfa Tam boyutla açılır. Dokunsal geri bildirim kapalıyken uygulama hiç titreşmez.
+- Uygulama dili ve lisanslar ekranı henüz yok: ikisi yeni kütüphane kararı bekliyor. Hazır olana kadar Ayarlar'da görünmezler.
+- Kaynak kod bağlantıları: `github.com/canyy06/colorcanyy` ve `github.com/storytold/lightcraft`. Bağlantıyı açacak uygulama yoksa:
+  EN "No app on this phone can open the link." / TR "Bu telefonda bağlantıyı açabilecek bir uygulama yok."
 - Gizlilik notu: EN "Your photos never leave this phone. ColorCanyy has no internet permission." /
   TR "Fotoğrafların bu telefondan çıkmaz. ColorCanyy'nin internet izni yok."
 - Kaynak notu, düz metin: "Based on LightCraft by the ArtCraft team" ve repo bağlantısı (`COLORCANYY.md` Bölüm 5 madde 3). Bağlantı

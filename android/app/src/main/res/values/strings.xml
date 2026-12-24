@@ -196,6 +196,36 @@
     <string name="control_smoothness">Smoothness</string>
 
     <string name="settings">Settings</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="accent">Accent color</string>
+    <string name="accent_amber">Amber</string>
+    <string name="accent_teal">Teal</string>
+    <string name="accent_coral">Coral</string>
+    <string name="accent_lavender">Lavender</string>
+    <string name="accent_sky">Sky</string>
+    <string name="accent_leaf">Leaf</string>
+    <string name="accent_from_wallpaper">Turn off dynamic color to choose an accent.</string>
+    <string name="dynamic_color">Dynamic color</string>
+    <string name="dynamic_color_note">Takes the accent from your wallpaper</string>
+    <string name="settings_editing">Editing</string>
+    <string name="panel_size">Tool panel height</string>
+    <string name="panel_compact">Compact</string>
+    <string name="panel_standard">Standard</string>
+    <string name="panel_large">Large</string>
+    <string name="haptics">Haptic feedback</string>
+    <string name="haptics_note">A short tick when a slider reaches zero or an end</string>
+    <string name="settings_export">Export</string>
+    <string name="settings_export_note">The export page starts with these.</string>
+    <string name="export_format">Format</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="settings_privacy">Your photos never leave this phone. ColorCanyy has no internet permission.</string>
+    <string name="source_code">ColorCanyy source code</string>
+    <string name="source_code_lightcraft">LightCraft source code</string>
+    <string name="error_no_browser">No app on this phone can open the link.</string>
     <string name="settings_about">About</string>
     <string name="settings_engine_version">Engine version %1$s</string>
     <!-- The wording the licence rules allow (COLORCANYY.md section 5), so it stays as it is in every language. -->
