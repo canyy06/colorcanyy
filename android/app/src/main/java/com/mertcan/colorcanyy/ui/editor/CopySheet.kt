@@ -43,11 +43,12 @@ enum class CopyGroup(val id: String, @StringRes val label: Int) {
     Vignette("vignette", R.string.section_vignette),
     Grain("grain", R.string.section_grain),
     Detail("detail", R.string.tool_detail),
+    Crop("crop", R.string.tool_crop),
 }
 
 @Composable
 fun CopySheet(onCopy: (Set<CopyGroup>) -> Unit, onClose: () -> Unit) {
-    var chosen by rememberSaveable { mutableStateOf(CopyGroup.entries.toSet()) }
+    var chosen by rememberSaveable { mutableStateOf(CopyGroup.entries.toSet() - CopyGroup.Crop) }
     Sheet(onClose) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Text(

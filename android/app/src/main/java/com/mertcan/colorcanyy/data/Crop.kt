@@ -15,15 +15,12 @@ import org.json.JSONObject
 /** The engine's slider for straightening, in degrees and clockwise. */
 const val CROP_ANGLE = "crop.angle"
 
-/** Labels the engine gives itself. "Flip" does not tell which way. */
+/** Labels the engine gives itself. */
 const val RESET_CROP_LABEL = "Reset Crop"
 const val ROTATE_LABEL = "Rotate"
 const val FLIP_LABEL = "Flip"
 
 private const val CROP_PREFIX = "crop:"
-
-/** The engine drops the oldest steps beyond this. */
-private const val HISTORY_LIMIT = 200
 
 /** The shorter side of the photo that a crop keeps at least. The engine refuses 0.02. */
 private const val SMALLEST = 0.05
@@ -176,49 +173,46 @@ data class Crop(
         return copy(rect = turned, turned = !this.turned, ratio = ratio?.swapped)
     }
 
-    /** The history can be read back from this: the engine tells nobody how a photo is cropped. */
-    fun label(edit: CropEdit) = CROP_PREFIX + JSONArray(
-        listOf(edit.name, rect.left, rect.top, rect.right, rect.bottom, angle, flipH, flipV, turned, ratio?.width ?: -1, ratio?.height ?: -1),
-    )
+    /** Says what a step did, and the ratio: the engine keeps only what came of that. */
+    fun label(edit: CropEdit) = CROP_PREFIX + listOfNotNull(edit.name, ratio?.width, ratio?.height).joinToString(" ")
 }
 
 /** What [Crop.label] was made of; null for any other label. */
-fun readCropLabel(label: String): Pair<CropEdit, Crop>? {
+fun readCropLabel(label: String): Pair<CropEdit, Ratio?>? {
     if (!label.startsWith(CROP_PREFIX)) return null
-    return runCatching {
-        val parts = JSONArray(label.removePrefix(CROP_PREFIX))
-        val ratio = Ratio(parts.getInt(9), parts.getInt(10)).takeIf { it.width >= 0 }
-        CropEdit.valueOf(parts.getString(0)) to Crop(
-            CropRect(parts.getDouble(1), parts.getDouble(2), parts.getDouble(3), parts.getDouble(4)),
-            parts.getDouble(5), parts.getBoolean(6), parts.getBoolean(7), parts.getBoolean(8), ratio,
-        )
-    }.getOrNull()
+    val parts = label.removePrefix(CROP_PREFIX).split(' ')
+    val edit = CropEdit.entries.firstOrNull { it.name == parts[0] } ?: return null
+    val (width, height) = parts.getOrNull(1)?.toIntOrNull() to parts.getOrNull(2)?.toIntOrNull()
+    return edit to if (width == null || height == null) null else Ratio(width, height)
 }
 
-/**
- * How the photo is cropped where the steps say so, and null where they do not: after a flip, which is the same step both ways,
- * after a step this app did not name, and when the first steps are gone. [controls] are the ids of the engine's adjustments.
- */
-fun History.crop(controls: Set<String>): Crop? {
-    var crop = Crop().takeIf { labels.size < HISTORY_LIMIT }
-    // a reset leaves the photo turned
-    var turned = false
-    for (label in labels.take((current ?: -1) + 1)) {
-        val named = readCropLabel(label)
-        when {
-            named != null -> crop = named.second
-            label == RESET_ALL_LABEL -> crop = Crop()
-            label == RESET_CROP_LABEL -> crop = Crop(turned = turned)
-            label == ROTATE_LABEL -> {
-                crop = crop?.rotatedLeft()
-                turned = !turned
-            }
-            label == IMPORT_LABEL || label == PASTE_LABEL -> {}
-            else -> if (!readEditLabel(label).first.all { it in controls && it != CROP_ANGLE }) crop = null
-        }
-        crop?.let { turned = it.turned }
+/** The shape the frame was given last. */
+private fun History.ratio(): Ratio? = labels.take((current ?: -1) + 1).fold(null as Ratio?) { ratio, label ->
+    val named = readCropLabel(label)
+    when {
+        named != null -> named.second
+        label == ROTATE_LABEL -> ratio?.swapped
+        label == RESET_CROP_LABEL || label == RESET_ALL_LABEL -> null
+        else -> ratio
     }
-    return crop
+}
+
+/** How the photo is cropped. */
+fun EditorInterface.crop(photoId: ULong): Crop {
+    val settings = JSONObject(execute(photoId, "develop.get", "{}"))
+    val crop = settings.getJSONObject("crop")
+    val geometry = crop.getJSONObject("geometry")
+    val rect = with(geometry.getJSONObject("rect")) { CropRect(getDouble("x0"), getDouble("y0"), getDouble("x1"), getDouble("y1")) }
+    val turned = settings.getString("orientation") in setOf("Transpose", "Rotate90", "Transverse", "Rotate270")
+    val read = Crop(rect, geometry.getDouble("angle"), crop.getBoolean("flip_h"), crop.getBoolean("flip_v"), turned)
+    val size = photo(photoId).let { read.size(it.width.toInt(), it.height.toInt()) }
+    // another app, or settings from another photo, can have given it another shape since
+    return read.copy(
+        ratio = history(photoId).ratio()?.takeIf {
+            val wanted = if (it == Ratio.Original) size.width / size.height else it.width.toDouble() / it.height
+            abs(rect.width * size.width / (rect.height * size.height) / wanted - 1) < 1e-3
+        },
+    )
 }
 
 /** The whole rectangle lies on the photo that is turned by [angle] about its middle. */
@@ -333,17 +327,6 @@ private fun <T> EditorInterface.borrowing(photoId: ULong, crop: Crop, work: (dra
             setCropAs(photoId, crop, label)
         }
     }
-}
-
-fun EditorInterface.autoStraighten(photoId: ULong): Boolean = JSONObject(execute(photoId, "crop.autoStraighten", "{}")).getBoolean("changed")
-
-fun EditorInterface.setRatio(photoId: ULong, ratio: Ratio?) {
-    val aspect: Any = when (ratio) {
-        null -> "free"
-        Ratio.Original -> "original"
-        else -> JSONArray(listOf(ratio.width, ratio.height))
-    }
-    execute(photoId, "crop.aspect", JSONObject().put("aspect", aspect).toString())
 }
 
 fun EditorInterface.resetCrop(photoId: ULong) {

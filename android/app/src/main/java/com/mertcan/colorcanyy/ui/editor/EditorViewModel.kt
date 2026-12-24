@@ -14,7 +14,6 @@ import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.History
 import com.mertcan.colorcanyy.data.Ratio
 import com.mertcan.colorcanyy.data.Thumbnails
-import com.mertcan.colorcanyy.data.autoStraighten
 import com.mertcan.colorcanyy.data.beginDrag
 import com.mertcan.colorcanyy.data.copySettings
 import com.mertcan.colorcanyy.data.crop
@@ -34,7 +33,6 @@ import com.mertcan.colorcanyy.data.rotate
 import com.mertcan.colorcanyy.data.setControls
 import com.mertcan.colorcanyy.data.setCrop
 import com.mertcan.colorcanyy.data.setFavorite
-import com.mertcan.colorcanyy.data.setRatio
 import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.data.toBitmap
 import com.mertcan.colorcanyy.data.turned
@@ -46,7 +44,6 @@ import com.mertcan.colorcanyy.engine.PhotoInfo
 import com.mertcan.colorcanyy.engine.PreviewRequest
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -80,8 +77,8 @@ data class CropView(
     val crop: Crop? = null,
     /** All of the photo, upright and not mirrored. */
     val image: Bitmap? = null,
-    /** The engine does not tell how this photo is cropped: no frame until the crop is reset. */
-    val unknown: Boolean = false,
+    /** Something else has changed the crop: this is shown until the new one is read, and cannot be moved. */
+    val outdated: Boolean = false,
     /** Its slider is held. */
     val straightening: Boolean = false,
 )
@@ -139,7 +136,7 @@ class EditorViewModel(
     /** The gesture on the frame that is over for the crop, also when the finger is still down. */
     private var endedGesture: Any? = null
 
-    /** The crop the engine has; null until it is read, and when it is not known. Used by the edits only. */
+    /** The crop the engine has; null until it is read. Used by the edits only. */
     private var engineCrop: Crop? = null
 
     /** An edit came too fast for the uncropped photo to be shown. Used by the edits only. */
@@ -165,10 +162,7 @@ class EditorViewModel(
      * the other sliders stand still: false, as while all adjustments are replaced.
      */
     fun drag(values: Map<String, Double>): Boolean {
-        if (CROP_ANGLE in values) {
-            if (!cropReady) return false
-            if (hasCrop) return moveCrop(CropEdit.Straighten) { it.straightened(values.getValue(CROP_ANGLE), size(it)) }
-        }
+        if (CROP_ANGLE in values) return moveCrop(CropEdit.Straighten) { it.straightened(values.getValue(CROP_ANGLE), size(it)) }
         if (replacing.get() > 0 || values.keys.any { it !in state.value.controls }) return false
         val label = editLabel(values.keys)
         val drag = drag ?: Drag(values.keys.toSet(), state.value.controls).also { drag = it }
@@ -219,16 +213,12 @@ class EditorViewModel(
     fun endDrag(control: String) = endDrag(setOf(control))
 
     fun set(control: String, value: Double) {
-        if (control == CROP_ANGLE && !cropReady) return
-        if (control == CROP_ANGLE && hasCrop) changeCrop(CropEdit.Straighten) { it.straightened(value, size(it)) } else change(mapOf(control to value))
+        if (control == CROP_ANGLE) changeCrop(CropEdit.Straighten) { it.straightened(value, size(it)) } else change(mapOf(control to value))
     }
 
     /** Brings [controls] back in one step. False while a slider is held or all adjustments are replaced. */
     fun reset(controls: Set<String>): Boolean {
-        if (controls == setOf(CROP_ANGLE)) {
-            if (!cropReady) return false
-            if (hasCrop) return changeCrop(CropEdit.Straighten) { it.straightened(0.0, size(it)) }
-        }
+        if (controls == setOf(CROP_ANGLE)) return changeCrop(CropEdit.Straighten) { it.straightened(0.0, size(it)) }
         if (drag != null || replacing.get() > 0) return false
         val defaults = controls.associateWith { state.value.controls[it]?.spec?.default ?: return false }
         change(defaults, editLabel(controls, reset = true))
@@ -243,7 +233,7 @@ class EditorViewModel(
         copied.value = true
     }
 
-    fun paste() = replace(R.string.paste_done, keepsCrop = true) { it.pasteSettings(photoId) }
+    fun paste() = replace(R.string.paste_done) { it.pasteSettings(photoId) }
 
     fun resetAll() = replace(R.string.reset_all_done) { it.resetAll(photoId) }
 
@@ -278,13 +268,13 @@ class EditorViewModel(
     }
 
     /** Runs a [command] after which any adjustment can be another. */
-    private fun replace(@StringRes done: Int?, keepsCrop: Boolean = false, command: (EditorInterface) -> Unit) {
+    private fun replace(@StringRes done: Int?, command: (EditorInterface) -> Unit) {
         endDrag()
         replacing.incrementAndGet()
         waiting.incrementAndGet()
         add {
             if (attempt(command) == null && done != null) _state.update { it.copy(done = Done(done)) }
-            if (!keepsCrop) forgetCrop()
+            forgetCrop()
             settle(reload = true)
             replacing.decrementAndGet()
         }
@@ -358,7 +348,7 @@ class EditorViewModel(
             // it was told already, or the preview will
         }
         // with the frame the photo behind it stays the same
-        if (preview || cropMissed || !cropping || state.value.crop?.crop == null) preview(draft = false)
+        if (preview || cropMissed || !cropping || cropNow == null) preview(draft = false)
     }
 
     /** Opens or closes the Crop tool. */
@@ -376,8 +366,7 @@ class EditorViewModel(
      * it began, and would do all of it again to another crop.
      */
     fun moveCrop(edit: CropEdit, gesture: Any? = null, change: (Crop) -> Crop): Boolean {
-        val now = state.value.crop?.crop
-        val held = cropDrag ?: now?.let { CropDrag(edit, it, gesture) }
+        val held = cropDrag ?: cropNow?.let { CropDrag(edit, it, gesture) }
         if (held == null || !cropping || drag != null || replacing.get() > 0 || held.edit != edit || (gesture != null && gesture === endedGesture)) {
             if (gesture != null) endedGesture = gesture
             return false
@@ -411,17 +400,12 @@ class EditorViewModel(
         return true
     }
 
-    fun setRatio(ratio: Ratio?): Boolean {
-        if (!cropReady) return false
-        if (hasCrop) return changeCrop(CropEdit.Ratio) { it.withRatio(ratio, size(it)) }
-        replace(null) { it.setRatio(photoId, ratio) }
-        return true
-    }
+    fun setRatio(ratio: Ratio?) = changeCrop(CropEdit.Ratio) { it.withRatio(ratio, size(it)) }
 
     /** These three are false while the crop is changed by something else. */
     fun resetCrop() = turnCrop({ Crop(turned = it.turned) }) { editor, _ -> editor.resetCrop(photoId) }
 
-    fun rotate() = turnCrop(Crop::rotatedLeft, turnsImage = true) { editor, crop -> editor.rotate(photoId, left = crop?.mirrored != true) }
+    fun rotate() = turnCrop(Crop::rotatedLeft, turnsImage = true) { editor, crop -> editor.rotate(photoId, left = !crop.mirrored) }
 
     fun flip(horizontally: Boolean) = turnCrop({ if (horizontally) it.copy(flipH = !it.flipH) else it.copy(flipV = !it.flipV) }) { editor, _ ->
         editor.flip(photoId, horizontally)
@@ -429,17 +413,13 @@ class EditorViewModel(
 
     /** Levels the photo by the lines in it, or tells that it has none. */
     fun autoStraighten() {
-        if (!cropReady || replacing.get() > 0) return
-        if (!hasCrop) {
-            replace(null) { if (!it.autoStraighten(photoId)) _state.update { state -> state.copy(done = Done(R.string.no_lines)) } }
-            return
-        }
+        if (cropNow == null || replacing.get() > 0) return
         endDrag()
         // the frame stands still until the angle is there
         replacing.incrementAndGet()
         waiting.incrementAndGet()
         add {
-            val crop = state.value.crop?.crop
+            val crop = state.value.crop?.takeIf { !it.outdated }?.crop
             val spec = state.value.controls[CROP_ANGLE]?.spec
             var level: Double? = null
             val failure = if (crop == null) null else attempt { level = it.levelAngle(photoId, crop) }
@@ -462,10 +442,8 @@ class EditorViewModel(
         }
     }
 
-    private val hasCrop get() = cropping && state.value.crop?.crop != null
-
-    /** There is a frame, or it is known that there is none. */
-    private val cropReady get() = hasCrop || (cropping && state.value.crop?.unknown == true)
+    /** The crop as it shows, where it can be changed. */
+    private val cropNow get() = state.value.crop?.takeIf { cropping && !it.outdated }?.crop
 
     /** The photo's size as it is turned in [crop]. */
     fun size(crop: Crop) = state.value.photo.let { crop.size(it?.width?.toInt() ?: 1, it?.height?.toInt() ?: 1) }
@@ -500,19 +478,14 @@ class EditorViewModel(
         return failure == null
     }
 
-    /** Runs a [command] of the engine that is a step of its own; it is told the crop before it, where that is known. */
-    private fun turnCrop(change: (Crop) -> Crop, turnsImage: Boolean = false, command: (EditorInterface, Crop?) -> Unit): Boolean {
-        if (!cropReady || replacing.get() > 0) return false
+    /** Runs a [command] of the engine that is a step of its own; it is told the crop before it. */
+    private fun turnCrop(change: (Crop) -> Crop, turnsImage: Boolean = false, command: (EditorInterface, Crop) -> Unit): Boolean {
+        if (cropNow == null || replacing.get() > 0) return false
         endDrag()
-        val view = state.value.crop
-        val before = view?.crop
-        if (before == null) {
-            replace(null) { command(it, null) }
-            return true
-        }
+        val before = cropNow ?: return false
         val after = change(before)
         waiting.incrementAndGet()
-        showCrop(after, view.image?.takeIf { turnsImage }?.turned(if (before.mirrored) 90f else -90f))
+        showCrop(after, state.value.crop?.image?.takeIf { turnsImage }?.turned(if (before.mirrored) 90f else -90f))
         add {
             val right = cropStep(before, after) { command(it, before) }
             // turned, the photo has another size on the screen
@@ -523,30 +496,28 @@ class EditorViewModel(
 
     private fun forgetCrop() {
         engineCrop = null
-        _state.update { if (it.crop == null) it else it.copy(crop = CropView()) }
+        _state.update { it.copy(crop = it.crop?.copy(outdated = true)) }
     }
 
-    /** Shows the photo behind the frame. False when there is no frame, as the crop is not known. */
+    /** Shows the photo behind the frame. False when it is not the time for that. */
     private suspend fun renderCrop(request: Request): Boolean = edits.run {
-        val photo = state.value.photo
-        if (!cropping || photo == null) return@run false
+        if (!cropping) return@run false
         val size = PreviewRequest(photoId, request.width.toUInt(), request.height.toUInt(), false)
         val (crop, image) = editor.call { editor ->
-            val crop = engineCrop ?: editor.readCrop(photo)
-            crop to crop?.let { editor.uncropped(photoId, it) { editor.renderPreview(size).toBitmap() }.mirrored(it.flipH, it.flipV) }
+            val crop = engineCrop ?: editor.crop(photoId)
+            crop to editor.uncropped(photoId, crop) { editor.renderPreview(size).toBitmap() }.mirrored(crop.flipH, crop.flipV)
         }
         engineCrop = crop
         cropMissed = false
         _state.update {
             when {
                 it.crop == null -> it
-                crop == null -> it.copy(crop = CropView(unknown = true))
                 // what is on its way may have turned the photo again
                 waiting.get() > 0 -> it.also { cropMissed = true }
-                else -> it.copy(crop = CropView(it.crop.crop ?: crop, image, straightening = it.crop.straightening), loading = false, opened = true, error = null).withCropAngle()
+                else -> it.copy(crop = CropView(it.crop.crop?.takeIf { _ -> !it.crop.outdated } ?: crop, image, straightening = it.crop.straightening), loading = false, opened = true, error = null).withCropAngle()
             }
         }
-        crop != null
+        true
     }
 
     private fun preview(draft: Boolean) = request.update { it?.copy(edit = it.edit + 1, draft = draft) }
@@ -555,7 +526,7 @@ class EditorViewModel(
         if (!request.draft) _state.update { it.copy(loading = true, error = null) }
         try {
             if (state.value.controls.isEmpty()) load()
-            if (cropping && (!request.draft || state.value.crop?.unknown != true) && renderCrop(request)) return
+            if (cropping && renderCrop(request)) return
             // half the size is enough for what moves
             val scale = if (request.draft) 2 else 1
             val size = PreviewRequest(photoId, request.width.dividedBy(scale), request.height.dividedBy(scale), request.draft)
@@ -566,20 +537,6 @@ class EditorViewModel(
             _state.update { it.copy(loading = false, gone = true) }
         } catch (e: EditorException) {
             _state.update { it.copy(loading = false, error = e) }
-        }
-    }
-
-    /** See [History.crop]. A photo can also come with a crop from another app: what it looks like must match too. */
-    private fun EditorInterface.readCrop(photo: PhotoInfo): Crop? {
-        val controls = sliders(photoId)
-        val crop = history(photoId).crop(controls.keys) ?: return null
-        val angle = controls[CROP_ANGLE]?.value ?: return null
-        val shown = renderPreview(PreviewRequest(photoId, 256u, 256u, true))
-        // after a reset the steps can be gone that turned the photo before it
-        return listOf(crop, crop.copy(turned = !crop.turned)).firstOrNull {
-            val size = it.size(photo.width.toInt(), photo.height.toInt())
-            val aspect = it.rect.width * size.width / (it.rect.height * size.height)
-            abs(it.angle - angle) < 0.01 && abs(shown.width.toDouble() - shown.height.toDouble() * aspect) <= 1 + aspect
         }
     }
 

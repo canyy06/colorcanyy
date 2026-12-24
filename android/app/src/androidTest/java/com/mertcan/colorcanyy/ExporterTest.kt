@@ -378,7 +378,7 @@ class ExporterTest {
         val saved = exporter.export(id, ExportTarget.Gallery) as ExportResult.Saved
         assertEquals(60, resolver.openInputStream(saved.uri).use { BitmapFactory.decodeStream(it) }.width)
         runBlocking { edits.awaitEarlier() }
-        assertEquals(left, opened!!.history(id).crop(opened!!.sliders(id).keys))
+        assertEquals(left, opened!!.crop(id))
     }
 
     private fun editorViewModel(id: ULong): EditorViewModel {

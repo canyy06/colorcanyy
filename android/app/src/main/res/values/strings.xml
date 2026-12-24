@@ -259,7 +259,6 @@
     <string name="crop_move_right">Move right</string>
     <string name="crop_move_up">Move up</string>
     <string name="crop_move_down">Move down</string>
-    <string name="crop_unknown">To draw the frame by hand, reset the crop first.</string>
     <string name="history_frame">Frame</string>
     <string name="history_ratio">Aspect ratio</string>
     <string name="history_rotate">Rotate</string>

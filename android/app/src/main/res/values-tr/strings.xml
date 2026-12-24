@@ -246,7 +246,6 @@
     <string name="crop_move_right">Sağa taşı</string>
     <string name="crop_move_up">Yukarı taşı</string>
     <string name="crop_move_down">Aşağı taşı</string>
-    <string name="crop_unknown">Çerçeveyi elle çizmek için önce kırpmayı sıfırla.</string>
     <string name="history_frame">Çerçeve</string>
     <string name="history_ratio">En-boy oranı</string>
     <string name="history_rotate">Döndürme</string>

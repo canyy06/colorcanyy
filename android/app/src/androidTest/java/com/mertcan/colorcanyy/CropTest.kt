@@ -26,7 +26,6 @@ import com.mertcan.colorcanyy.data.restoreStep
 import com.mertcan.colorcanyy.data.rotate
 import com.mertcan.colorcanyy.data.setControls
 import com.mertcan.colorcanyy.data.setCrop
-import com.mertcan.colorcanyy.data.setRatio
 import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.data.toBitmap
 import com.mertcan.colorcanyy.data.uncropped
@@ -39,6 +38,8 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -116,7 +117,7 @@ class CropTest {
             }
             engine.setCrop(id, crop, CropEdit.Frame)
             checkCut("$round: $crop", id, whole, crop)
-            assertEquals(crop, engine.history(id).crop(engine.sliders(id).keys))
+            assertEquals(crop, engine.crop(id))
         }
     }
 
@@ -156,7 +157,8 @@ class CropTest {
         for (ratio in listOf(Ratio(1, 1), Ratio(9, 16), Ratio.Original)) {
             engine.resetCrop(id)
             engine.setCrop(id, Crop().straightened(12.0, Crop().size(WIDTH, HEIGHT)), CropEdit.Straighten)
-            engine.setRatio(id, ratio)
+            val aspect: Any = if (ratio == Ratio.Original) "original" else JSONArray(listOf(ratio.width, ratio.height))
+            engine.execute(id, "crop.aspect", JSONObject().put("aspect", aspect).toString())
             checkCut("$ratio", id, whole, Crop(angle = 12.0).withRatio(ratio, Crop().size(WIDTH, HEIGHT)))
         }
         // the slider of the engine straightens like the app
@@ -258,7 +260,7 @@ class CropTest {
                 engine.rotate(id, left = true)
                 crop = crop.rotatedLeft()
                 val before = engine.history(id)
-                assertEquals(crop, before.crop(engine.sliders(id).keys))
+                assertEquals(crop, engine.crop(id))
                 engine.uncropped(id, crop) { }
                 assertEquals("$crop", before, engine.history(id))
             }
@@ -271,15 +273,17 @@ class CropTest {
     }
 
     @Test
-    fun theHistoryTellsTheCropWhereItCan() {
+    fun theCropIsReadFromTheEngine() {
         val id = importPlaces()
-        val ids = engine.sliders(id).keys
-        fun read() = engine.history(id).crop(ids)
+        fun read() = engine.crop(id)
         assertEquals(Crop(), read())
-        val crop = Crop(CropRect(0.1, 0.2, 0.7, 0.8), ratio = Ratio(4, 5))
-        assertEquals(CropEdit.Ratio to crop, readCropLabel(crop.label(CropEdit.Ratio)))
+        val size = Crop().size(WIDTH, HEIGHT)
+        val crop = Crop().withRatio(Ratio(4, 5), size).straightened(3.0, size)
+        for (named in listOf(crop, crop.copy(ratio = null), crop.copy(ratio = Ratio.Original))) {
+            assertEquals(CropEdit.Ratio to named.ratio, readCropLabel(named.label(CropEdit.Ratio)))
+        }
         assertNull(readCropLabel(editLabel(setOf("light.exposure"))))
-        assertNull(readCropLabel("crop:[1]"))
+        assertNull(readCropLabel("crop:Other 4 5"))
 
         engine.setCrop(id, crop, CropEdit.Frame)
         engine.beginDrag(id, editLabel(setOf("light.exposure")))
@@ -289,19 +293,19 @@ class CropTest {
         engine.rotate(id, left = true)
         assertEquals(crop.rotatedLeft(), read())
         val here = engine.history(id).current!!
-        // a flip does not say which way
         engine.flip(id, horizontally = true)
-        assertNull(read())
-        val other = crop.rotatedLeft().copy(rect = CropRect(0.3, 0.3, 0.6, 0.6), flipH = true)
+        assertEquals(crop.rotatedLeft().copy(flipH = true), read())
+        val other = crop.rotatedLeft().copy(rect = CropRect(0.3, 0.3, 0.6, 0.6), flipH = true, ratio = null)
         engine.setCrop(id, other, CropEdit.Frame)
         assertEquals(other, read())
         engine.resetCrop(id)
         assertEquals(Crop(turned = true), read())
         engine.restoreStep(id, here)
         assertEquals(crop.rotatedLeft(), read())
-        // a step of the engine without the app's name
-        engine.setRatio(id, Ratio(1, 1))
-        assertNull(read())
+        // a step without the app's name, as from the settings of another photo: the frame has not kept its ratio
+        engine.execute(id, "crop.set", """{"rect": [0.2, 0.2, 0.5, 0.9]}""")
+        assertEquals(CropRect(0.2, 0.2, 0.5, 0.9), read().rect)
+        assertNull(read().ratio)
         engine.execute(id, "develop.reset", "{}")
         assertEquals(Crop(), read())
     }

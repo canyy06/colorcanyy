@@ -46,15 +46,7 @@ private val Ratios = listOf(null, Ratio.Original, Ratio(1, 1), Ratio(4, 5), Rati
 fun CropRatios(view: CropView?, viewModel: EditorViewModel, say: (String) -> Unit) {
     val resources = LocalResources.current
     val crop = view?.crop
-    val ready = crop != null || view?.unknown == true
-    if (view?.unknown == true) {
-        Text(
-            stringResource(R.string.crop_unknown),
-            Modifier.padding(horizontal = Spacing.medium, vertical = Spacing.small),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-    }
+    val ready = crop != null && !view.outdated
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.medium).selectableGroup(),
@@ -93,7 +85,7 @@ private fun Resources.done(name: Int) = getString(R.string.action_done, getStrin
 /** What else can be done to the crop, below the slider that straightens. */
 @Composable
 fun CropButtons(view: CropView?, viewModel: EditorViewModel, say: (String) -> Unit, guides: Guides, onGuides: (Guides) -> Unit) {
-    val ready = view?.crop != null || view?.unknown == true
+    val ready = view?.crop != null && !view.outdated
     val resources = LocalResources.current
 
     /** The photo is not what a screen reader is at. */
@@ -117,8 +109,8 @@ fun CropButtons(view: CropView?, viewModel: EditorViewModel, say: (String) -> Un
             Action(R.drawable.ic_rotate_90_degrees_ccw, R.string.rotate_left, action = viewModel::rotate)
             Action(R.drawable.ic_flip, R.string.flip_horizontal) { viewModel.flip(horizontally = true) }
             Action(R.drawable.ic_flip, R.string.flip_vertical, Modifier.rotate(90f)) { viewModel.flip(horizontally = false) }
-            val cropped = view?.crop?.let { it.copy(ratio = null) != Crop(turned = it.turned) } ?: ready
-            TextButton({ act(R.string.reset_crop, viewModel::resetCrop) }, Modifier.focusRing(), enabled = cropped) { Text(stringResource(R.string.reset)) }
+            val cropped = view?.crop?.let { it.copy(ratio = null) != Crop(turned = it.turned) } ?: false
+            TextButton({ act(R.string.reset_crop, viewModel::resetCrop) }, Modifier.focusRing(), enabled = ready && cropped) { Text(stringResource(R.string.reset)) }
         }
         Text(
             stringResource(R.string.guides),

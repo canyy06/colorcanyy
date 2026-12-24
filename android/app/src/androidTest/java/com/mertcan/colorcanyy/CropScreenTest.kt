@@ -30,6 +30,7 @@ import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
 import com.mertcan.colorcanyy.data.Ratio
 import com.mertcan.colorcanyy.data.Thumbnails
+import com.mertcan.colorcanyy.data.copySettings
 import com.mertcan.colorcanyy.data.crop
 import com.mertcan.colorcanyy.data.flip
 import com.mertcan.colorcanyy.data.history
@@ -135,10 +136,10 @@ class CropScreenTest {
     }
 
     private fun steps() = (engine.history(id).labels.size - 1).coerceAtLeast(0)
-    private fun crop() = engine.history(id).crop(engine.sliders(id).keys)
+    private fun crop() = engine.crop(id)
     private fun awaitStep(count: Int) = Screen.awaitThat("step $count, there are ${steps()}") { true.takeIf { steps() == count } }
     private fun awaitCrop(what: String, condition: (Crop) -> Boolean): Crop =
-        Screen.awaitThat("$what, it is ${crop()}") { crop()?.takeIf(condition) }
+        Screen.awaitThat("$what, it is ${crop()}") { crop().takeIf(condition) }
 
     /** How much wider than high the engine cuts it. */
     private fun cut() = engine.renderPreview(PreviewRequest(id, 300u, 300u, false)).let { it.width.toDouble() / it.height.toDouble() }
@@ -168,7 +169,7 @@ class CropScreenTest {
             lift()
         }
         awaitStep(1)
-        val resized = crop()!!.rect
+        val resized = crop().rect
         assertEquals(0.0, resized.left, 0.0)
         assertEquals(0.5, resized.right, 0.08)
         assertEquals(0.75, resized.bottom, 0.08)
@@ -180,7 +181,7 @@ class CropScreenTest {
             lift()
         }
         awaitStep(2)
-        val moved = crop()!!.rect
+        val moved = crop().rect
         assertEquals(resized.width, moved.width, 1e-9)
         assertTrue("$moved", moved.left > 0.15 && moved.top == 0.0)
         // a tap is no edit
@@ -238,7 +239,7 @@ class CropScreenTest {
         assertEquals(1, steps())
         finger.lift()
         awaitStep(2)
-        assertTrue("${crop()}", crop()!!.angle > 10)
+        assertTrue("${crop()}", crop().angle > 10)
         Screen.await("Straighten").act("Reset")
         val back = awaitCrop("0 degrees") { it.angle == 0.0 }
         assertEquals(1.0, back.rect.width, 1e-6)
@@ -277,12 +278,12 @@ class CropScreenTest {
             SystemClock.sleep(200)
             true.takeIf { Screen.find("Crop frame")?.focused == true }
         }
-        val left = crop()!!.rect.left
+        val left = crop().rect.left
         val down = SystemClock.uptimeMillis()
         repeat(3) { instrumentation.sendKeySync(KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, it)) }
         instrumentation.sendKeySync(KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_LEFT, 0))
         awaitStep(before + 1)
-        assertEquals(left - 0.03, crop()!!.rect.left, 1e-6)
+        assertEquals(left - 0.03, crop().rect.left, 1e-6)
     }
 
     @Test
@@ -294,7 +295,7 @@ class CropScreenTest {
         scenario!!.recreate()
         awaitStep(1)
         finger.letGo()
-        assertTrue("${crop()}", crop()!!.rect.width < 0.8)
+        assertTrue("${crop()}", crop().rect.width < 0.8)
         show(again = true)
         Screen.await("Crop frame")
         assertEquals(crop(), viewModel.state.value.crop!!.crop)
@@ -319,7 +320,7 @@ class CropScreenTest {
 
     @Test
     fun thePhotoOpenedAgainHasItsFrame() {
-        val crop = Crop(CropRect(0.1, 0.2, 0.6, 0.9), ratio = Ratio(1, 1))
+        val crop = Crop().withRatio(Ratio(1, 1), Crop().size(300, 200))
         open { engine.setCrop(id, crop, CropEdit.Frame) }
         assertEquals(crop, viewModel.state.value.crop!!.crop)
         assertEquals(1, steps())
@@ -332,24 +333,32 @@ class CropScreenTest {
 
     private fun leave() = instrumentation.runOnMainSync { ViewModelStore().apply { put("editor", viewModel as ViewModel) }.clear() }
 
+    /** Nothing in the names of the steps tells how. */
     @Test
-    fun aCropThatIsNotKnownHasNoFrameUntilItIsReset() {
-        open(frame = "To draw the frame by hand, reset the crop first.") { engine.flip(id, horizontally = true) }
-        assertNull(Screen.find("Crop frame"))
-        // everything else works
+    fun aPhotoCroppedByAnotherAppHasItsFrame() {
+        open {
+            engine.flip(id, horizontally = true)
+            engine.execute(id, "crop.set", """{"rect": [0.1, 0.2, 0.6, 0.9]}""")
+        }
+        assertEquals(Crop(CropRect(0.1, 0.2, 0.6, 0.9), flipH = true), viewModel.state.value.crop!!.crop)
         Screen.await("Rotate left").click()
-        awaitStep(2)
-        assertEquals(2 / 3.0, cut(), 0.02)
-        // until then the buttons can close once more
-        Screen.awaitThat("the turned photo") { true.takeIf { viewModel.state.value.image?.let { it.height > it.width } == true } }
-        Screen.awaitThat("the open button") { Screen.find("1:1")?.control()?.takeIf { it.enabled } }.click()
         awaitStep(3)
-        assertEquals(1.0, cut(), 0.02)
-        Screen.awaitThat("the square photo") { true.takeIf { viewModel.state.value.image?.let { it.height == it.width } == true } }
-        Screen.awaitThat("the open button") { Screen.find("Reset")?.control()?.takeIf { it.enabled } }.click()
-        Screen.await("Crop frame")
-        assertNotNull(viewModel.state.value.crop!!.crop)
-        assertNull(Screen.find("To draw the frame by hand, reset the crop first."))
+        assertEquals(crop(), Screen.awaitThat("the turned frame") { viewModel.state.value.crop!!.crop!!.takeIf { it.turned } })
+    }
+
+    /** The crop that was copied can have any shape. */
+    @Test
+    fun aPastedCropMovesTheFrame() {
+        val other = import(halves())
+        val left = Crop(CropRect(0.0, 0.0, 0.5, 1.0))
+        engine.setCrop(other, left, CropEdit.Frame)
+        engine.copySettings(other, listOf("crop"))
+        open()
+        Screen.await("1:1").click()
+        awaitCrop("1:1") { it.ratio == Ratio(1, 1) }
+        instrumentation.runOnMainSync { viewModel.paste() }
+        Screen.awaitThat("the pasted frame") { true.takeIf { viewModel.state.value.crop?.let { it.crop == left && !it.outdated } == true } }
+        assertEquals(left, crop())
     }
 
     @Test
@@ -412,7 +421,7 @@ class CropScreenTest {
         finger.move(dx = -at.width() / 4)
         instrumentation.runOnMainSync { viewModel.rotate() }
         awaitStep(2)
-        val turned = crop()!!
+        val turned = crop()
         finger.move(dx = 4f, dy = 4f)
         finger.lift()
         SystemClock.sleep(400)
@@ -433,8 +442,8 @@ class CropScreenTest {
             lift()
         }
         awaitStep(2)
-        assertEquals(narrow.width, crop()!!.rect.width, 1e-9)
-        assertTrue("${crop()}", crop()!!.rect.left > narrow.left + 0.1)
+        assertEquals(narrow.width, crop().rect.width, 1e-9)
+        assertTrue("${crop()}", crop().rect.left > narrow.left + 0.1)
     }
 
     @Test
