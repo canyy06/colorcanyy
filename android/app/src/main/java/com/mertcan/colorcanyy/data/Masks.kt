@@ -138,8 +138,11 @@ data class Masks(
     /** The one the engine paints red. */
     val overlay get() = mask?.id?.takeIf { shown }
 
+    /** The last one goes with the mask only. */
+    val hasParts get() = mask?.parts.orEmpty().size > 1
+
     /** The engine takes the first part as it is: one that takes away from others would be all of the mask. */
-    val canDeletePart get() = mask?.parts.orEmpty().run { partIndex > 0 || getOrNull(1)?.op.let { it == null || it == MaskOp.Add } }
+    val canDeletePart get() = hasParts && (partIndex > 0 || mask?.parts?.get(1)?.op == MaskOp.Add)
 
     /** What a finger on the photo changes. */
     val target get() = Triple(mask?.id, partIndex, shape)
@@ -185,8 +188,8 @@ data class Masks(
     /** With another part of the chosen one. */
     fun plus(part: MaskPart) = changed { it.copy(parts = it.parts + part) }.copy(chosenPart = null, erasing = false)
 
-    /** Without the chosen part. The last one takes the mask along. */
-    fun withoutPart() = (if (mask?.parts.orEmpty().size > 1) changed { it.copy(parts = it.parts.filterIndexed { index, _ -> index != partIndex }) } else withoutMask()).copy(erasing = false)
+    /** Without the chosen part; the one after it is the chosen one then. */
+    fun withoutPart() = changed { it.copy(parts = it.parts.filterIndexed { index, _ -> index != partIndex }) }.copy(erasing = false)
     fun withoutMask() = copy(all = all.filter { it !== mask }, chosenPart = null, erasing = false)
 
     fun renamed(id: Long, name: String) = copy(all = all.map { if (it.id == id) it.copy(name = ownName(id, name)) else it })
@@ -321,7 +324,6 @@ fun EditorInterface.renameMask(photoId: ULong, mask: Long, name: String) = step(
     Unit
 }
 
-/** With its last [part] the mask is gone too. */
 fun EditorInterface.deletePart(photoId: ULong, mask: Long, part: Int) = step(photoId, MASK_PART_DELETE_LABEL) {
     execute(photoId, "mask.component", JSONObject().put("id", mask).put("component", part).put("action", "delete").toString())
     Unit

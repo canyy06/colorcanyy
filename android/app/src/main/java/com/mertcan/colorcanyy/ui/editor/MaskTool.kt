@@ -237,14 +237,13 @@ fun MaskActions(masks: Masks, viewModel: EditorViewModel, onName: () -> Unit, on
         MaskOp.entries.forEach { op ->
             KindMenu({ onAdd(op, it) }) { open -> TextButton(open, Modifier.focusRing()) { Text(stringResource(op.title)) } }
         }
-        // the only one goes with its mask
-        if (masks.mask?.parts.orEmpty().size > 1) {
+        if (masks.hasParts) {
             TextButton(viewModel::deleteMaskPart, Modifier.focusRing(), enabled = masks.canDeletePart) { Text(stringResource(R.string.mask_part_delete)) }
         }
         TextButton(onName, Modifier.focusRing()) { Text(stringResource(R.string.mask_rename)) }
         TextButton(viewModel::deleteMask, Modifier.focusRing()) { Text(stringResource(R.string.mask_delete)) }
     }
-    if (!masks.canDeletePart) Column(Modifier.padding(horizontal = Spacing.medium)) { Note(stringResource(R.string.mask_part_kept)) }
+    if (masks.hasParts && !masks.canDeletePart) Column(Modifier.padding(horizontal = Spacing.medium)) { Note(stringResource(R.string.mask_part_kept)) }
 }
 
 /** Asks for another [name] of a mask. */

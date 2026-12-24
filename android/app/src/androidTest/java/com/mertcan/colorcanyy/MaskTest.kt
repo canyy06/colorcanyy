@@ -1118,12 +1118,23 @@ class MaskTest : EditorOnScreen() {
         awaitDelete(enabled = true).click()
         Screen.awaitThat("the brush alone") { true.takeIf { engineMasks().single().parts == listOf(brush) && masks.mask?.parts == listOf(brush) } }
         Screen.awaitThat("no button for the last one") { true.takeIf { Screen.find("Delete shape") == null } }
-        change { viewModel.deleteMaskPart() }
-        awaitMasks(0)
         Screen.click("More options")
         Screen.click("History")
         Screen.await("Delete shape")
         assertFalse("each step has a name: ${engine.history(id).labels}", Screen.nodes().any { "Edit" in it.texts })
+    }
+
+    /** Its button is gone only once the screen has been drawn again. */
+    @Test
+    fun aSecondQuickTapDoesNotDeleteTheMaskWithItsLastShape() {
+        open(Section.MaskShape, grey())
+        add("Linear gradient")
+        combine("Add", "Brush")
+        change { repeat(2) { viewModel.deleteMaskPart() } }
+        awaitSteps(3)
+        Screen.awaitStill()
+        assertTrue(awaitMasks(1).single().parts.single().shape is LinearGradient)
+        assertEquals(3, steps())
     }
 
     /** The undo puts the deleted one back in front of the chosen one. */
