@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -29,6 +31,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,7 +72,8 @@ fun EditorScreen(viewModel: EditorViewModel, exportViewModel: ExportViewModel, o
             state.image?.let {
                 Image(it.asImageBitmap(), state.photo?.fileName, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             }
-            if (state.loading) Loading(isRaw = state.photo?.isRaw == true)
+            if (state.loading && !state.opened) Loading(isRaw = state.photo?.isRaw == true)
+            if (state.loading && state.opened) Refreshing(Modifier.align(Alignment.TopCenter))
         }
     }
 
@@ -96,6 +100,17 @@ private fun ErrorDialog(error: EditorException, onRetry: () -> Unit, onBack: () 
     // trying again cannot help with a file that is damaged, too large or of an unknown kind
     val final = error is EditorException.Corrupt || error is EditorException.TooLarge || error is EditorException.Unsupported
     AlertDialog(
+/** A thin line over the photo, once a new preview takes long. */
+@Composable
+private fun Refreshing(modifier: Modifier) {
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(300)
+        slow = true
+    }
+    if (slow) LinearProgressIndicator(modifier.fillMaxWidth().clearAndSetSemantics { })
+}
+
         onDismissRequest = onBack,
         text = { Text(stringResource(error.text)) },
         confirmButton = { if (!final) TextButton(onRetry) { Text(stringResource(R.string.try_again)) } },

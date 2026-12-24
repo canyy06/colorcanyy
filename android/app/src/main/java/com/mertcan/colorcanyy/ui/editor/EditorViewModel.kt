@@ -19,6 +19,8 @@ data class EditorState(
     val photo: PhotoInfo? = null,
     /** The thumbnail until the preview is there. */
     val image: Bitmap? = null,
+    /** The preview has been there: loading only makes a new one, for another size. */
+    val opened: Boolean = false,
     val loading: Boolean = true,
     val error: EditorException? = null,
     /** The library does not have this photo any more. */
@@ -53,7 +55,7 @@ class EditorViewModel(private val photoId: ULong, private val editor: EditorHost
             val image = editor.call {
                 it.renderPreview(PreviewRequest(photoId, request.width.toUInt(), request.height.toUInt(), draft = false)).toBitmap()
             }
-            _state.update { it.copy(image = image, loading = false) }
+            _state.update { it.copy(image = image, opened = true, loading = false) }
         } catch (e: EditorException) {
             _state.update { it.copy(loading = false, error = e) }
         }
