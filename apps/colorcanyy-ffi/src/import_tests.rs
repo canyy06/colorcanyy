@@ -125,6 +125,15 @@ fn unknown_photo_id_is_invalid_request() {
 
 /// A raw photo whose camera read `neutral` as neutral.
 pub(crate) fn dng(w: usize, h: usize, neutral: [f64; 3]) -> Vec<u8> {
+    dng_as(w, h, neutral, DngCompression::Uncompressed)
+}
+
+/// [`dng`] with its pixels in one compressed tile.
+pub(crate) fn dng_packed(w: usize, h: usize, neutral: [f64; 3]) -> Vec<u8> {
+    dng_as(w, h, neutral, DngCompression::Lj92 { tile: 256 })
+}
+
+fn dng_as(w: usize, h: usize, neutral: [f64; 3], compression: DngCompression) -> Vec<u8> {
     let data: Vec<u16> = (0..w * h).map(|i| (64 + (i * 31) % 3000) as u16).collect();
     let raw = RawImage {
         format: RawFormat::Dng,
@@ -152,7 +161,7 @@ pub(crate) fn dng(w: usize, h: usize, neutral: [f64; 3]) -> Vec<u8> {
         metadata: Default::default(),
         lens_metadata: Default::default(),
     };
-    write_dng(&raw, &DngWriteOptions { compression: DngCompression::Uncompressed, ..Default::default() }).unwrap()
+    write_dng(&raw, &DngWriteOptions { compression, ..Default::default() }).unwrap()
 }
 
 #[test]
