@@ -95,6 +95,8 @@ class Gallery(
         try {
             FileOutputStream(unfinished).use { copy(file, it, proceed) }
             val target = freeName(folder, name)
+            // left when a file manager deleted the photo; the gallery allows one entry per path. Not after the rename: this deletes the file too
+            resolver.delete(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "${MediaColumns.DATA} = ?", arrayOf(target.path))
             if (!unfinished.renameTo(target)) throw EditorException.Internal("could not keep the photo")
             saved = target
             val values = ContentValues().apply {
