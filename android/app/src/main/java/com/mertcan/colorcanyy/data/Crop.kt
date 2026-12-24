@@ -92,24 +92,32 @@ data class Crop(
 
     /** After a finger on [handle] has moved by [x] and [y], in parts of the photo: as far as the frame stays on the photo. */
     fun dragged(handle: Handle, x: Double, y: Double, size: PhotoSize): Crop {
-        val least = SMALLEST * min(size.width, size.height)
         fun fits(rect: CropRect) = rect.isOn(angle, size)
         if (handle == Handle.Inside) {
             fun moved(x: Double, y: Double) = CropRect(rect.left + x, rect.top + y, rect.right + x, rect.bottom + y)
-            // one direction after the other: along an edge the frame goes on sliding
-            val farX = farthest(x) { fits(moved(it, 0.0)) }
-            val farY = farthest(y) { fits(moved(farX, it)) }
+            val (farX, farY) = farthest(x, y) { toX, toY -> fits(moved(toX, toY)) }
             return copy(rect = moved(farX, farY))
         }
         if (ratio != null) {
             val (width, height) = rect.width * size.width to rect.height * size.height
-            // along the diagonal from the corner that stays, or away from the edge that stays
+            // along the diagonal from the corner that stays, or away from the side that stays
             val along = handle.x * x * size.width * width + handle.y * y * size.height * height
             val across = (if (handle.x == 0) 0.0 else width * width) + (if (handle.y == 0) 0.0 else height * height)
-            val smallest = min(1.0, least / min(width, height))
-            fun scaled(by: Double) = rect.scaled(1 + by, handle)
-            return copy(rect = scaled(farthest((along / across).coerceAtLeast(smallest - 1)) { fits(scaled(it)) }))
+            val wanted = (1 + along / across).coerceAtLeast(rect.smallestScale(size))
+            // a side grows both ways across, and where one of them is at an edge the other goes on
+            val ways = when {
+                handle.x == 0 -> listOf(handle, Handle(-1, handle.y), Handle(1, handle.y))
+                handle.y == 0 -> listOf(handle, Handle(handle.x, -1), Handle(handle.x, 1))
+                else -> listOf(handle)
+            }
+            return copy(
+                rect = ways.fold(rect) { grown, way ->
+                    val rest = wanted * rect.width / grown.width - 1
+                    grown.scaled(1 + farthest(rest) { fits(grown.scaled(1 + it, way)) }, way)
+                },
+            )
         }
+        val least = SMALLEST * min(size.width, size.height)
         val leastWidth = min(rect.width, least / size.width)
         val leastHeight = min(rect.height, least / size.height)
         fun resized(x: Double, y: Double) = CropRect(
@@ -118,8 +126,7 @@ data class Crop(
             if (handle.x > 0) maxOf(rect.right + x, rect.left + leastWidth) else rect.right,
             if (handle.y > 0) maxOf(rect.bottom + y, rect.top + leastHeight) else rect.bottom,
         )
-        val farX = farthest(x) { fits(resized(it, 0.0)) }
-        val farY = farthest(y) { fits(resized(farX, it)) }
+        val (farX, farY) = farthest(x, y) { toX, toY -> fits(resized(toX, toY)) }
         return copy(rect = resized(farX, farY))
     }
 
@@ -128,24 +135,23 @@ data class Crop(
         listOf(-1 to -1, 1 to 1, -1 to 1, 1 to -1).fold(this) { crop, (x, y) -> crop.dragged(Handle(x, y), x * by / 4, y * by / 4, size) }
 
     /**
-     * Turned to what looks like [shown] degrees, as the engine does it: the largest frame of its shape stays the largest, and
-     * another keeps its place and gets smaller only where it would leave the photo. Null when it would become too small.
+     * Turned to what looks like [shown] degrees. Like with the engine, the largest frame of its shape stays the largest, and
+     * another keeps its place and gets smaller only where it would leave the photo. The smallest one moves to the middle instead.
      */
-    fun straightened(shown: Double, size: PhotoSize): Crop? {
+    fun straightened(shown: Double, size: PhotoSize): Crop {
         val angle = (if (mirrored) -shown else shown) + 0.0
         val aspect = rect.width * size.width / (rect.height * size.height)
+        if (rect.isAt(largest(aspect, this.angle, size))) return copy(rect = largest(aspect, angle, size), angle = angle)
+        if (rect.isOn(angle, size)) return copy(angle = angle)
+        val smallest = rect.smallestScale(size)
+        fun at(scale: Double, toMiddle: Double) = CropRect.around(
+            rect.centerX + (0.5 - rect.centerX) * toMiddle, rect.centerY + (0.5 - rect.centerY) * toMiddle, rect.width * scale, rect.height * scale,
+        )
         val turned = when {
-            rect.isAt(largest(aspect, this.angle, size)) -> largest(aspect, angle, size)
-            rect.isOn(angle, size) -> rect
-            else -> {
-                fun smaller(by: Double) = CropRect.around(rect.centerX, rect.centerY, rect.width * by, rect.height * by)
-                // a middle that is off the turned photo leaves nothing to shrink to
-                if (!smaller(0.0).isOn(angle, size)) return null
-                smaller(farthest(1.0) { smaller(it).isOn(angle, size) })
-            }
+            at(smallest, 0.0).isOn(angle, size) -> at(smallest + farthest(1 - smallest) { at(smallest + it, 0.0).isOn(angle, size) }, 0.0)
+            at(smallest, 1.0).isOn(angle, size) -> at(smallest, 1 - farthest(1.0) { at(smallest, 1 - it).isOn(angle, size) })
+            else -> largest(aspect, angle, size)
         }
-        val least = min(SMALLEST * min(size.width, size.height), min(rect.width * size.width, rect.height * size.height))
-        if (min(turned.width * size.width, turned.height * size.height) < least * (1 - 1e-9)) return null
         return copy(rect = turned, angle = angle)
     }
 
@@ -154,6 +160,11 @@ data class Crop(
         null -> copy(ratio = null)
         Ratio.Original -> copy(ratio = ratio, rect = largest(size.width / size.height, angle, size))
         else -> copy(ratio = ratio, rect = largest(ratio.width.toDouble() / ratio.height, angle, size))
+    }
+
+    /** To the eye: at an edge the frame gives way by a millionth. */
+    fun looksLike(other: Crop) = angle == other.angle && with(other.rect) {
+        listOf(left - rect.left, top - rect.top, right - rect.right, bottom - rect.bottom).all { abs(it) < 5e-6 }
     }
 
     /** By a quarter, to what looks like the left. */
@@ -226,6 +237,10 @@ private fun CropRect.isOn(angle: Double, size: PhotoSize): Boolean {
 private fun CropRect.isAt(other: CropRect) =
     listOf(left - other.left, top - other.top, right - other.right, bottom - other.bottom).all { abs(it) < 1e-9 }
 
+/** How much smaller the rectangle can get in its shape; 1 when it is as small as it gets. */
+private fun CropRect.smallestScale(size: PhotoSize) =
+    min(1.0, SMALLEST * min(size.width, size.height) / min(width * size.width, height * size.height))
+
 /** Bigger or smaller away from the side or corner opposite of [handle]. */
 private fun CropRect.scaled(by: Double, handle: Handle): CropRect {
     val (width, height) = width * by to height * by
@@ -241,6 +256,13 @@ private fun largest(aspect: Double, angle: Double, size: PhotoSize): CropRect {
     val (sin, cos) = abs(sin(angle / 180 * PI)) to abs(cos(angle / 180 * PI))
     val scale = minOf(1.0, size.width / (width * cos + height * sin), size.height / (width * sin + height * cos))
     return CropRect.around(0.5, 0.5, width * scale / size.width, height * scale / size.height)
+}
+
+/** As far towards [x] and [y] as [fits] allows, and from there as far as one of them goes on alone, along an edge. */
+private fun farthest(x: Double, y: Double, fits: (Double, Double) -> Boolean): Pair<Double, Double> {
+    val along = farthest(1.0) { fits(x * it, y * it) }
+    val farX = x * along + farthest(x - x * along) { fits(x * along + it, y * along) }
+    return farX to y * along + farthest(y - y * along) { fits(farX, y * along + it) }
 }
 
 /** As far from 0 to [wanted] as [fits] allows; what fits begins at 0 and has no gaps, as the photo has no holes or dents. */

@@ -109,7 +109,7 @@ class CropTest {
             val size = crop.size(WIDTH, HEIGHT)
             repeat(4) {
                 crop = when (random.nextInt(4)) {
-                    0 -> crop.straightened(random.nextInt(-450, 451) / 10.0, size) ?: crop
+                    0 -> crop.straightened(random.nextInt(-450, 451) / 10.0, size)
                     1 -> crop.withRatio(listOf(null, Ratio.Original, Ratio(1, 1), Ratio(9, 16)).random(random), size)
                     else -> crop.dragged((Handle.all + Handle.Inside).random(random), random.nextDouble(-0.6, 0.6), random.nextDouble(-0.6, 0.6), size)
                 }
@@ -124,7 +124,7 @@ class CropTest {
     fun turningAndFlippingLooksTheSameInTheFrame() {
         val id = importPlaces()
         val whole = look(id)
-        val start = Crop().let { it.straightened(8.0, it.size(WIDTH, HEIGHT))!!.dragged(Handle(1, 1), -0.3, -0.2, it.size(WIDTH, HEIGHT)) }
+        val start = Crop().let { it.straightened(8.0, it.size(WIDTH, HEIGHT)).dragged(Handle(1, 1), -0.3, -0.2, it.size(WIDTH, HEIGHT)) }
         for (h in listOf(false, true)) for (v in listOf(false, true)) {
             var crop = start
             engine.setCrop(id, crop, CropEdit.Frame)
@@ -155,14 +155,14 @@ class CropTest {
         val whole = look(id)
         for (ratio in listOf(Ratio(1, 1), Ratio(9, 16), Ratio.Original)) {
             engine.resetCrop(id)
-            engine.setCrop(id, Crop().straightened(12.0, Crop().size(WIDTH, HEIGHT))!!, CropEdit.Straighten)
+            engine.setCrop(id, Crop().straightened(12.0, Crop().size(WIDTH, HEIGHT)), CropEdit.Straighten)
             engine.setRatio(id, ratio)
             checkCut("$ratio", id, whole, Crop(angle = 12.0).withRatio(ratio, Crop().size(WIDTH, HEIGHT)))
         }
         // the slider of the engine straightens like the app
         engine.resetCrop(id)
         engine.setControls(id, mapOf(CROP_ANGLE to 20.0))
-        checkCut("slider", id, whole, Crop().straightened(20.0, Crop().size(WIDTH, HEIGHT))!!)
+        checkCut("slider", id, whole, Crop().straightened(20.0, Crop().size(WIDTH, HEIGHT)))
     }
 
     @Test
@@ -172,7 +172,7 @@ class CropTest {
         fun Crop.checkOn(message: String) = assertTrue("$message: $this", copy(ratio = null).dragged(Handle.Inside, 0.0, 0.0, size).rect == rect && isOnPhoto(size))
         repeat(200) {
             val ratio = listOf(null, Ratio(1, 1), Ratio(16, 9), Ratio.Original).random(random)
-            var crop = Crop().straightened(random.nextInt(-450, 451) / 10.0, size)!!.withRatio(ratio, size)
+            var crop = Crop().straightened(random.nextInt(-450, 451) / 10.0, size).withRatio(ratio, size)
             repeat(6) {
                 val shape = crop.rect.width / crop.rect.height
                 val handle = (Handle.all + Handle.Inside).random(random)
@@ -181,7 +181,7 @@ class CropTest {
                 if (ratio != null || handle == Handle.Inside) assertEquals("$handle", shape, crop.rect.width / crop.rect.height, 1e-6)
                 assertTrue("$crop", min(crop.rect.width * 300, crop.rect.height * 200) >= 10 - 1e-6)
             }
-            crop.straightened(random.nextInt(-450, 451) / 10.0, size)?.let { turned ->
+            crop.straightened(random.nextInt(-450, 451) / 10.0, size).let { turned ->
                 turned.checkOn("straightened")
                 assertEquals(crop.rect.width / crop.rect.height, turned.rect.width / turned.rect.height, 1e-6)
             }
@@ -206,11 +206,67 @@ class CropTest {
         assertEquals(CropRect(0.0, 0.2, 0.8, 0.9), crop.dragged(Handle(-1, 1), -0.9, 0.1, size).rect.rounded())
         assertEquals(CropRect(0.4, 0.1, 1.0, 0.7), crop.dragged(Handle.Inside, 0.7, -0.1, size).rect.rounded())
         // straightened back, a frame that was the largest is all of the photo again
-        assertEquals(CropRect.Full, Crop().straightened(17.0, size)!!.straightened(0.0, size)!!.rect.rounded())
+        assertEquals(CropRect.Full, Crop().straightened(17.0, size).straightened(0.0, size).rect.rounded())
+    }
+
+    /** Along the slanted edge of a turned photo neither x nor y alone has room, and still both together do. */
+    @Test
+    fun theFrameGoesWhereTheFingerGoesIfItFits() {
+        val size = PhotoSize(300.0, 200.0)
+        val slanted = Crop(CropRect(0.098, -0.008, 0.5, 0.394), angle = 10.0)
+        assertEquals(CropRect(0.248, 0.292, 0.65, 0.694), slanted.dragged(Handle.Inside, 0.15, 0.30, size).rect.rounded())
+    }
+
+    /** With a shape to keep, a side also grows where the frame is at an edge of the photo. */
+    @Test
+    fun aSideGrowsAtAnEdgeToo() {
+        val size = PhotoSize(300.0, 200.0)
+        val crop = Crop(CropRect(0.0, 0.0, 0.6, 0.6), ratio = Ratio.Original)
+        assertEquals(CropRect(0.0, 0.0, 0.9, 0.9), crop.dragged(Handle(1, 0), 0.3, 0.0, size).rect.rounded())
+        assertEquals(CropRect.Full, crop.dragged(Handle(0, 1), 0.0, 2.0, size).rect.rounded())
+    }
+
+    /** A small frame in a corner would leave the turned photo: it comes along instead of holding the slider. */
+    @Test
+    fun aSmallFrameInACornerCanBeStraightened() {
+        val size = PhotoSize(300.0, 200.0)
+        for ((x, y) in listOf(0.0 to 0.0, 0.9 to 0.0, 0.0 to 0.9, 0.9 to 0.9)) for (side in listOf(0.05, 0.1)) {
+            val start = Crop(CropRect(x, y, x + side, y + side))
+            var last = start
+            for (tenth in 0..450) {
+                val turned = start.straightened(tenth / 10.0, size)
+                assertEquals(tenth / 10.0, turned.angle, 0.0)
+                assertTrue("$turned", turned.isOnPhoto(size) && turned.rect.height * 200 > 9.99)
+                // it slides, it does not jump
+                assertTrue("$last, $turned", abs(turned.rect.centerX - last.rect.centerX) < 0.02 && abs(turned.rect.centerY - last.rect.centerY) < 0.02)
+                last = turned
+            }
+        }
+    }
+
+    /** The crop that is put back after a look at the whole photo is to the last digit the one the engine had. */
+    @Test
+    fun lookingAtATurnedPhotoIsNoStepEither() {
+        val id = importPlaces()
+        val random = Random(9)
+        repeat(12) {
+            val size = Crop().size(WIDTH, HEIGHT)
+            var crop = Crop().dragged(Handle(-1, -1), random.nextDouble(0.4), random.nextDouble(0.4), size).dragged(Handle(1, 1), -random.nextDouble(0.4), -random.nextDouble(0.4), size)
+            engine.setCrop(id, crop, CropEdit.Frame)
+            // after three turns the roundings are the same again
+            repeat(4) {
+                engine.rotate(id, left = true)
+                crop = crop.rotatedLeft()
+                val before = engine.history(id)
+                assertEquals(crop, before.crop(engine.controls(id).keys))
+                engine.uncropped(id, crop) { }
+                assertEquals("$crop", before, engine.history(id))
+            }
+        }
     }
 
     private fun CropRect.rounded(): CropRect {
-        fun round(value: Double) = Math.round(value * 1e6) / 1e6
+        fun round(value: Double) = Math.round(value * 1e5) / 1e5
         return CropRect(round(left), round(top), round(right), round(bottom))
     }
 
@@ -236,8 +292,9 @@ class CropTest {
         // a flip does not say which way
         engine.flip(id, horizontally = true)
         assertNull(read())
-        engine.setCrop(id, crop.rotatedLeft().copy(flipH = true), CropEdit.Frame)
-        assertEquals(crop.rotatedLeft().copy(flipH = true), read())
+        val other = crop.rotatedLeft().copy(rect = CropRect(0.3, 0.3, 0.6, 0.6), flipH = true)
+        engine.setCrop(id, other, CropEdit.Frame)
+        assertEquals(other, read())
         engine.resetCrop(id)
         assertEquals(Crop(turned = true), read())
         engine.restoreStep(id, here)
