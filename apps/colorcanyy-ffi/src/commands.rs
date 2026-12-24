@@ -43,9 +43,10 @@ pub(crate) const ALLOWED: &[(&str, Needs)] = &[
     ("crop.aspect", Needs::Photo),
     ("crop.autoStraighten", Needs::Photo),
     ("crop.reset", Needs::Photo),
-    ("preset.apply", Needs::Photos),
     ("preset.create", Needs::Photo),
     ("preset.favorite", Needs::Nothing),
+    ("preset.rename", Needs::Nothing),
+    ("preset.delete", Needs::Nothing),
     ("mask.add", Needs::Photo),
     ("mask.addComponent", Needs::Photo),
     ("mask.brushStroke", Needs::Photo),
@@ -71,8 +72,9 @@ pub(crate) const ALLOWED: &[(&str, Needs)] = &[
 pub(crate) const TAKES_ID: &[&str] = &[
     "album.addPhotos",
     "album.removePhotos",
-    "preset.apply",
     "preset.favorite",
+    "preset.rename",
+    "preset.delete",
     "mask.addComponent",
     "mask.brushStroke",
     "mask.adjust",
@@ -87,7 +89,7 @@ pub(crate) fn lookup(id: &str) -> Option<Needs> {
 }
 
 /// The longest name, in characters.
-const MAX_NAME: usize = 100;
+pub(crate) const MAX_NAME: usize = 100;
 
 /// A name the user typed, without the space around it. The engine would take an empty one.
 pub(crate) fn clean_name(name: &str) -> Result<String, EditorError> {

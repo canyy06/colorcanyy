@@ -14,6 +14,7 @@ mod limits;
 mod paste;
 mod photos;
 mod points;
+mod presets;
 mod preview;
 mod region;
 
@@ -26,6 +27,7 @@ use lightcraft_engine::catalog::PhotoId;
 use lightcraft_engine::{Session, config};
 pub use photos::PhotoInfo;
 pub use points::{ImagePoint, PointSpace};
+pub use presets::{PresetAmount, PresetImportResult, PresetInfo};
 pub use preview::{PixelImage, PreviewRequest};
 pub use region::{RegionImage, RegionRequest};
 use serde_json::{Map, Value, json};
@@ -46,6 +48,11 @@ fn check_photo(session: &Session, id: u64) -> Result<(), EditorError> {
     } else {
         Err(EditorError::InvalidRequest(format!("no such photo {id}")))
     }
+}
+
+/// The engine keeps a preset it could not write for its next try, but does not say so.
+fn unsaved(session: &Session) -> Result<(), EditorError> {
+    session.unsaved().map_or(Ok(()), |(_, why)| Err(EditorError::NotSaved(why.into())))
 }
 
 fn select_one(session: &mut Session, id: u64) -> Result<(), EditorError> {
@@ -148,10 +155,12 @@ impl Editor {
             if photo_id.is_some() && params.contains_key("ids") {
                 return Err(EditorError::InvalidRequest(format!("`{command}`: give either a photo id or `ids`")));
             }
-            if matches!(command.as_str(), "mask.add" | "mask.rename")
-                && let Some(Value::String(name)) = params.get_mut("name")
-            {
-                *name = commands::clean_name(name)?;
+            if matches!(command.as_str(), "mask.add" | "mask.rename" | "preset.create" | "preset.rename") {
+                for key in ["name", "group"] {
+                    if let Some(Value::String(name)) = params.get_mut(key) {
+                        *name = commands::clean_name(name)?;
+                    }
+                }
             }
             // These masks need a model the app does not ship; the engine would only fail with a plain message.
             if command.starts_with("mask.") && matches!(params.get("kind").and_then(Value::as_str), Some("object" | "prompt")) {
@@ -207,11 +216,8 @@ impl Editor {
             if drag_unsaved {
                 session.persist()?;
             }
-            // the engine keeps an unwritten preset for its next try, but does not say so
-            if command.starts_with("preset.")
-                && let Some((_, why)) = session.unsaved()
-            {
-                return Err(EditorError::NotSaved(why.into()));
+            if command.starts_with("preset.") {
+                unsaved(&session)?;
             }
             // busy means that an import or a delete runs, which does the same
             if let Ok(mut files) = self.files.try_lock() {
@@ -250,6 +256,10 @@ mod masks_tests;
 mod not_saved_tests;
 #[cfg(test)]
 mod points_tests;
+#[cfg(test)]
+mod preset_import_security_tests;
+#[cfg(test)]
+mod presets_tests;
 #[cfg(test)]
 mod preview_limit_tests;
 #[cfg(test)]

@@ -140,15 +140,19 @@ pub(crate) fn dng_with_lens(w: usize, h: usize, neutral: [f64; 3], bend: f64) ->
     written(&bent(raw_image(w, h, neutral), bend), DngCompression::Uncompressed, None)
 }
 
-/// [`dng_with_lens`] that another program has edited: `edits` are its `crs:` attributes, `parts` its `crs:` elements.
-/// `light` is how bright each pixel is.
+/// The settings another program writes into a photo or a preset file: `edits` are its `crs:` attributes, `parts` its `crs:`
+/// elements.
+pub(crate) fn xmp(edits: &str, parts: &str) -> String {
+    format!(
+        r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" {edits}>{parts}</rdf:Description></rdf:RDF></x:xmpmeta>"#
+    )
+}
+
+/// [`dng_with_lens`] that another program has edited (see [`xmp`]). `light` is how bright each pixel is.
 pub(crate) fn dng_edited(w: usize, h: usize, bend: f64, edits: &str, parts: &str, light: impl Fn(usize, usize) -> u16) -> Vec<u8> {
     let mut raw = bent(raw_image(w, h, [0.5, 1.0, 0.7]), bend);
     raw.data = RawData::U16((0..w * h).map(|i| light(i % w, i / w)).collect());
-    let xmp = format!(
-        r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" {edits}>{parts}</rdf:Description></rdf:RDF></x:xmpmeta>"#
-    );
-    written(&raw, DngCompression::Uncompressed, Some(xmp))
+    written(&raw, DngCompression::Uncompressed, Some(xmp(edits, parts)))
 }
 
 fn bent(mut raw: RawImage, bend: f64) -> RawImage {

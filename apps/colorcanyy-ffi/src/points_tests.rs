@@ -31,7 +31,9 @@ fn framed_raw(dir: &Scratch) -> (Arc<Editor>, u64) {
 }
 
 fn show(editor: &Editor, photo_id: u64, mask_overlay: Option<u32>) -> PixelImage {
-    editor.render_preview(PreviewRequest { photo_id, max_width: 400, max_height: 400, draft: false, before: false, mask_overlay }).unwrap()
+    editor
+        .render_preview(PreviewRequest { photo_id, max_width: 400, max_height: 400, draft: false, before: false, mask_overlay, preset: None })
+        .unwrap()
 }
 
 /// The middle of the pixels in which two renders clearly differ.
@@ -97,7 +99,7 @@ fn a_point_far_beside_the_photo_is_shown_on_its_own_side_or_not_at_all() {
 }
 
 /// A stroke of one point is painted where the shown photo was touched, and a handle drawn from the stored point is there.
-fn brush_lands_where_touched(editor: &Editor, photo: u64) {
+pub(crate) fn brush_lands_where_touched(editor: &Editor, photo: u64) {
     for tap in TAPS {
         let p = editor.to_photo(photo, vec![tap], PointSpace::Mask).unwrap()[0];
         run(editor, photo, "mask.add", json!({"kind": "brush"}));
@@ -120,7 +122,7 @@ fn a_brush_paints_where_the_shown_photo_was_touched() {
     brush_lands_where_touched(&editor, photo);
 }
 
-fn import_edited(dir: &Scratch, dng: Vec<u8>) -> (Arc<Editor>, u64) {
+pub(crate) fn import_edited(dir: &Scratch, dng: Vec<u8>) -> (Arc<Editor>, u64) {
     let editor = dir.open();
     let path = dir.path().join("edited.dng");
     std::fs::write(&path, dng).unwrap();
@@ -128,16 +130,17 @@ fn import_edited(dir: &Scratch, dng: Vec<u8>) -> (Arc<Editor>, u64) {
     (editor, photo)
 }
 
+/// A 640 x 480 facade seen from below: dark uprights that lean together towards the top.
+pub(crate) fn facade(x: usize, y: usize) -> u16 {
+    let lean = 0.7 + 0.3 * y as f64 / 480.0;
+    let upright = (-5..=5).any(|n| (x as f64 - 320.0 - f64::from(n) * 60.0 * lean).abs() < 3.0);
+    if upright { 200 } else { 2600 }
+}
+
 /// Another program's file names the perspective correction but does not hold it: the engine works it out from the pixels.
 #[test]
 fn a_brush_also_lands_in_a_raw_that_comes_with_an_automatic_perspective() {
     let dir = Scratch::new();
-    // a facade seen from below: dark uprights that lean together towards the top
-    let facade = |x: usize, y: usize| {
-        let lean = 0.7 + 0.3 * y as f64 / 480.0;
-        let upright = (-5..=5).any(|n| (x as f64 - 320.0 - f64::from(n) * 60.0 * lean).abs() < 3.0);
-        if upright { 200 } else { 2600 }
-    };
     let (editor, photo) = import_edited(&dir, dng_edited(640, 480, 0.0, r#"crs:PerspectiveUpright="1""#, "", facade));
     let [mask, retouch] = SPACES.map(|space| editor.to_photo(photo, TAPS.to_vec(), space).unwrap());
     let start = show(&editor, photo, None);
@@ -150,18 +153,25 @@ fn a_brush_also_lands_in_a_raw_that_comes_with_an_automatic_perspective() {
     assert!(show(&editor, photo, None) == start);
 }
 
+/// What another program writes for a small ellipse near the top left corner.
+pub(crate) const DRAWN_MASK: &str = r#"<crs:MaskGroupBasedCorrections><rdf:Seq><rdf:li><rdf:Description crs:What="Correction" crs:CorrectionActive="true" crs:LocalExposure2012="0.25"><crs:CorrectionMasks><rdf:Seq><rdf:li crs:What="Mask/CircularGradient" crs:MaskActive="true" crs:MaskBlendMode="0" crs:MaskValue="1" crs:Top="0.1" crs:Left="0.1" crs:Bottom="0.2" crs:Right="0.2" crs:Angle="0" crs:Midpoint="50" crs:Roundness="0" crs:Feather="0" crs:Flipped="true" crs:Version="2"/></rdf:Seq></crs:CorrectionMasks></rdf:Description></rdf:li></rdf:Seq></crs:MaskGroupBasedCorrections>"#;
+
 /// Another program's masks lie on the photo after its lens correction, ours before it.
 #[test]
 fn a_mask_another_program_drew_has_its_handle_where_it_shows() {
     let dir = Scratch::new();
-    let mask = r#"<crs:MaskGroupBasedCorrections><rdf:Seq><rdf:li><rdf:Description crs:What="Correction" crs:CorrectionActive="true" crs:LocalExposure2012="0.25"><crs:CorrectionMasks><rdf:Seq><rdf:li crs:What="Mask/CircularGradient" crs:MaskActive="true" crs:MaskBlendMode="0" crs:MaskValue="1" crs:Top="0.1" crs:Left="0.1" crs:Bottom="0.2" crs:Right="0.2" crs:Angle="0" crs:Midpoint="50" crs:Roundness="0" crs:Feather="0" crs:Flipped="true" crs:Version="2"/></rdf:Seq></crs:CorrectionMasks></rdf:Description></rdf:li></rdf:Seq></crs:MaskGroupBasedCorrections>"#;
-    let (editor, photo) = import_edited(&dir, dng_edited(480, 320, -0.12, r#"crs:LensProfileEnable="1""#, mask, |_, _| 1500));
-    let settings = run(&editor, photo, "develop.get", json!({}));
+    let (editor, photo) = import_edited(&dir, dng_edited(480, 320, -0.12, r#"crs:LensProfileEnable="1""#, DRAWN_MASK, |_, _| 1500));
+    drawn_mask_has_its_handle_where_it_shows(&editor, photo);
+}
+
+/// On a photo whose first mask is [`DRAWN_MASK`].
+pub(crate) fn drawn_mask_has_its_handle_where_it_shows(editor: &Editor, photo: u64) {
+    let settings = run(editor, photo, "develop.get", json!({}));
     let center = &settings["masks"][0]["components"][0]["shape"]["center"];
     let center = at(center["x"].as_f64().unwrap(), center["y"].as_f64().unwrap());
     let handle = editor.to_screen(photo, vec![center], PointSpace::Mask).unwrap()[0].unwrap();
     let id = settings["masks"][0]["id"].as_u64().map(|id| id as u32);
-    let shown = middle_of_change(&show(&editor, photo, None), &show(&editor, photo, id));
+    let shown = middle_of_change(&show(editor, photo, None), &show(editor, photo, id));
     assert!(apart(handle, shown) < 1.5, "handle {handle:?}, shown {shown:?}");
     let other = editor.to_photo(photo, vec![shown], PointSpace::Retouch).unwrap()[0];
     assert!(apart(center, other) > 3.0, "the lens correction moves too little to be tested");

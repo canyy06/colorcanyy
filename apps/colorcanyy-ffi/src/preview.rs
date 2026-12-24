@@ -1,7 +1,7 @@
 //! Rendering previews and thumbnails, and releasing cached image memory.
 
 use crate::export::size_only;
-use crate::{Editor, EditorError, catch, check_photo, limits};
+use crate::{Editor, EditorError, PresetAmount, catch, check_photo, limits, presets};
 use lightcraft_engine::catalog::PhotoId;
 use lightcraft_engine::export::output_size;
 use lightcraft_engine::pipeline::{MaskView, Overlay, Rendered};
@@ -18,7 +18,7 @@ pub struct PixelImage {
 }
 
 impl PixelImage {
-    fn from_rendered(rendered: Rendered) -> Result<Self, EditorError> {
+    pub(crate) fn from_rendered(rendered: Rendered) -> Result<Self, EditorError> {
         let image = rendered.image;
         let width = u32::try_from(image.width).map_err(|_| EditorError::Internal("rendered image width overflows u32".into()))?;
         let height = u32::try_from(image.height).map_err(|_| EditorError::Internal("rendered image height overflows u32".into()))?;
@@ -39,6 +39,10 @@ pub struct PreviewRequest {
     /// The mask to show in half-transparent red. One that selects nothing or is gone leaves the photo as it is.
     #[uniffi(default = None)]
     pub mask_overlay: Option<u32>,
+    /// A preset to show the photo with, without changing it: on the settings from before the applied one, as
+    /// [`Editor::apply_preset`] would put it there. Left out when `before` is set.
+    #[uniffi(default = None)]
+    pub preset: Option<PresetAmount>,
 }
 
 /// What draws the mask `id` over a render.
@@ -91,17 +95,21 @@ impl Editor {
             let max_w = request.max_width.min(limits::MAX_PREVIEW_EDGE) as usize;
             let max_h = request.max_height.min(limits::MAX_PREVIEW_EDGE) as usize;
             let rendered = self.run_render(|session| {
-                check_photo(session, request.photo_id)?;
-                let id = PhotoId(request.photo_id);
+                let preset = request.preset.as_ref().filter(|_| !request.before);
+                let photo = presets::shown(session, request.photo_id, preset)?;
                 // The engine fills the box and picks its source by the box's longer side, so the box is first cut to
                 // the cropped photo's own size and shape: a tall screen must not open a wide photo at full size.
-                let (max_w, max_h) = session.catalog.photo(id).map_or((max_w, max_h), |p| {
-                    let (w, h) = output_size(p, &size_only(None));
-                    let (max_w, max_h) = (max_w.min(w), max_h.min(h));
-                    let at = |side: usize, by: usize, of: usize| ((side * by + of / 2) / of.max(1)).max(1);
-                    if max_w * h > max_h * w { (at(max_h, w, h), max_h) } else { (max_w, at(max_w, h, w)) }
-                });
-                let job = if request.before { session.render_job(id, max_w, max_h, true, true) } else { session.loupe_job(id, max_w, max_h, true) };
+                let (w, h) = output_size(&photo, &size_only(None));
+                let (max_w, max_h) = (max_w.min(w), max_h.min(h));
+                let at = |side: usize, by: usize, of: usize| ((side * by + of / 2) / of.max(1)).max(1);
+                let (max_w, max_h) = if max_w * h > max_h * w { (at(max_h, w, h), max_h) } else { (max_w, at(max_w, h, w)) };
+                let job = if request.before {
+                    session.render_job(photo.id, max_w, max_h, true, true)
+                } else if preset.is_some() {
+                    session.preview_job(photo.id, max_w, max_h, true, &photo.develop)
+                } else {
+                    session.loupe_job(photo.id, max_w, max_h, true)
+                };
                 let job = job.map(|job| job.with_overlay(overlay(request.mask_overlay)));
                 Ok(job.map(|job| if request.draft { job.draft() } else { job }))
             })?;

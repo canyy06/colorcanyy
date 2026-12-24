@@ -1,10 +1,12 @@
 //! Rendering the visible part of a photo that is zoomed in, with the detail the photo has there.
 
 use crate::export::size_only;
-use crate::{Editor, EditorError, PixelImage, catch, check_photo, limits, preview};
-use lightcraft_engine::catalog::{MediaKind, PhotoId};
+use crate::{Editor, EditorError, PixelImage, PresetAmount, catch, limits, presets, preview};
+use lightcraft_engine::catalog::{MediaKind, Photo};
 use lightcraft_engine::export::output_size;
 use lightcraft_engine::media::SourceRef;
+use lightcraft_engine::pipeline::geometry::Frame;
+use lightcraft_engine::pipeline::spots::window_for_reads_checked;
 use lightcraft_engine::pipeline::{PixelWindow, Rendered};
 use lightcraft_engine::{RenderJob, Session, SourceLevel};
 use std::sync::{PoisonError, TryLockError};
@@ -28,6 +30,9 @@ pub struct RegionRequest {
     /// As in [`crate::PreviewRequest`].
     #[uniffi(default = None)]
     pub mask_overlay: Option<u32>,
+    /// As in [`crate::PreviewRequest`].
+    #[uniffi(default = None)]
+    pub preset: Option<PresetAmount>,
 }
 
 /// A rendered part of a photo, and the edges it really has: the ones asked for, moved to whole pixels.
@@ -102,6 +107,17 @@ impl Cut {
     }
 }
 
+/// [`Session::region_job`] with other settings than the photo has: `photo` holds them.
+fn job_with_settings(session: &mut Session, photo: &Photo, (full_w, full_h): (usize, usize), window: PixelWindow) -> Option<RenderJob> {
+    let mut job = session.preview_job(photo.id, full_w, full_h, true, &photo.develop)?;
+    let (w, h) = (photo.width.max(1) as usize, photo.height.max(1) as usize);
+    let frame = Frame::with_lens(w, h, &photo.develop, true, photo.embedded_lens.as_deref());
+    let reads = window.clamped(full_w, full_h);
+    window_for_reads_checked(&photo.develop, &frame, full_w, full_h, frame.px_per_long(full_w), reads)?;
+    job.request.window = Some(window);
+    Some(job)
+}
+
 impl Editor {
     /// Whether developing `job`'s window from the photo at full size stays within what this device can spare; makes
     /// room for it by letting go of what other photos left in memory.
@@ -123,9 +139,7 @@ impl Editor {
     }
 
     /// The render of the region with the most detail that is asked for, is there and fits in memory.
-    fn region_job(&self, session: &mut Session, request: &RegionRequest, may_open_full: bool) -> Option<(RenderJob, Cut)> {
-        let id = PhotoId(request.photo_id);
-        let photo = session.catalog.photo(id)?;
+    fn region_job(&self, session: &mut Session, photo: &Photo, request: &RegionRequest, may_open_full: bool) -> Option<(RenderJob, Cut)> {
         let size = output_size(photo, &size_only(None));
         let long = f64::from(photo.width.max(photo.height).max(1));
         let fill = |max: u32, part: f64, full: usize| f64::from(max) / (part * full as f64);
@@ -135,9 +149,16 @@ impl Editor {
         let mut reduced = false;
         for _ in 0..16 {
             let cut = Cut::new(request, size, scale, reduced);
-            let render = if request.before { Session::region_job_before } else { Session::region_job };
+            let (w, h) = cut.frame;
             // the engine refuses a window whose spots read more of the photo than one render can hold
-            if let Some(job) = render(session, id, cut.frame.0, cut.frame.1, cut.window, true)
+            let job = if request.before {
+                session.region_job_before(photo.id, w, h, cut.window, true)
+            } else if request.preset.is_some() {
+                job_with_settings(session, photo, cut.frame, cut.window)
+            } else {
+                session.region_job(photo.id, w, h, cut.window, true)
+            };
+            if let Some(job) = job
                 && (job.level != SourceLevel::Full || may_open_full && self.full_size_fits(session, &job, cut.window))
             {
                 return Some((job, cut));
@@ -177,8 +198,8 @@ impl Editor {
             };
             let mut cut = None;
             let rendered = self.run_render(|session| {
-                check_photo(session, request.photo_id)?;
-                let Some((job, at)) = self.region_job(session, &request, no_export.is_some()) else { return Ok(None) };
+                let photo = presets::shown(session, request.photo_id, request.preset.as_ref().filter(|_| !request.before))?;
+                let Some((job, at)) = self.region_job(session, &photo, &request, no_export.is_some()) else { return Ok(None) };
                 cut = Some(at);
                 let job = job.with_overlay(preview::overlay(request.mask_overlay));
                 Ok(Some(if request.draft { job.draft() } else { job }))
