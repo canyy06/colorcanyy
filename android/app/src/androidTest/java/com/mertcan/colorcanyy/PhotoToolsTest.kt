@@ -116,6 +116,21 @@ class PhotoToolsTest : EditorOnScreen() {
     }
 
     @Test
+    fun twoFingersTakeNoNeutralPoint() {
+        open(Section.Color)
+        Screen.await("Eyedropper").click()
+        val photo = photoIn(HELP)
+        Screen.TwoFingers(photo.centerX() - 100 to photo.centerY(), photo.centerX() + 100 to photo.centerY()).apply {
+            move(-60f, 60f)
+            liftFirst()
+            liftSecond()
+        }
+        SystemClock.sleep(500)
+        assertEquals(0, steps())
+        assertNotNull("it still asks", Screen.find(HELP))
+    }
+
+    @Test
     fun theSameNeutralPointTwiceIsOneStep() {
         open(Section.Color)
         repeat(2) {

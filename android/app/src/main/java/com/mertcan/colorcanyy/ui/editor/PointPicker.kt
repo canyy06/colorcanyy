@@ -168,7 +168,10 @@ fun PointPicker(image: Bitmap, zoom: PhotoZoom, onPick: (x: Double, y: Double) -
                         look(finger.position)
                         try {
                             while (true) {
-                                val change = awaitPointerEvent().changes.firstOrNull { it.id == finger.id } ?: break
+                                val changes = awaitPointerEvent().changes
+                                // two fingers mean something else
+                                if (changes.size > 1) break
+                                val change = changes.firstOrNull { it.id == finger.id } ?: break
                                 if (!change.pressed) {
                                     // Android can also take the finger away, as for its back gesture
                                     if (change.changedToUp() && touched) take()
