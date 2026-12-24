@@ -94,6 +94,32 @@ class PhotoToolsTest : EditorOnScreen() {
         Screen.awaitThat("a warmer photo") { true.takeIf { value(TEMPERATURE) > 5 } }
     }
 
+    /** The rest of its way would bring back what was undone, and take the redo away. */
+    @Test
+    fun aFingerThatIsStillOnASliderDoesNotUndoTheUndo() {
+        open(Section.Light)
+        val slider = Screen.await("Exposure").bounds
+        val finger = Screen.Finger(slider.exactCenterX(), slider.bottom - 12 * density)
+        finger.move(dx = slider.width() / 4f)
+        Screen.awaitThat("a brighter photo") { true.takeIf { value("light.exposure") > 1 } }
+        instrumentation.runOnMainSync { viewModel.undo() }
+        Screen.awaitThat("the undone photo") { true.takeIf { value("light.exposure") == 0.0 && viewModel.state.value.controls.getValue("light.exposure").value == 0.0 && viewModel.state.value.canRedo } }
+        SystemClock.sleep(300)
+        finger.move(dx = 80f)
+        finger.lift()
+        SystemClock.sleep(500)
+        runBlocking { edits.awaitEarlier() }
+        assertEquals(0.0, value("light.exposure"), 0.0)
+        awaitButton("Redo").click()
+        Screen.awaitThat("the redone photo") { true.takeIf { value("light.exposure") > 1 } }
+        // the next touch is a new one
+        Screen.Finger(slider.exactCenterX(), slider.bottom - 12 * density).apply {
+            move(dx = -slider.width() / 8f)
+            lift()
+        }
+        Screen.awaitThat("another step") { true.takeIf { steps() == 2 } }
+    }
+
     @Test
     fun backPutsTheEyedropperAway() {
         open(Section.Color)

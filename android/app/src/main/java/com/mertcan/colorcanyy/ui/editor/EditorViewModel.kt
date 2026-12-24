@@ -160,6 +160,9 @@ class EditorViewModel(
     @Volatile
     private var drag: Drag? = null
 
+    /** What a finger held when something else ended its drag: until it lifts, the rest of its way changes nothing. */
+    private var cut: Set<String>? = null
+
     /** This photo's edits that are not done yet, the running one included. Counted before their value shows. */
     private val waiting = AtomicInteger()
 
@@ -298,6 +301,7 @@ class EditorViewModel(
      * the other sliders stand still: false, as while all adjustments are replaced.
      */
     fun drag(values: Map<String, Double>): Boolean {
+        if (values.keys == cut) return false
         if (CROP_ANGLE in values) return moveCrop(CropEdit.Straighten) { it.straightened(values.getValue(CROP_ANGLE), size(it)) }
         if (replacing.get() > 0 || values.keys.any { it !in state.value.controls }) return false
         val label = editLabel(values.keys)
@@ -337,6 +341,7 @@ class EditorViewModel(
 
     /** Lets go of the slider or wheel for [controls], or of whatever is held. */
     fun endDrag(controls: Set<String>? = null) {
+        if (controls != null && controls == cut) cut = null
         if (controls == null) endCrop() else if (controls == setOf(CROP_ANGLE)) endCrop(CropEdit.Straighten)
         val drag = drag?.takeIf { controls == null || it.controls == controls } ?: return
         this.drag = null
@@ -348,6 +353,12 @@ class EditorViewModel(
     }
 
     fun endDrag(control: String) = endDrag(setOf(control))
+
+    /** Before a command that changes what is held. */
+    private fun cutDrag() {
+        (drag?.controls ?: setOf(CROP_ANGLE).takeIf { cropDrag?.edit == CropEdit.Straighten })?.let { cut = it }
+        endDrag()
+    }
 
     fun set(control: String, value: Double) {
         if (control == CROP_ANGLE) changeCrop(CropEdit.Straighten) { it.straightened(value, size(it)) } else change(mapOf(control to value))
@@ -420,7 +431,7 @@ class EditorViewModel(
 
     /** Runs a [command] after which any adjustment can be another. */
     private fun replace(@StringRes done: Int?, command: (EditorInterface) -> Unit) {
-        endDrag()
+        cutDrag()
         endCompare()
         replacing.incrementAndGet()
         waiting.incrementAndGet()
@@ -574,7 +585,7 @@ class EditorViewModel(
     /** Levels the photo by the lines in it, or tells that it has none. */
     fun autoStraighten() {
         if (cropNow == null || replacing.get() > 0) return
-        endDrag()
+        cutDrag()
         endCompare()
         // the frame stands still until the angle is there
         replacing.incrementAndGet()
@@ -642,7 +653,7 @@ class EditorViewModel(
     /** Runs a [command] of the engine that is a step of its own; it is told the crop before it. */
     private fun turnCrop(change: (Crop) -> Crop, turnsImage: Boolean = false, command: (EditorInterface, Crop) -> Unit): Boolean {
         if (cropNow == null || replacing.get() > 0) return false
-        endDrag()
+        cutDrag()
         endCompare()
         val before = cropNow ?: return false
         val after = change(before)
