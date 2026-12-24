@@ -522,9 +522,11 @@ class EditorViewModel(
             val (photo, history) = editor.call { it.photo(photoId) to it.history(photoId) }
             // with more edits to come the engine's values are old already; the last of them brings the sliders back
             val (controls, blackAndWhite) = if (astray && waiting.get() == 1) editor.call { it.sliders(photoId) to it.isBlackAndWhite(photoId) } else null to false
+            var isBack = false
             _state.update {
                 val current = controls?.takeIf { waiting.get() == 1 }
-                astray = astray && current == null
+                // this can run twice, and the second time an edit can have come
+                isBack = current != null
                 val held = it.controls.filterKeys { id -> drag?.engineControls?.contains(id) == true }
                 it.copy(
                     photo = photo, canUndo = history.canUndo, canRedo = history.canRedo,
@@ -532,6 +534,7 @@ class EditorViewModel(
                     blackAndWhite = if (current == null) it.blackAndWhite else blackAndWhite,
                 ).withCropAngle()
             }
+            if (isBack) astray = false
         } catch (_: EditorException) {
             // it was told already, or the preview will
         }

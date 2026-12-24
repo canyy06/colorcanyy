@@ -31,6 +31,7 @@ import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -415,6 +416,33 @@ class EditingTest {
         runBlocking { edits.awaitEarlier() }
         assertEquals(20.0, viewModel.state.value.shown("light.contrast"), 0.0)
         assertEquals("what the engine has", engineHas(id), viewModel.state.value.shown(EXPOSURE), 0.0)
+    }
+
+    /** The sliders come back from a refused edit at the very moment the next one is made: tried at many moments, as one of them is it. */
+    @Test
+    fun aRefusedEditIsNotForgottenForTheNextOne() {
+        val id = photo()
+        val viewModel = open(id)
+        val reading = AtomicBoolean()
+        repeat(300) { round ->
+            reading.set(false)
+            before = {
+                if (it == "develop.set") {
+                    before = { next -> if (next == "develop.get") reading.set(true) }
+                    throw EditorException.Internal("no")
+                }
+            }
+            onUi { viewModel.set(EXPOSURE, 1.5) }
+            onUi {
+                val limit = System.nanoTime() + 1_000_000_000
+                while (!reading.get() && System.nanoTime() < limit) Thread.yield()
+                val moment = System.nanoTime() + round * 5_000L
+                while (System.nanoTime() < moment) Thread.yield()
+                viewModel.set(CONTRAST, round % 50 + 1.0)
+            }
+            runBlocking { edits.awaitEarlier() }
+            assertEquals("round $round, the engine has", engineHas(id), viewModel.state.value.shown(EXPOSURE), 0.0)
+        }
     }
 
     /** Removing another photo ends the drag in the engine; the rest of it is one more step, not one for each move. */
