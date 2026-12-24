@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-fn png(seed: u8) -> Vec<u8> {
+pub(crate) fn png(seed: u8) -> Vec<u8> {
     let data: Vec<u8> = (0..8u32 * 8 * 4).map(|i| (i % 251) as u8 ^ seed).collect();
     encode_png(&EncodeImage { width: 8, height: 8, channels: 4, samples: Samples::U8(&data) }, &EncodeMeta::default()).unwrap()
 }
@@ -21,7 +21,7 @@ fn file(path: &Path, seed: u8) -> PathBuf {
     path.to_path_buf()
 }
 
-fn import(editor: &Editor, dir: &Scratch, name: &str, seed: u8) -> u64 {
+pub(crate) fn import(editor: &Editor, dir: &Scratch, name: &str, seed: u8) -> u64 {
     let path = file(&dir.path().join("cache").join(name), seed);
     editor.import_photo(path.to_str().unwrap().into()).unwrap().photo.id
 }
@@ -39,11 +39,11 @@ fn stored(editor: &Editor, id: u64) -> PathBuf {
     PathBuf::from(path)
 }
 
-fn originals(dir: &Scratch) -> PathBuf {
+pub(crate) fn originals(dir: &Scratch) -> PathBuf {
     dir.path().join("library").join("Originals")
 }
 
-fn ids(editor: &Editor) -> Vec<u64> {
+pub(crate) fn ids(editor: &Editor) -> Vec<u64> {
     editor.photos().unwrap().iter().map(|p| p.id).collect()
 }
 
@@ -156,9 +156,9 @@ fn a_file_another_record_uses_stays_until_the_last_one_goes() {
 
 /// A catalog store whose writes fail while the flag is set, like a full disk.
 #[derive(Clone, Default)]
-struct Flaky {
+pub(crate) struct Flaky {
     files: MemStore,
-    fail: Arc<AtomicBool>,
+    pub(crate) fail: Arc<AtomicBool>,
 }
 
 impl Flaky {

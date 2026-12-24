@@ -138,22 +138,33 @@ impl Editor {
             }
             let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
             let ids = named_photos(&session, &params, &command)?;
-            match photo_id {
-                Some(id) => select_one(&mut session, id)?,
+            let selected = match photo_id {
+                Some(id) => select_one(&mut session, id),
                 None => match needs {
                     Needs::Photo => return Err(EditorError::InvalidRequest(format!("`{command}` requires a photo id"))),
                     Needs::Photos => {
                         let first =
                             *ids.first().ok_or_else(|| EditorError::InvalidRequest(format!("`{command}` requires a photo id or non-empty `ids`")))?;
                         // Some engine commands refuse to run without a selection even when `ids` are given.
-                        if session.selected().is_empty() {
-                            select_one(&mut session, first)?;
-                        }
+                        if session.selected().is_empty() { select_one(&mut session, first) } else { Ok(()) }
                     }
-                    Needs::Nothing => {}
+                    Needs::Nothing => Ok(()),
                 },
+            };
+            // Selecting ends a running drag. When that edit cannot be written the photo is selected all the same, so the
+            // command runs, and the app hears of the unsaved edit after it.
+            let drag_unsaved = match selected {
+                Err(EditorError::NotSaved(_)) => true,
+                other => {
+                    other?;
+                    false
+                }
+            };
+            let answer = session.execute(&command, &Value::Object(params))?;
+            if drag_unsaved {
+                session.persist()?;
             }
-            Ok(session.execute(&command, &Value::Object(params))?.to_string())
+            Ok(answer.to_string())
         })
     }
 }
@@ -174,6 +185,8 @@ mod export_security_tests;
 mod import_security_tests;
 #[cfg(test)]
 mod import_tests;
+#[cfg(test)]
+mod not_saved_tests;
 #[cfg(test)]
 mod preview_limit_tests;
 #[cfg(test)]

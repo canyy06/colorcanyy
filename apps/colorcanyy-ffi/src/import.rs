@@ -160,7 +160,11 @@ impl Editor {
             let report = match report {
                 Ok(report) => report,
                 Err(e) => {
-                    let err = EditorError::from(e);
+                    let err = match EditorError::from(e) {
+                        // it promises a change that stays, and this one is undone
+                        EditorError::NotSaved(why) => EditorError::Internal(why),
+                        other => other,
+                    };
                     self.cleanup_failed_import(&dest, &dest_dir);
                     return Err(err);
                 }
