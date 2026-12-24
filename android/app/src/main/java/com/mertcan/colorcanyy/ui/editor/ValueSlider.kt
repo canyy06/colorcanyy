@@ -160,21 +160,29 @@ fun ValueSlider(name: String, control: Control, locale: Locale, actions: SliderA
             .pointerInput(spec) {
                 var position = 0.0
                 var shown = 0.0
+                var moving = false
                 try {
                     detectHorizontalDragGestures(
                         onDragStart = {
                             position = value
                             shown = value
+                            moving = false
                         },
                         onDragEnd = { currentActions.endDrag(spec.id) },
                         onDragCancel = { currentActions.endDrag(spec.id) },
                     ) { change, moved ->
                         change.consume()
+                        // until this finger is the one that moves it, a color wheel can
+                        if (!moving && shown != value) {
+                            position = value
+                            shown = value
+                        }
                         val track = size.width - 2 * Spacing.medium.toPx()
                         position = (position + moved / track * (spec.max - spec.min)).coerceIn(spec.min, spec.max)
                         val next = spec.snap(position)
                         if (next != shown) {
-                            if (currentActions.drag(spec.id, next)) {
+                            moving = currentActions.drag(spec.id, next)
+                            if (moving) {
                                 if (spec.isLandmark(shown, next)) view.tick()
                                 shown = next
                             } else {

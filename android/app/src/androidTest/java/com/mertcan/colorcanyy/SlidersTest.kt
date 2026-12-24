@@ -335,6 +335,36 @@ class SlidersTest {
         assertEquals(0.0, engineHas("light.contrast"), 3.0)
     }
 
+    /** The wheel and the sliders below it are for the same two values. */
+    @Test
+    fun aWheelAndASliderThatAreHeldTogetherDoNotUndoEachOther() {
+        sections = listOf(Section.Grading)
+        open(slider = "Midtones")
+        scrollTo("Saturation, Shadows")
+        for (wheelFirst in listOf(false, true)) {
+            instrumentation.runOnMainSync { viewModel.reset(setOf("grading.shadows.hue", "grading.shadows.sat")) }
+            awaitEngine(0.0, "grading.shadows.sat")
+            val slider = Screen.await("Saturation, Shadows").bounds.let { it.exactCenterX() to it.bottom - 40f }
+            val wheel = wheel().bounds.let { it.exactCenterX() to it.bottom - 20f }
+            val fingers = if (wheelFirst) Screen.TwoFingers(wheel, slider) else Screen.TwoFingers(slider, wheel)
+            fingers.apply {
+                move(first = 60 * density, second = 0f)
+                move(first = 0f, second = 40 * density)
+                move(first = 60 * density, second = 0f)
+                liftFirst()
+            }
+            SystemClock.sleep(400)
+            val reached = engineHas("grading.shadows.sat")
+            assertTrue("the first finger reached $reached", reached > 20)
+            fingers.moveSecond(2 * density)
+            SystemClock.sleep(400)
+            val after = engineHas("grading.shadows.sat")
+            fingers.liftSecond()
+            assertEquals(if (wheelFirst) "the slider" else "the wheel", reached, after, 8.0)
+            SystemClock.sleep(400)
+        }
+    }
+
     @Test
     fun aDoubleTapOnTheNumberResetsToo() {
         open()

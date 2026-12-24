@@ -72,16 +72,23 @@ fun ColorWheel(name: String, hue: Control, saturation: Control, all: Set<String>
             .pointerInput(ids) {
                 var position = Offset.Zero
                 var shown = point
+                var moving = false
                 try {
                     detectDragGestures(
                         onDragStart = {
                             shown = point
                             position = offset(shown)
+                            moving = false
                         },
                         onDragEnd = { currentActions.endDrag(ids) },
                         onDragCancel = { currentActions.endDrag(ids) },
                     ) { change, moved ->
                         change.consume()
+                        // until this finger is the one that moves it, the sliders can
+                        if (!moving && shown != point) {
+                            shown = point
+                            position = offset(shown)
+                        }
                         position += moved / (size.width / 2f - Edge.toPx())
                         position /= position.getDistance().coerceAtLeast(1f)
                         val sat = satSpec.snap(position.getDistance() * satSpec.max)
@@ -89,7 +96,8 @@ fun ColorWheel(name: String, hue: Control, saturation: Control, all: Set<String>
                         // the middle has no angle: the hue stays what it was
                         val next = (if (sat == 0.0) shown.first else degrees % 360) to sat
                         if (next != shown) {
-                            if (currentActions.drag(mapOf(hueSpec.id to next.first, satSpec.id to next.second))) {
+                            moving = currentActions.drag(mapOf(hueSpec.id to next.first, satSpec.id to next.second))
+                            if (moving) {
                                 if (satSpec.isLandmark(shown.second, sat) && sat != shown.second) view.tick()
                                 shown = next
                             } else {
