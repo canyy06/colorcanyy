@@ -70,13 +70,13 @@ class ExportSheetTest {
         dir.deleteRecursively()
     }
 
-    /** Opens the sheet for a photo of 1200 x 600 pixels on a phone with [ram] bytes of memory. */
-    private fun show(language: String = "en", ram: Long = 4L shl 30, settings: Settings = Settings(), wrap: (EditorInterface) -> EditorInterface = { it }): ExportViewModel {
+    /** Opens the sheet for a photo of [width] x 600 pixels on a phone with [ram] bytes of memory. */
+    private fun show(language: String = "en", ram: Long = 4L shl 30, settings: Settings = Settings(), width: Int = 1200, wrap: (EditorInterface) -> EditorInterface = { it }): ExportViewModel {
         languages.applicationLocales = LocaleList.forLanguageTags(language)
         opened?.close()
         val host = EditorHost { wrap(Editor.open(dir.path, ram.toULong()).also { opened = it }) }
         val source = File(dir, "sheet.jpg")
-        source.outputStream().use { Bitmap.createBitmap(1200, 600, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        source.outputStream().use { Bitmap.createBitmap(width, 600, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it) }
         val photo = runBlocking { host.call { it.importPhoto(source.path) } }.photo
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val exporter = Exporter(scope, host, EditQueue(scope), Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) }
@@ -180,7 +180,7 @@ class ExportSheetTest {
         )) {
             scenario?.close()
             open = true
-            show(language, wrap = failing(EditorException.TooLarge("a WebP has at most 16383 pixels a side")))
+            show(language, width = 16_400)
             Screen.await("WebP").click()
             pressWhenReady(share)
             Screen.await(message)
