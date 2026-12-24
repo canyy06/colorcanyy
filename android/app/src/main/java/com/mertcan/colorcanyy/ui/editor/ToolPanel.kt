@@ -182,11 +182,14 @@ fun NumberDialog(control: Control, onDone: (Double) -> Unit, onClose: () -> Unit
         val text = spec.number(control.value, locale).removePrefix("+")
         mutableStateOf(TextFieldValue(text, TextRange(0, text.length)))
     }
+    /** The value can lie between the steps, as a white balance from the photo does: left alone, it stays there. */
+    val unchanged = rememberSaveable { field.text }
     val number = spec.parse(field.text)
     val focus = remember { FocusRequester() }
     fun done() {
         // not the one above: the last key can have come after this was drawn
-        onDone(spec.parse(field.text) ?: return)
+        val typed = spec.parse(field.text) ?: return
+        if (field.text != unchanged) onDone(typed)
         onClose()
     }
 

@@ -94,6 +94,22 @@ class PhotoToolsTest : EditorOnScreen() {
         Screen.awaitThat("a warmer photo") { true.takeIf { value(TEMPERATURE) > 5 } }
     }
 
+    /** The white balance that a point gives is seldom one of the slider's steps. */
+    @Test
+    fun aNumberThatIsNotChangedChangesNothing() {
+        open(Section.Color)
+        instrumentation.runOnMainSync { viewModel.pickNeutral(0.75, 0.5) }
+        Screen.awaitThat("the slider") { true.takeIf { value(TEMPERATURE) > 5 && viewModel.state.value.controls.getValue(TEMPERATURE).value == value(TEMPERATURE) } }
+        val picked = value(TEMPERATURE)
+        assertTrue("$picked is no step", picked % 1 != 0.0)
+        Screen.await("Temperature").act("Type a value")
+        Screen.await("OK").click()
+        Screen.awaitGone("OK")
+        runBlocking { edits.awaitEarlier() }
+        assertEquals(picked, value(TEMPERATURE), 0.0)
+        assertEquals(1, steps())
+    }
+
     /** The rest of its way would bring back what was undone, and take the redo away. */
     @Test
     fun aFingerThatIsStillOnASliderDoesNotUndoTheUndo() {
