@@ -35,6 +35,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -60,6 +63,7 @@ import com.mertcan.colorcanyy.ui.IconAction
 import com.mertcan.colorcanyy.ui.SwitchRow
 import com.mertcan.colorcanyy.ui.export.ExportHost
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
+import com.mertcan.colorcanyy.ui.focusRing
 import com.mertcan.colorcanyy.ui.settings.LocalSettings
 import com.mertcan.colorcanyy.ui.text
 import com.mertcan.colorcanyy.ui.theme.Spacing
@@ -145,14 +149,14 @@ fun EditorScreen(
                 title = {},
                 navigationIcon = { IconAction(R.drawable.ic_arrow_back, R.string.back, onClick = onBack) },
                 actions = {
-                    IconAction(R.drawable.ic_undo, R.string.undo, enabled = state.canUndo, onClick = viewModel::undo)
-                    IconAction(R.drawable.ic_redo, R.string.redo, enabled = state.canRedo, onClick = viewModel::redo)
+                    UndoAndRedo(state, viewModel)
                     IconToggleButton(
                         state.comparing,
                         {
                             viewModel.compare(it)
                             picking = false
                         },
+                        Modifier.focusRing(),
                         enabled = state.opened,
                     ) { Icon(painterResource(R.drawable.ic_compare), stringResource(R.string.compare)) }
                     EditorMenu(state, viewModel)
@@ -240,13 +244,35 @@ fun EditorScreen(
     state.error?.let { ErrorDialog(it, onRetry = viewModel::retry, onBack = onBack) }
 }
 
+/** When the last step is undone the keyboard goes on to the other button: this one cannot have it any more. And the other way round. */
+@Composable
+private fun UndoAndRedo(state: EditorState, viewModel: EditorViewModel) {
+    val (toUndo, toRedo) = remember { FocusRequester() to FocusRequester() }
+    var focused by remember { mutableStateOf<FocusRequester?>(null) }
+    /** The button that a key was pressed on. */
+    var pressed by remember { mutableStateOf<FocusRequester?>(null) }
+    LaunchedEffect(state.canUndo, state.canRedo) {
+        if (pressed == toUndo && !state.canUndo && state.canRedo) toRedo.requestFocus()
+        if (pressed == toRedo && !state.canRedo && state.canUndo) toUndo.requestFocus()
+    }
+    fun Modifier.follows(button: FocusRequester) = focusRequester(button).onFocusChanged { if (it.isFocused) focused = button else if (focused == button) focused = null }
+    IconAction(R.drawable.ic_undo, R.string.undo, enabled = state.canUndo, Modifier.follows(toUndo)) {
+        pressed = focused
+        viewModel.undo()
+    }
+    IconAction(R.drawable.ic_redo, R.string.redo, enabled = state.canRedo, Modifier.follows(toRedo)) {
+        pressed = focused
+        viewModel.redo()
+    }
+}
+
 /** A word, or an icon where there is no room for it beside the other buttons: with large text on a narrow phone. */
 @Composable
 private fun ExportButton(enabled: Boolean, onClick: () -> Unit) {
     val text = stringResource(R.string.export)
     val measured = rememberTextMeasurer().measure(text, MaterialTheme.typography.labelLarge, softWrap = false).size.width
     val (needed, width) = with(LocalDensity.current) { measured.toDp() + 24.dp to LocalWindowInfo.current.containerSize.width.toDp() }
-    if (needed <= width - 8.dp - 48.dp * OTHER_BUTTONS) TextButton(onClick, enabled = enabled) { Text(text) } else IconAction(R.drawable.ic_file_export, R.string.export, enabled, onClick)
+    if (needed <= width - 8.dp - 48.dp * OTHER_BUTTONS) TextButton(onClick, enabled = enabled) { Text(text) } else IconAction(R.drawable.ic_file_export, R.string.export, enabled, onClick = onClick)
 }
 
 /** In the top bar, beside the one that exports. */

@@ -217,6 +217,26 @@ class PhotoToolsTest : EditorOnScreen() {
     }
 
     @Test
+    fun theKeyboardGoesOnWhereUndoAndRedoEnd() {
+        open(Section.Light)
+        set("light.exposure", 1.0)
+        val undo = awaitButton("Undo")
+        undo.perform(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_FOCUS)
+        Screen.awaitThat("the keyboard on it") { true.takeIf { undo.focused } }
+        val accents = listOf(true, false).map { colorScheme(it, Accent.Amber).primary.toArgb() }
+        Screen.awaitThat("a ring in the accent color") {
+            val screen = checkNotNull(instrumentation.uiAutomation.takeScreenshot()).copy(Bitmap.Config.ARGB_8888, false)
+            val at = undo.bounds
+            true.takeIf { (at.left until at.right).any { x -> (at.top until at.bottom).any { y -> screen.getPixel(x, y) in accents } } }
+        }
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        Screen.awaitThat("the undone photo") { true.takeIf { value("light.exposure") == 0.0 } }
+        Screen.awaitThat("the keyboard on Redo") { true.takeIf { Screen.find("Redo")?.control()?.focused == true } }
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        Screen.awaitThat("the keyboard on Undo") { true.takeIf { value("light.exposure") == 1.0 && Screen.find("Undo")?.control()?.focused == true } }
+    }
+
+    @Test
     fun backPutsTheEyedropperAway() {
         open(Section.Color)
         Screen.await("Eyedropper").click()
