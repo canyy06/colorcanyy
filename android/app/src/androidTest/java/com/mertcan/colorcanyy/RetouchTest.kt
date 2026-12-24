@@ -1,0 +1,431 @@
+package com.mertcan.colorcanyy
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.PointF
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mertcan.colorcanyy.data.Brush
+import com.mertcan.colorcanyy.data.Crop
+import com.mertcan.colorcanyy.data.CropEdit
+import com.mertcan.colorcanyy.data.CropRect
+import com.mertcan.colorcanyy.data.EYE_DARKEN
+import com.mertcan.colorcanyy.data.EYE_PUPIL
+import com.mertcan.colorcanyy.data.PhotoPoint
+import com.mertcan.colorcanyy.data.PhotoSize
+import com.mertcan.colorcanyy.data.RedEye
+import com.mertcan.colorcanyy.data.RetouchMode
+import com.mertcan.colorcanyy.data.SPOT_OPACITY
+import com.mertcan.colorcanyy.data.SPOT_SIZE
+import com.mertcan.colorcanyy.data.Spot
+import com.mertcan.colorcanyy.data.addEye
+import com.mertcan.colorcanyy.data.addSpot
+import com.mertcan.colorcanyy.data.deleteSpot
+import com.mertcan.colorcanyy.data.flip
+import com.mertcan.colorcanyy.data.history
+import com.mertcan.colorcanyy.data.radiusOf
+import com.mertcan.colorcanyy.data.refreshSource
+import com.mertcan.colorcanyy.data.retouch
+import com.mertcan.colorcanyy.data.rotate
+import com.mertcan.colorcanyy.data.setCrop
+import com.mertcan.colorcanyy.data.sizeOf
+import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.ui.editor.Section
+import java.util.concurrent.CountDownLatch
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+private const val WIDTH = 900
+private const val HEIGHT = 600
+
+/** What shows where the finger was is what gets repaired, whatever was done to the photo before. */
+@RunWith(AndroidJUnit4::class)
+class RetouchTest : EditorOnScreen() {
+    /** Dark dots on a wall that is not quite the same everywhere, at these parts of its width and height. */
+    private fun wall(vararg dots: Pair<Double, Double>, color: Int = Color.rgb(20, 20, 20), radius: Int = 9) = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).apply {
+        val pixels = IntArray(WIDTH * HEIGHT) { Color.rgb(170 + it % WIDTH / 30, 165 + it / WIDTH / 30, 150) }
+        for ((x, y) in dots) for (dx in -radius..radius) for (dy in -radius..radius) {
+            if (dx * dx + dy * dy <= radius * radius) pixels[((y * HEIGHT).toInt() + dy) * WIDTH + (x * WIDTH).toInt() + dx] = color
+        }
+        setPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT)
+    }
+
+    private fun canvas() = Screen.awaitThat("the photo to repair") { Screen.nodes().firstOrNull { it.clickLabel == "Fix this place" } }
+    private val retouch get() = viewModel.state.value.retouch
+    private fun engineSpots() = engine.retouch(id).spots
+    private fun awaitPlaced() = Screen.awaitThat("spots that can be made") { true.takeIf { retouch.placed } }
+    private fun awaitSpots(count: Int) = Screen.awaitThat("$count spots, there are ${engineSpots().size}") { retouch.spots.takeIf { it.size == count && engineSpots() == it } }
+
+    /** The photo is on the screen as it is now, with nothing on its way. */
+    private fun awaitImage(what: String, condition: (Bitmap) -> Boolean) =
+        Screen.awaitThat(what) { viewModel.state.value.run { image?.takeIf { !loading && condition(it) } } }
+
+    private fun light(color: Int) = Color.red(color) + Color.green(color) + Color.blue(color)
+
+    /** Where the darkest thing in the [image] is, from 0 to 1, and how light that is. */
+    private fun darkest(image: Bitmap): Pair<PointF, Int> {
+        val pixels = IntArray(image.width * image.height).also { image.getPixels(it, 0, image.width, 0, 0, image.width, image.height) }
+        val least = pixels.minOf(::light)
+        val at = pixels.indices.filter { light(pixels[it]) <= least + 12 }
+        return PointF((at.map { it % image.width }.average().toFloat() + 0.5f) / image.width, (at.map { it / image.width }.average().toFloat() + 0.5f) / image.height) to least
+    }
+
+    private fun hasDot(image: Bitmap) = darkest(image).second < 300
+
+    /** On the screen, where the dot shows. */
+    private fun dot(): PointF {
+        awaitPlaced()
+        val at = darkest(awaitImage("a dot", ::hasDot)).first
+        canvas()
+        Screen.awaitStill()
+        val area = canvas().bounds
+        val place = placeOf(area)
+        return PointF(area.left + place.left + at.x * place.width, area.top + place.top + at.y * place.height)
+    }
+
+    private fun placeOf(area: android.graphics.Rect): androidx.compose.ui.geometry.Rect {
+        val image = viewModel.state.value.image!!
+        val scale = minOf(area.width().toFloat() / image.width, area.height().toFloat() / image.height)
+        val (width, height) = image.width * scale to image.height * scale
+        return androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset((area.width() - width) / 2, (area.height() - height) / 2), androidx.compose.ui.geometry.Size(width, height))
+    }
+
+    private fun tap(at: PointF) = Screen.tap(at.x.roundToInt(), at.y.roundToInt())
+
+    @Test
+    fun theEngineKeepsARepairAsItWasMade() {
+        open(Section.Retouch, wall(0.3 to 0.4))
+        val spot = Spot(RetouchMode.Clone, listOf(PhotoPoint(0.3, 0.4)), 0.03, 20.0, 70.0, PhotoPoint(0.2, 0.1))
+        engine.addSpot(id, spot)
+        assertEquals(listOf(spot), engineSpots())
+        for (size in listOf(1.0, 28.0, 60.0, 100.0)) assertEquals(size, sizeOf(radiusOf(size)), 1e-6)
+        assertEquals("the slider starts where the engine does", 0.02, radiusOf(28.0), 0.001)
+    }
+
+    @Test
+    fun theWayFromThePhotoToTheScreenIsTheWayBack() {
+        val size = PhotoSize(900.0, 600.0)
+        for (crop in listOf(Crop(), Crop(CropRect(0.2, 0.1, 0.7, 0.8), angle = 12.0), Crop(CropRect(0.3, 0.3, 0.9, 0.7), angle = -31.0, flipH = true), Crop(angle = 5.0, flipV = true))) {
+            for (x in listOf(0.0, 0.3, 1.0)) for (y in listOf(0.0, 0.8)) {
+                val (px, py) = crop.onPhoto(x, y, size)
+                val (u, v) = crop.onShown(px, py, size)
+                assertEquals("$crop", x, u, 1e-9)
+                assertEquals("$crop", y, v, 1e-9)
+            }
+        }
+    }
+
+    @Test
+    fun aTapRepairsWhatIsThereAndIsOneStep() {
+        open(Section.Retouch, wall(0.3 to 0.4))
+        tap(dot())
+        awaitImage("the dot is gone") { !hasDot(it) }
+        val spot = awaitSpots(1).single()
+        assertEquals(RetouchMode.Remove, spot.mode)
+        assertNotNull(spot.source)
+        assertEquals(1, steps())
+        assertEquals("retouch remove", engine.history(id).labels.last())
+        // it is selected, and what can be done to it is there
+        assertEquals(0, retouch.selected)
+        Screen.await("Find new source")
+        awaitButton("Undo").click()
+        awaitImage("the dot again", ::hasDot)
+        awaitSpots(0)
+        assertNull(retouch.selected)
+    }
+
+    @Test
+    fun itFindsThePlaceOnACroppedTurnedAndMirroredPhoto() {
+        open(Section.Retouch, wall(0.4 to 0.55)) {
+            engine.rotate(id, left = true)
+            engine.setCrop(id, Crop(CropRect(0.15, 0.2, 0.9, 0.85), angle = 14.0, turned = true), CropEdit.Frame)
+            engine.flip(id, horizontally = true)
+        }
+        tap(dot())
+        awaitImage("the dot is gone") { !hasDot(it) }
+        awaitSpots(1)
+    }
+
+    @Test
+    fun itFindsThePlaceOnAZoomedPhoto() {
+        open(Section.Retouch, wall(0.3 to 0.4))
+        val at = dot()
+        val area = canvas().bounds
+        // around the dot, so that it stays between the fingers
+        Screen.TwoFingers(at.x - 60 to at.y, at.x + 60 to at.y).run {
+            move(-130f, 130f)
+            liftFirst()
+            liftSecond()
+        }
+        Screen.awaitStill()
+        assertEquals("two fingers repair nothing", 0, engineSpots().size)
+        assertEquals(0, retouch.spots.size)
+        val shot = checkNotNull(instrumentation.uiAutomation.takeScreenshot()).copy(Bitmap.Config.ARGB_8888, false)
+        val photo = Bitmap.createBitmap(shot, area.left, area.top, area.width(), area.height())
+        // it need not be where it was: a photo that is lower than the screen stays in the middle of it
+        val (now, light) = darkest(photo)
+        assertTrue("the dot shows: $light", light < 200)
+        fun isDark(x: Float) = light(photo.getPixel((now.x * photo.width + x).toInt(), (now.y * photo.height).toInt())) < 300
+        assertTrue("the dot is larger now", isDark(-25f) && isDark(25f))
+        tap(PointF(area.left + now.x * photo.width, area.top + now.y * photo.height))
+        awaitImage("the dot is gone") { !hasDot(it) }
+        awaitSpots(1)
+    }
+
+    @Test
+    fun aStrokeRepairsAllOfItsWay() {
+        open(Section.Retouch, wall(0.3 to 0.4, 0.35 to 0.4, 0.4 to 0.4))
+        val at = dot()
+        val step = placeOf(canvas().bounds).width * 0.05f
+        Screen.Finger(at.x - 1.5f * step, at.y).apply { move(3f * step, steps = 25) }.lift()
+        awaitImage("the dots are gone") { !hasDot(it) }
+        val spot = awaitSpots(1).single()
+        assertTrue("${spot.points}", spot.points.size > 2)
+        assertEquals(1, steps())
+    }
+
+    @Test
+    fun quickTapsAreAllKept() {
+        open(Section.Retouch, wall())
+        awaitPlaced()
+        Screen.awaitStill()
+        val area = canvas().bounds
+        val photo = placeOf(area)
+        for (x in listOf(0.2f, 0.5f, 0.8f)) tap(PointF(area.left + photo.left + photo.width * x, area.top + photo.center.y))
+        val spots = awaitSpots(3)
+        for ((spot, x) in spots.zip(listOf(0.2, 0.5, 0.8))) assertEquals(x, spot.points[0].x, 0.01)
+        assertEquals(2, retouch.selected)
+        assertEquals(3, steps())
+        assertTrue("each has a source: $spots", spots.all { it.source != null })
+    }
+
+    @Test
+    fun theSlidersChangeTheSelectedSpotInOneStep() {
+        open(Section.Retouch, wall(0.3 to 0.4))
+        tap(dot())
+        awaitSpots(1)
+        instrumentation.runOnMainSync { for (size in 30..60) viewModel.drag(SPOT_SIZE, size.toDouble()) }
+        instrumentation.runOnMainSync { viewModel.endDrag(SPOT_SIZE) }
+        Screen.awaitThat("the size") { true.takeIf { engineSpots().single().size == radiusOf(60.0) && steps() == 2 } }
+        assertEquals(radiusOf(60.0), retouch.spots.single().size, 1e-9)
+        // the next one is made like it
+        assertEquals(radiusOf(60.0), retouch.brush.size, 1e-9)
+        instrumentation.runOnMainSync { viewModel.undo() }
+        Screen.awaitThat("the size before") { true.takeIf { retouch.spots.single().size == Brush().size && retouch.selected == 0 } }
+    }
+
+    @Test
+    fun withNothingSelectedTheyAreForTheNextSpot() {
+        open(Section.Retouch, wall(0.3 to 0.4))
+        val at = dot()
+        instrumentation.runOnMainSync {
+            viewModel.drag(SPOT_SIZE, 50.0)
+            viewModel.endDrag(SPOT_SIZE)
+            viewModel.set(SPOT_OPACITY, 80.0)
+            viewModel.setRetouchMode(RetouchMode.Clone)
+        }
+        assertEquals(0, steps())
+        tap(at)
+        val spot = awaitSpots(1).single()
+        assertEquals(radiusOf(50.0), spot.size, 1e-9)
+        assertEquals(80.0, spot.opacity, 0.0)
+        assertEquals(RetouchMode.Clone, spot.mode)
+    }
+
+    /** The add is still on its way when the slider moves: the engine finds the source meanwhile. */
+    @Test
+    fun aSliderHeldWhileTheSpotIsMadeDoesNotLoseItsSource() {
+        open(Section.Retouch, wall(0.3 to 0.4))
+        val at = dot()
+        val goesOn = CountDownLatch(1)
+        beforeCommand = { if (it == "spot.add") goesOn.await() }
+        tap(at)
+        Screen.awaitThat("the spot on the screen") { true.takeIf { retouch.spots.size == 1 } }
+        instrumentation.runOnMainSync { viewModel.drag(SPOT_SIZE, 40.0) }
+        goesOn.countDown()
+        Screen.awaitThat("the size in the engine") { true.takeIf { engineSpots().singleOrNull()?.size == radiusOf(40.0) } }
+        instrumentation.runOnMainSync { viewModel.endDrag(SPOT_SIZE) }
+        assertNotNull(awaitSpots(1).single().source)
+    }
+
+    @Test
+    fun theSourceIsDraggedAndAnotherIsFound() {
+        open(Section.Retouch, wall(0.3 to 0.4))
+        tap(dot())
+        val before = awaitSpots(1).single()
+        awaitPlaced()
+        Screen.awaitStill()
+        val area = canvas().bounds
+        val photo = placeOf(area)
+        val source = before.source!!
+        val at = PointF(area.left + photo.left + photo.width * (before.points[0].x + source.x).toFloat(), area.top + photo.top + photo.height * (before.points[0].y + source.y).toFloat())
+        val by = photo.width * 0.15f
+        Screen.Finger(at.x, at.y).apply { move(by, 40f) }.lift()
+        val moved = Screen.awaitThat("the source elsewhere") { engineSpots().single().source?.takeIf { steps() == 2 } }
+        assertEquals(source.x + 0.15, moved.x, 0.01)
+        assertEquals(source.y + 40 / photo.height, moved.y, 0.01)
+        awaitSpots(1)
+        Screen.await("Find new source").click()
+        Screen.awaitThat("a third source") { true.takeIf { engineSpots().single().source.let { it != moved && it != null } && steps() == 3 } }
+        awaitSpots(1)
+    }
+
+    @Test
+    fun aSpotIsSelectedChangedAndDeleted() {
+        open(Section.Retouch, wall(0.3 to 0.4, 0.7 to 0.6)) {
+            for (x in listOf(0.3 to 0.4, 0.7 to 0.6)) engine.addSpot(id, Spot(RetouchMode.Remove, listOf(PhotoPoint(x.first, x.second)), 0.02, 50.0, 100.0))
+        }
+        awaitPlaced()
+        Screen.awaitStill()
+        val area = canvas().bounds
+        val photo = placeOf(area)
+        fun spot(x: Float, y: Float) = PointF(area.left + photo.left + photo.width * x, area.top + photo.top + photo.height * y)
+        tap(spot(0.7f, 0.6f))
+        Screen.awaitThat("the second one") { true.takeIf { retouch.selected == 1 } }
+        Screen.await("Heal").click()
+        Screen.awaitThat("it heals") { true.takeIf { engineSpots()[1].mode == RetouchMode.Heal && engineSpots()[0].mode == RetouchMode.Remove } }
+        awaitSpots(2)
+        // again lets go of it, and nothing is added there
+        tap(spot(0.7f, 0.6f))
+        Screen.awaitThat("none") { true.takeIf { retouch.selected == null } }
+        tap(spot(0.3f, 0.4f))
+        Screen.awaitThat("the first one, and its mode") { true.takeIf { retouch.selected == 0 && retouch.mode == RetouchMode.Remove } }
+        Screen.await("Delete").click()
+        assertEquals(RetouchMode.Heal, awaitSpots(1).single().mode)
+        assertNull(retouch.selected)
+        assertEquals("retouch delete", engine.history(id).labels.last())
+        // back lets go of a spot before it leaves the photo
+        tap(spot(0.7f, 0.6f))
+        Screen.awaitThat("selected") { true.takeIf { retouch.selected == 0 } }
+        Screen.back()
+        Screen.awaitThat("none again") { true.takeIf { retouch.selected == null } }
+        assertFalse(left)
+    }
+
+    @Test
+    fun aRedEyeIsDarkenedAndItsSlidersAreOneStep() {
+        open(Section.Retouch, wall(0.3 to 0.4, color = Color.rgb(200, 30, 30), radius = 8))
+        awaitPlaced()
+        Screen.await("Red eye").click()
+        Screen.awaitThat("the mode") { true.takeIf { retouch.mode == RetouchMode.RedEye } }
+        fun redness(image: Bitmap) = image.getPixel((image.width * 0.3).toInt(), (image.height * 0.4).toInt()).let { Color.red(it) - Color.green(it) }
+        awaitImage("a red eye") { redness(it) > 80 }
+        Screen.awaitStill()
+        val area = canvas().bounds
+        val photo = placeOf(area)
+        tap(PointF(area.left + photo.left + photo.width * 0.3f, area.top + photo.top + photo.height * 0.4f))
+        awaitImage("no red eye") { redness(it) < 30 }
+        assertEquals(1, steps())
+        instrumentation.runOnMainSync { for (value in 51..90) viewModel.drag(EYE_DARKEN, value.toDouble()) }
+        instrumentation.runOnMainSync { viewModel.endDrag(EYE_DARKEN) }
+        val eye: RedEye = Screen.awaitThat("darker") { engine.retouch(id).eyes.singleOrNull()?.takeIf { it.darken == 90.0 && steps() == 2 } }
+        assertEquals(50.0, eye.pupil, 0.0)
+        set(EYE_PUPIL)
+        Screen.await("Delete").click()
+        awaitImage("the red eye again") { redness(it) > 80 }
+        assertEquals(0, engine.retouch(id).eyes.size)
+    }
+
+    /** The first of two: the engine has it last afterwards, and it stays the selected one. */
+    private fun set(control: String) {
+        val first = retouch.eyes.single()
+        val area = canvas().bounds
+        val photo = placeOf(area)
+        instrumentation.runOnMainSync { viewModel.select(null) }
+        Screen.awaitStill()
+        tap(PointF(area.left + photo.left + photo.width * 0.7f, area.top + photo.top + photo.height * 0.4f))
+        Screen.awaitThat("two eyes") { true.takeIf { engine.retouch(id).eyes.size == 2 && retouch.eyes.size == 2 } }
+        instrumentation.runOnMainSync { viewModel.select(0) }
+        instrumentation.runOnMainSync { viewModel.set(control, 20.0) }
+        Screen.awaitThat("the eye that was changed") { true.takeIf { engine.retouch(id).eyes.map { it.pupil } == listOf(50.0, 20.0) && retouch.eye?.center == first.center } }
+        Screen.awaitThat("the engine's eyes") { true.takeIf { retouch.eyes == engine.retouch(id).eyes } }
+        instrumentation.runOnMainSync { viewModel.setRetouchMode(RetouchMode.RedEye) }
+        instrumentation.runOnMainSync { viewModel.select(0).also { viewModel.deleteSelected() } }
+        Screen.awaitThat("one eye") { true.takeIf { engine.retouch(id).eyes == retouch.eyes && retouch.eyes.size == 1 } }
+        instrumentation.runOnMainSync { viewModel.select(0) }
+    }
+
+    @Test
+    fun theHistoryNamesEveryKindOfRepair() {
+        open(Section.Retouch, wall())
+        engine.addSpot(id, Spot(RetouchMode.Heal, listOf(PhotoPoint(0.3, 0.4)), 0.02, 50.0, 100.0))
+        engine.addSpot(id, Spot(RetouchMode.Clone, listOf(PhotoPoint(0.7, 0.4)), 0.02, 50.0, 100.0))
+        engine.addEye(id, RedEye(PhotoPoint(0.5, 0.5), 0.02, 0.02))
+        engine.refreshSource(id, 1)
+        engine.deleteSpot(id, 0)
+        show()
+        Screen.await("More options").click()
+        Screen.await("History").click()
+        for (name in listOf("Heal", "Clone", "Red eye", "Source", "Delete spot")) Screen.await(name)
+    }
+
+    @Test
+    fun hiddenSpotsLeaveThePhotoAlone() {
+        open(Section.Retouch, wall(0.3 to 0.4))
+        val at = dot()
+        tap(at)
+        awaitSpots(1)
+        Screen.awaitThat("the switch") { Screen.find("Hide spots") ?: null.also { Screen.scroll(forward = true); Screen.lookAgain() } }.click()
+        Screen.awaitThat("the photo without the tool") { true.takeIf { Screen.nodes().none { it.clickLabel == "Fix this place" } } }
+        tap(PointF(at.x + 200, at.y))
+        SystemClock.sleep(500)
+        assertEquals(1, engineSpots().size)
+    }
+
+    @Test
+    fun theKeyboardRepairsToo() {
+        open(Section.Retouch, wall(0.4 to 0.5))
+        dot()
+        instrumentation.setInTouchMode(false)
+        Screen.awaitThat("the photo has the focus") {
+            true.takeIf { canvas().focused } ?: null.also { instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB) }
+        }
+        repeat(10) { instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT) }
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        awaitImage("the dot is gone") { !hasDot(it) }
+        val spot = awaitSpots(1).single()
+        assertTrue("$spot", hypot(spot.points[0].x - 0.4, spot.points[0].y - 0.5) < 0.01)
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DEL)
+        awaitSpots(0)
+    }
+
+    /** What the photo still shows is from before the undo: a tap would be at another place of the one that comes. */
+    @Test
+    fun aTapOnThePhotoBeforeAnUndoneTurnIsNotTaken() {
+        open(Section.Retouch, wall(0.3 to 0.4)) { engine.rotate(id, left = true) }
+        val at = dot()
+        val goesOn = CountDownLatch(1)
+        beforePreview = { goesOn.await() }
+        instrumentation.runOnMainSync { viewModel.undo() }
+        Screen.awaitThat("the undo in the engine") { true.takeIf { !engine.history(id).canUndo && viewModel.state.value.canRedo } }
+        tap(at)
+        SystemClock.sleep(300)
+        assertEquals(0, retouch.spots.size)
+        goesOn.countDown()
+        tap(dot())
+        awaitImage("the dot is gone") { !hasDot(it) }
+        assertEquals(1, awaitSpots(1).size)
+    }
+
+    @Test
+    fun aRepairThatFailsIsTakenBack() {
+        open(Section.Retouch, wall(0.3 to 0.4))
+        val at = dot()
+        beforeCommand = { if (it == "spot.add") throw EditorException.StorageFull("full") }
+        tap(at)
+        Screen.awaitThat("the spot is gone again") { true.takeIf { retouch.spots.isEmpty() && retouch.selected == null && viewModel.state.value.notice == null } }
+        beforeCommand = {}
+        tap(at)
+        awaitSpots(1)
+        assertNotEquals(0, steps())
+    }
+}

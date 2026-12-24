@@ -13,11 +13,21 @@ import com.mertcan.colorcanyy.data.CropEdit
 import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.History
+import com.mertcan.colorcanyy.data.LocalEdit
+import com.mertcan.colorcanyy.data.PhotoPoint
 import com.mertcan.colorcanyy.data.Ratio
+import com.mertcan.colorcanyy.data.RedEye
+import com.mertcan.colorcanyy.data.Retouch
+import com.mertcan.colorcanyy.data.RetouchMode
+import com.mertcan.colorcanyy.data.Spot
 import com.mertcan.colorcanyy.data.Thumbnails
+import com.mertcan.colorcanyy.data.addEye
+import com.mertcan.colorcanyy.data.addSpot
 import com.mertcan.colorcanyy.data.beginDrag
 import com.mertcan.colorcanyy.data.copySettings
 import com.mertcan.colorcanyy.data.crop
+import com.mertcan.colorcanyy.data.deleteEye
+import com.mertcan.colorcanyy.data.deleteSpot
 import com.mertcan.colorcanyy.data.editLabel
 import com.mertcan.colorcanyy.data.endDrag
 import com.mertcan.colorcanyy.data.engineControls
@@ -25,19 +35,23 @@ import com.mertcan.colorcanyy.data.engineValues
 import com.mertcan.colorcanyy.data.flip
 import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.isBlackAndWhite
+import com.mertcan.colorcanyy.data.isLocal
 import com.mertcan.colorcanyy.data.levelAngle
 import com.mertcan.colorcanyy.data.mirrored
 import com.mertcan.colorcanyy.data.pasteSettings
 import com.mertcan.colorcanyy.data.pickNeutral
 import com.mertcan.colorcanyy.data.redo
+import com.mertcan.colorcanyy.data.refreshSource
 import com.mertcan.colorcanyy.data.resetAll
 import com.mertcan.colorcanyy.data.resetCrop
 import com.mertcan.colorcanyy.data.restoreStep
+import com.mertcan.colorcanyy.data.retouch
 import com.mertcan.colorcanyy.data.rotate
 import com.mertcan.colorcanyy.data.setBlackAndWhite
 import com.mertcan.colorcanyy.data.setControls
 import com.mertcan.colorcanyy.data.setCrop
 import com.mertcan.colorcanyy.data.setFavorite
+import com.mertcan.colorcanyy.data.setSpotMode
 import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.data.toBitmap
 import com.mertcan.colorcanyy.data.turned
@@ -100,7 +114,12 @@ data class EditorState(
     val crop: CropView? = null,
     /** How often the lines in the photo have levelled it: the screen reader is not at the slider. */
     val leveled: Int = 0,
-)
+    /** Kept when the Retouch tool closes, for the next time. */
+    val retouch: Retouch = Retouch(),
+) {
+    /** With the sliders of what is selected on the photo. */
+    fun withLocal() = copy(controls = controls.filterKeys { !isLocal(it) } + retouch.controls)
+}
 
 /** The photo before its crop, and the crop. Both are null until they are read. */
 data class CropView(
@@ -139,7 +158,7 @@ class EditorViewModel(
     /** [edit] counts the edits, so that each asks for a new preview. */
     private data class Request(val width: Int, val height: Int, val attempt: Int = 0, val edit: Int = 0, val draft: Boolean = false)
 
-    private class Drag(val controls: Set<String>, val from: Map<String, Control>) {
+    private class Drag(val controls: Set<String>, val from: Map<String, Control>, val local: LocalEdit?) {
         val engineControls = controls.flatMap(::engineControls)
 
         /** The newest value the engine does not have yet. Null when no edit is waiting to take it. */
@@ -169,9 +188,26 @@ class EditorViewModel(
     /** Commands on their way that change any adjustment. Until the sliders show what came of it, an edit would start from old values. */
     private val replacing = AtomicInteger()
 
+    /** Those of them after which a spot can be another one than before, as after an undo: what is selected is not known until then. */
+    private val shuffling = AtomicInteger()
+
+    /** The edits after the last of these. */
+    @Volatile
+    private var shuffledAt = 0
+
+    /** The Retouch tool is open. */
+    @Volatile
+    private var retouching = false
+
+    /** And the repairs it shows are this photo's. */
+    @Volatile
+    private var retouchRead = false
+
     /** The edits after the last command that can have changed the crop too, and those the [EditorState.image] has. */
     @Volatile
     private var replacedAt = 0
+
+    @Volatile
     private var shownEdit = 0
 
     /** An edit went wrong and the sliders have not been brought back yet. Used by the edits only. */
@@ -312,12 +348,12 @@ class EditorViewModel(
      * A slider moves, or a color wheel with its two [values]. All of it up to [endDrag] is one step in the history; meanwhile
      * the other sliders stand still: false, as while all adjustments are replaced.
      */
-    fun drag(values: Map<String, Double>): Boolean {
+    fun drag(values: Map<String, Double>, label: String = editLabel(values.keys)): Boolean {
         if (values.keys == cut) return false
         if (CROP_ANGLE in values) return moveCrop(CropEdit.Straighten) { it.straightened(values.getValue(CROP_ANGLE), size(it)) }
-        if (replacing.get() > 0 || values.keys.any { it !in state.value.controls }) return false
-        val label = editLabel(values.keys)
-        val drag = drag ?: Drag(values.keys.toSet(), state.value.controls).also { drag = it }
+        if (drag == null && forNextSpot(values)) return true
+        if (isHeld(values.keys)) return false
+        val drag = drag ?: Drag(values.keys.toSet(), state.value.controls, localEditOf(values.keys)).also { drag = it }
         if (drag.controls != values.keys) return false
         endCompare()
         val moved = engineValues(values, drag.from)
@@ -335,12 +371,12 @@ class EditorViewModel(
                 val running = drag.number
                 if (running == null) begin()
                 try {
-                    editor.setControls(photoId, newest, running)
+                    editor.put(drag.local, newest, running)
                 } catch (e: EditorException.InvalidRequest) {
                     // removing another photo ends the drag; without a new one every move would be a step of its own
                     if (running == null) throw e
                     begin()
-                    editor.setControls(photoId, newest)
+                    editor.put(drag.local, newest)
                 }
             }
             if (failure != null) drag.failed = true
@@ -379,7 +415,7 @@ class EditorViewModel(
     /** Brings [controls] back in one step. False while a slider is held or all adjustments are replaced. */
     fun reset(controls: Set<String>): Boolean {
         if (controls == setOf(CROP_ANGLE)) return changeCrop(CropEdit.Straighten) { it.straightened(0.0, size(it)) }
-        if (drag != null || replacing.get() > 0) return false
+        if (drag != null || isHeld(controls)) return false
         val defaults = controls.associateWith { state.value.controls[it]?.spec?.default ?: return false }
         change(defaults, editLabel(controls, reset = true))
         return true
@@ -449,19 +485,49 @@ class EditorViewModel(
     }
 
     /** Runs a [command] after which any adjustment can be another. */
-    private fun replace(@StringRes done: Int?, quiet: Boolean = false, command: (EditorInterface) -> Unit) {
+    private fun replace(
+        @StringRes done: Int?,
+        quiet: Boolean = false,
+        shuffles: Boolean = true,
+        /** What of it is known before it is done. */
+        show: (EditorState) -> EditorState = { it },
+        command: (EditorInterface) -> Unit,
+    ) {
         cutDrag()
         endCompare()
         replacing.incrementAndGet()
+        if (shuffles) shuffling.incrementAndGet()
         waiting.incrementAndGet()
+        _state.update(show)
         add {
             if (attempt(command) == null && done != null) _state.update { it.copy(done = Done(done, quiet)) }
             forgetCrop()
             settle(reload = true)
             replacedAt = request.value?.edit ?: 0
             replacing.decrementAndGet()
+            if (shuffles) {
+                shuffledAt = replacedAt
+                shuffling.decrementAndGet()
+                placeRetouch()
+            }
         }
     }
+
+    /** These adjustments cannot be moved now: something changes them all, or they are not there. */
+    private fun isHeld(controls: Set<String>) =
+        (if (controls.all(::isLocal)) shuffling else replacing).get() > 0 || controls.any { it !in state.value.controls }
+
+    private fun localEditOf(controls: Set<String>) = if (controls.all(::isLocal)) state.value.retouch.localEdit() else null
+
+    /** With nothing selected the sliders of the Retouch tool change nothing in the photo. */
+    private fun forNextSpot(values: Map<String, Double>): Boolean {
+        if (!values.keys.all(::isLocal) || localEditOf(values.keys) != null || values.keys.any { it !in state.value.controls }) return false
+        show(values)
+        return true
+    }
+
+    private fun EditorInterface.put(local: LocalEdit?, values: Map<String, Double>, drag: Long? = null) =
+        if (local == null) setControls(photoId, values, drag) else local.change(this, photoId, values, drag)
 
     fun noticeShown(notice: EditorException) = _state.update { if (it.notice == notice) it.copy(notice = null) else it }
 
@@ -473,7 +539,8 @@ class EditorViewModel(
 
     private fun change(values: Map<String, Double>, label: String = editLabel(values.keys)) {
         val now = state.value.controls
-        if (drag != null || replacing.get() > 0 || values.keys.any { it !in now } || values.all { (control, value) -> now[control]?.value == value }) return
+        if (drag != null || forNextSpot(values) || isHeld(values.keys) || values.all { (control, value) -> now[control]?.value == value }) return
+        val local = localEditOf(values.keys)
         endCompare()
         val changed = engineValues(values, now)
         waiting.incrementAndGet()
@@ -484,7 +551,7 @@ class EditorViewModel(
                 // and then this is a step without a name
                 it.beginDrag(photoId, label)
                 try {
-                    it.setControls(photoId, changed)
+                    it.put(local, changed)
                 } finally {
                     it.endDrag(photoId)
                 }
@@ -499,6 +566,7 @@ class EditorViewModel(
     }
 
     private fun show(values: Map<String, Double>) = _state.update {
+        if (values.keys.all(::isLocal)) return@update it.copy(retouch = it.retouch.with(values)).withLocal()
         val changed = values.mapNotNull { (control, value) -> it.controls[control]?.let { shown -> control to shown.copy(value = value) } }
         it.copy(controls = (it.controls + changed).withBrightness())
     }
@@ -521,7 +589,11 @@ class EditorViewModel(
         try {
             val (photo, history) = editor.call { it.photo(photoId) to it.history(photoId) }
             // with more edits to come the engine's values are old already; the last of them brings the sliders back
-            val (controls, blackAndWhite) = if (astray && waiting.get() == 1) editor.call { it.sliders(photoId) to it.isBlackAndWhite(photoId) } else null to false
+            val (controls, blackAndWhite, retouch) = if (astray && waiting.get() == 1) {
+                editor.call { Triple(it.sliders(photoId), it.isBlackAndWhite(photoId), if (retouching) it.retouch(photoId) else null) }
+            } else {
+                Triple(null, false, null)
+            }
             var isBack = false
             _state.update {
                 val current = controls?.takeIf { waiting.get() == 1 }
@@ -532,15 +604,110 @@ class EditorViewModel(
                     photo = photo, canUndo = history.canUndo, canRedo = history.canRedo,
                     controls = if (current == null) it.controls else (current + held).withBrightness(),
                     blackAndWhite = if (current == null) it.blackAndWhite else blackAndWhite,
-                ).withCropAngle()
+                    // what a finger holds stays as it shows, like the sliders
+                    retouch = if (current == null || retouch == null || drag?.local != null) it.retouch else it.retouch.reloaded(retouch),
+                ).withCropAngle().withLocal()
             }
-            if (isBack) astray = false
+            // the repairs a finger holds one of are read when it lets go
+            if (isBack && (!retouching || drag?.local == null)) astray = false
         } catch (_: EditorException) {
             // it was told already, or the preview will
         }
         // with the frame the photo behind it stays the same
         if (preview || cropMissed || !cropping || cropNow == null) preview(draft = false)
     }
+
+    /** Opens or closes the Retouch tool. */
+    fun openRetouch(open: Boolean) {
+        if (open == retouching) return
+        endDrag()
+        retouching = open
+        retouchRead = false
+        // it can have been turned or cropped since, and with it every spot
+        _state.update { it.copy(retouch = it.retouch.copy(selected = null, placed = false)).withLocal() }
+        if (!open) return
+        edits.add {
+            attempt { editor ->
+                val retouch = editor.retouch(photoId)
+                _state.update { it.copy(retouch = it.retouch.reloaded(retouch)).withLocal() }
+                retouchRead = true
+                placeRetouch()
+            }
+        }
+    }
+
+    /** The photo on the screen is the one the repairs were read from, not the one before an undo or without the crop. */
+    private fun isRetouchPlaced(state: EditorState) =
+        retouching && retouchRead && state.opened && state.crop == null && shuffling.get() == 0 && shownEdit >= shuffledAt
+
+    /** After each thing that can have made it so. */
+    private fun placeRetouch() = _state.update { if (it.retouch.placed || !isRetouchPlaced(it)) it else it.copy(retouch = it.retouch.copy(placed = true)) }
+
+    fun setRetouchMode(mode: RetouchMode) {
+        val (retouch, selected) = state.value.retouch.let { it to it.selected }
+        if (mode == retouch.mode || shuffling.get() > 0) return
+        // spots can be made into each other
+        if (selected == null || retouch.spot == null || mode == RetouchMode.RedEye) {
+            endDrag()
+            return _state.update { it.copy(retouch = it.retouch.copy(mode = mode, selected = null)).withLocal() }
+        }
+        edit(null, { it.copy(mode = mode, spots = it.spots.mapIndexed { index, spot -> if (index == selected) spot.copy(mode = mode) else spot }) }) {
+            it.setSpotMode(photoId, selected, mode)
+        }
+    }
+
+    /** One of the spots, or of the eyes in their mode; null for none. */
+    fun select(index: Int?) {
+        if (shuffling.get() > 0) return
+        endDrag()
+        _state.update {
+            val retouch = it.retouch.copy(selected = index)
+            it.copy(retouch = retouch.copy(mode = retouch.spot?.mode ?: retouch.mode)).withLocal()
+        }
+    }
+
+    /** Repairs where a finger was on the photo. False while that is about to look different. */
+    fun repair(points: List<PhotoPoint>): Boolean {
+        val retouch = state.value.retouch
+        if (!retouch.placed || !isRetouchPlaced(state.value) || points.isEmpty()) return false
+        val spot = retouch.brush.run { Spot(retouch.mode, points, size, feather, opacity) }
+        edit(R.string.spot_added, { it.copy(spots = it.spots + spot, selected = it.spots.size) }) { it.addSpot(photoId, spot) }
+        return true
+    }
+
+    fun repairEye(eye: RedEye): Boolean {
+        if (!state.value.retouch.placed || !isRetouchPlaced(state.value)) return false
+        edit(R.string.eye_added, { it.copy(eyes = it.eyes + eye, selected = it.eyes.size) }) { it.addEye(photoId, eye) }
+        return true
+    }
+
+    fun deleteSelected() {
+        val retouch = state.value.retouch
+        val index = retouch.selected?.takeIf { shuffling.get() == 0 } ?: return
+        val isEye = retouch.eye != null
+        edit(R.string.spot_deleted, {
+            if (isEye) it.copy(eyes = it.eyes.without(index), selected = null) else it.copy(spots = it.spots.without(index), selected = null)
+        }) { if (isEye) it.deleteEye(photoId, index) else it.deleteSpot(photoId, index) }
+    }
+
+    private fun <T> List<T>.without(index: Int) = filterIndexed { at, _ -> at != index }
+
+    fun refreshSource() {
+        val index = state.value.retouch.selected?.takeIf { shuffling.get() == 0 && state.value.retouch.spot != null } ?: return
+        edit(null, { it }) {
+            val done = try {
+                it.refreshSource(photoId, index)
+                Done(R.string.source_changed, quiet = true)
+            } catch (_: EditorException.InvalidRequest) {
+                Done(R.string.no_other_source)
+            }
+            _state.update { state -> state.copy(done = done) }
+        }
+    }
+
+    /** Shows [change] at once: what comes next counts the spots as the engine will have them after the [command]. */
+    private fun edit(@StringRes done: Int?, change: (Retouch) -> Retouch, command: (EditorInterface) -> Unit) =
+        replace(done, quiet = true, shuffles = false, show = { it.copy(retouch = change(it.retouch)).withLocal() }, command)
 
     /** Opens or closes the Crop tool. */
     fun openCrop(open: Boolean) {
@@ -739,6 +906,7 @@ class EditorViewModel(
                     opened = true, loading = false, error = null, crop = it.crop.takeIf { cropping },
                 )
             }
+            placeRetouch()
         } catch (_: EditorException.InvalidRequest) {
             // the size is never what is wrong, see fit()
             _state.update { it.copy(loading = false, gone = true) }
@@ -755,6 +923,6 @@ class EditorViewModel(
         val photo = editor.call { it.photo(photoId) }
         _state.update { it.copy(photo = photo, image = it.image ?: thumbnails.cached(photo)) }
         val (controls, history, blackAndWhite) = editor.call { Triple(it.sliders(photoId), it.history(photoId), it.isBlackAndWhite(photoId)) }
-        _state.update { it.copy(controls = controls, blackAndWhite = blackAndWhite, canUndo = history.canUndo, canRedo = history.canRedo) }
+        _state.update { it.copy(controls = controls, blackAndWhite = blackAndWhite, canUndo = history.canUndo, canRedo = history.canRedo).withLocal() }
     }
 }

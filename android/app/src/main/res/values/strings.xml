@@ -165,6 +165,7 @@
     <string name="tool_color">Color</string>
     <string name="tool_effects">Effects</string>
     <string name="tool_detail">Detail</string>
+    <string name="tool_retouch">Retouch</string>
     <string name="section_adjust">Adjust</string>
     <string name="section_curve">Curve</string>
     <string name="section_mixer">Mixer</string>
@@ -292,4 +293,28 @@
     <string name="history_ratio">Aspect ratio</string>
     <string name="history_rotate">Rotate</string>
     <string name="history_flip">Flip</string>
+    <string name="retouch_remove">Remove</string>
+    <string name="retouch_heal">Heal</string>
+    <string name="retouch_clone">Clone</string>
+    <string name="retouch_eye">Red eye</string>
+    <string name="retouch_help">Remove: blends the area away. Heal: matches texture and tone. Clone: copies the source exactly.</string>
+    <string name="retouch_tap">Tap a spot on the photo to fix it.</string>
+    <string name="retouch_tap_eye">Tap a red eye to fix it.</string>
+    <string name="retouch_here">Fix this place</string>
+    <string name="retouch_next">Select the next spot</string>
+    <string name="retouch_selected">Selected spot: %1$d of %2$d</string>
+    <string name="retouch_source">Find new source</string>
+    <string name="retouch_delete">Delete</string>
+    <string name="retouch_deselect">Deselect</string>
+    <string name="retouch_hide">Hide spots</string>
+    <string name="spot_added">Spot added</string>
+    <string name="eye_added">Red eye fixed</string>
+    <string name="spot_deleted">Spot deleted</string>
+    <string name="source_changed">Source changed</string>
+    <string name="no_other_source">There is no other source that fits.</string>
+    <string name="control_opacity">Opacity</string>
+    <string name="control_pupil">Pupil size</string>
+    <string name="control_darken">Darken</string>
+    <string name="history_spot_deleted">Delete spot</string>
+    <string name="history_source">Source</string>
 </resources>

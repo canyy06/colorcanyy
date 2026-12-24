@@ -5,10 +5,15 @@ import androidx.annotation.StringRes
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.BRIGHTNESS
 import com.mertcan.colorcanyy.data.CROP_ANGLE
+import com.mertcan.colorcanyy.data.EYE_DARKEN
+import com.mertcan.colorcanyy.data.EYE_PUPIL
+import com.mertcan.colorcanyy.data.SPOT_FEATHER
+import com.mertcan.colorcanyy.data.SPOT_OPACITY
+import com.mertcan.colorcanyy.data.SPOT_SIZE
 import com.mertcan.colorcanyy.data.TEMPERATURE
 import com.mertcan.colorcanyy.data.TINT
 
-/** A slider for the engine's adjustment [id], or for the [BRIGHTNESS]. */
+/** A slider for the engine's adjustment [id], for the [BRIGHTNESS], or for what is selected on the photo. */
 data class SliderEntry(val id: String, @StringRes val name: Int)
 
 /** Sliders under one heading, which tells apart those of the same name. */
@@ -157,6 +162,17 @@ enum class Section(@StringRes val label: Int, vararg val groups: SliderGroup, va
             SliderEntry("detail.nrColorDetail", R.string.control_detail),
             SliderEntry("detail.nrColorSmoothness", R.string.control_smoothness),
         ),
+    ),
+    Retouch(
+        R.string.tool_retouch,
+        SliderGroup(
+            null,
+            SliderEntry(SPOT_SIZE, R.string.control_size),
+            SliderEntry(SPOT_FEATHER, R.string.control_feather),
+            SliderEntry(SPOT_OPACITY, R.string.control_opacity),
+            SliderEntry(EYE_PUPIL, R.string.control_pupil),
+            SliderEntry(EYE_DARKEN, R.string.control_darken),
+        ),
     );
 
     val allGroups get() = choices + listOfNotNull(greys) + groups
@@ -169,6 +185,7 @@ enum class Tool(@StringRes val label: Int, @DrawableRes val icon: Int, vararg va
     Color(R.string.tool_color, R.drawable.ic_palette, Section.Color, Section.Mixer, Section.Grading),
     Effects(R.string.tool_effects, R.drawable.ic_grain, Section.Effects, Section.Vignette, Section.Grain),
     Detail(R.string.tool_detail, R.drawable.ic_details, Section.Sharpening, Section.Noise),
+    Retouch(R.string.tool_retouch, R.drawable.ic_healing, Section.Retouch),
 }
 
 val Section.tool get() = Tool.entries.first { this in it.sections }

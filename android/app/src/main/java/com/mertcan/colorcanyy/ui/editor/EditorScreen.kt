@@ -96,6 +96,8 @@ fun EditorScreen(
     var guides by rememberSaveable { mutableStateOf(Guides.Thirds) }
     /** The next touch on the photo says what is grey. */
     var picking by rememberSaveable { mutableStateOf(false) }
+    /** The photo is shown without the marks of the Retouch tool. */
+    var marksHidden by rememberSaveable { mutableStateOf(false) }
     /** What was done to the photo, for a screen reader that is not at it. */
     var said by remember { mutableStateOf("") }
     val zoom = rememberPhotoZoom(state.full)
@@ -179,6 +181,11 @@ fun EditorScreen(
         LaunchedEffect(section == Section.Crop, state.crop?.image == null) { if (section == Section.Crop) zoom.reset() }
         LaunchedEffect(section) { if (section != Section.Color) picking = false }
         BackHandler(picking) { picking = false }
+        LaunchedEffect(viewModel, section == Section.Retouch) { viewModel.openRetouch(section == Section.Retouch) }
+        BackHandler(section == Section.Retouch && state.retouch.selected != null) { viewModel.select(null) }
+        val tools: (@Composable (Modifier) -> Unit)? = if (section != Section.Retouch || marksHidden) null else { modifier ->
+            RetouchCanvas(state.retouch, viewModel.size(state.retouch.crop), zoom, viewModel, modifier)
+        }
         val help = stringResource(R.string.pick_neutral_help)
         val onPick: ((Double, Double) -> Unit)? = if (!picking || section != Section.Color) null else { x, y ->
             if (viewModel.pickNeutral(x, y)) picking = false
@@ -191,6 +198,7 @@ fun EditorScreen(
                 above = {
                     if (section == Section.Crop) CropRatios(state.crop, viewModel, say)
                     if (section.tool == Tool.Detail) DetailHeader(zoom, say)
+                    if (section == Section.Retouch) RetouchHeader(state.retouch, viewModel)
                     if (section == Section.Color) {
                         Box(Modifier.padding(horizontal = Spacing.medium)) {
                             SwitchRow(R.string.black_and_white, state.blackAndWhite, enabled = state.opened, onChange = viewModel::setBlackAndWhite)
@@ -204,7 +212,10 @@ fun EditorScreen(
                         })
                     }
                 },
-                below = { if (section == Section.Crop) CropButtons(state.crop, viewModel, say, guides, onGuides = { guides = it }) },
+                below = {
+                    if (section == Section.Crop) CropButtons(state.crop, viewModel, say, guides, onGuides = { guides = it })
+                    if (section == Section.Retouch) RetouchFooter(marksHidden, onHidden = { marksHidden = it })
+                },
                 said = said,
             )
         }
@@ -217,7 +228,7 @@ fun EditorScreen(
                         // a color wheel and room to scroll beside it at least
                         val width = min(size.width, (maxWidth / 2).coerceAtLeast(160.dp))
                         Row {
-                            Photo(state, snackbars, viewModel, guides, zoom, onPick, Modifier.weight(1f).fillMaxHeight())
+                            Photo(state, snackbars, viewModel, guides, zoom, onPick, tools, Modifier.weight(1f).fillMaxHeight())
                             panel(Modifier.width(width).fillMaxHeight())
                         }
                     }
@@ -230,7 +241,7 @@ fun EditorScreen(
                         // two sliders under the section buttons at least
                         val height = (screen * size.heightShare).coerceAtLeast(200.dp).coerceAtMost(maxHeight / 2)
                         Column {
-                            Photo(state, snackbars, viewModel, guides, zoom, onPick, Modifier.weight(1f).fillMaxWidth())
+                            Photo(state, snackbars, viewModel, guides, zoom, onPick, tools, Modifier.weight(1f).fillMaxWidth())
                             panel(Modifier.height(height).fillMaxWidth())
                         }
                     }
@@ -293,6 +304,8 @@ private fun Photo(
     zoom: PhotoZoom,
     /** Takes a point of the photo, from 0 to 1, while one is asked for. */
     onPick: ((x: Double, y: Double) -> Unit)?,
+    /** What a tool has on the photo: it takes the touches too. */
+    tools: (@Composable (Modifier) -> Unit)?,
     modifier: Modifier,
 ) {
     val part = zoom.takeIf { it.isClose }?.run { area?.part(now) }
@@ -326,6 +339,8 @@ private fun Photo(
                 Modifier.fillMaxSize(),
             )
             if (onPick != null) PointPicker(it, zoom, onPick, Modifier.fillMaxSize())
+            // the photo before its edits has no spots
+            if (tools != null && !state.comparing) tools(Modifier.fillMaxSize())
         }
         if (state.loading && !state.opened) Loading(isRaw = state.photo?.isRaw == true)
         if ((state.loading && state.opened) || (state.comparing && before == null) || state.detailing) Refreshing(Modifier.align(Alignment.TopCenter))

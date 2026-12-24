@@ -154,6 +154,7 @@
     <string name="tool_color">Renk</string>
     <string name="tool_effects">Efektler</string>
     <string name="tool_detail">Detay</string>
+    <string name="tool_retouch">Rötuş</string>
     <string name="section_adjust">Ayarlar</string>
     <string name="section_curve">Eğri</string>
     <string name="section_mixer">Karıştırıcı</string>
@@ -279,4 +280,28 @@
     <string name="history_ratio">En-boy oranı</string>
     <string name="history_rotate">Döndürme</string>
     <string name="history_flip">Çevirme</string>
+    <string name="retouch_remove">Leke sil</string>
+    <string name="retouch_heal">İyileştir</string>
+    <string name="retouch_clone">Klonla</string>
+    <string name="retouch_eye">Kırmızı göz</string>
+    <string name="retouch_help">Leke sil: alanı çevresiyle kaynaştırır. İyileştir: doku ve tonu eşler. Klonla: kaynağı olduğu gibi kopyalar.</string>
+    <string name="retouch_tap">Düzeltmek için fotoğrafta bir noktaya dokun.</string>
+    <string name="retouch_tap_eye">Düzeltmek için kırmızı göze dokun.</string>
+    <string name="retouch_here">Burayı düzelt</string>
+    <string name="retouch_next">Sonraki noktayı seç</string>
+    <string name="retouch_selected">Seçili nokta: %1$d / %2$d</string>
+    <string name="retouch_source">Yeni kaynak bul</string>
+    <string name="retouch_delete">Sil</string>
+    <string name="retouch_deselect">Seçimi bırak</string>
+    <string name="retouch_hide">Noktaları gizle</string>
+    <string name="spot_added">Nokta eklendi</string>
+    <string name="eye_added">Kırmızı göz düzeltildi</string>
+    <string name="spot_deleted">Nokta silindi</string>
+    <string name="source_changed">Kaynak değişti</string>
+    <string name="no_other_source">Uygun başka kaynak yok.</string>
+    <string name="control_opacity">Opaklık</string>
+    <string name="control_pupil">Göz bebeği boyutu</string>
+    <string name="control_darken">Koyulaştırma</string>
+    <string name="history_spot_deleted">Nokta silme</string>
+    <string name="history_source">Kaynak</string>
 </resources>

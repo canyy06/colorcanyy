@@ -347,10 +347,15 @@ slider'ları durur; bunlar hem hassas ayar hem de erişilebilir yoldur. En altta
 - Mod çipleri: Leke sil, İyileştir, Klonla, Kırmızı göz (motorun `remove`, `heal`, `clone` modları ve `redeye.add`). İçerikle doldurma
   (`fill`) v1 listesinde olmadığı için gösterilmez.
 - Leke sil / İyileştir / Klonla: Boyut, Yumuşaklık, Opaklık slider'ları. Lekeye dokunmak ya da üzerinden boyamak bir nokta ekler
-  (`spot.add`). Kaynak otomatik seçilir ve kesik çizgili bir halka ile okla gösterilir. Kaynak halkası sürüklenerek değiştirilebilir;
-  "Yeni kaynak bul" düğmesi `spot.refreshSource` çağırır. Seçili nokta için Sil düğmesi. "Noktaları gizle" anahtarı sonucu temiz gösterir.
+  (`spot.add`). Slider'lar ve çip seçili noktayı değiştirir; seçim yokken sonraki noktanın ayarıdır. Seçili noktaya yeniden dokunmak,
+  sistemin geri tuşu ya da "Seçimi bırak" seçimi bırakır. Motor boyutu uzun kenarın oranı olarak ister (0,001–0,25); slider 1–100'dür ve küçük
+  boyutlara daha çok yer verir. Kaynak otomatik seçilir ve kesik çizgili bir halka ile okla gösterilir. Kaynak halkası sürüklenerek değiştirilebilir;
+  "Yeni kaynak bul" düğmesi `spot.refreshSource` çağırır. Seçili nokta için Sil düğmesi. "Noktaları gizle" anahtarı sonucu temiz gösterir; açıkken
+  tuval diğer sekmelerdeki gibi davranır (yakınlaştırma, kaydırma, uzun basınca önce).
 - Kırmızı göz: göze dokunmak düzeltme ekler (göz bebeği otomatik bulunur). Seçiliyken Göz bebeği boyutu ve Koyulaştırma slider'ları
-  ile Sil düğmesi.
+  ile Sil düğmesi. Köprüde güncelleme komutu olmadığı için slider düzeltmeyi silip yeniden ekler; bu yine tek geçmiş adımıdır.
+- Klavye ve TalkBack için fotoğrafta bir artı işareti var: ok tuşları ya da "Sola taşı" gibi eylemler taşır, Enter noktayı ekler ya da seçer,
+  Delete siler, "Sonraki noktayı seç" eylemi noktaları sırayla gezer.
 - Yardım satırı (modlar arasındaki fark): EN "Remove: blends the area away. Heal: matches texture and tone. Clone: copies the source
   exactly." / TR "Leke sil: alanı çevresiyle kaynaştırır. İyileştir: doku ve tonu eşler. Klonla: kaynağı olduğu gibi kopyalar."
 
@@ -593,7 +598,7 @@ Sayılar ve çoğullar `plurals` kaynağıyla yazılır.
 | Preset Miktarı | `preset.apply` o anki ayarların üstüne uygular. Miktar değişince preset, uygulanmadan önceki ayarlara yeniden uygulanmalı ve tek geri alma adımı olmalı | Faz 5, köprü (Enes) |
 | Uygulama içi dil seçimi | Android 13 altında `androidx.appcompat` (Apache-2.0) gerekir; onaylı kütüphane listesinde yok | Faz 8 öncesi, ekip kararı |
 | Geçmiş kayıt adları | Karar (2026-12-24): uygulama her düzenlemeyi kendi etiketiyle kaydeder; etikette kontrol kimlikleri yazar, ekranda onların çevirisi ve altında araç ile bölüm görünür ("Miktar", "Efektler · Gren"). Motorun kendi etiketlerinden yalnızca başlangıç, yapıştırma ve tümünü sıfırlama çevrilir. Tanınmayan ya da eski sürümde yapılmış adım "Düzenleme / Edit" yazar | Faz 3 |
-| Kopyalanan ayarlar | Karar (2026-12-24): listede yalnızca araçları hazır olan gruplar var. Kırpma dışında hepsi seçili gelir: kırpma her fotoğrafa uymaz. Maske ve rötuş araçlarıyla birlikte eklenir. Kopya motorun belleğinde durur: başka fotoğrafa yapıştırılabilir, uygulama kapanınca kaybolur | Faz 6 |
+| Kopyalanan ayarlar | Karar (2026-12-24): listede yalnızca araçları hazır olan gruplar var. Kırpma, rötuş ve kırmızı göz dışında hepsi seçili gelir: bunlar her fotoğrafa uymaz. Maskeler araçlarıyla birlikte eklenir. Kopya motorun belleğinde durur: başka fotoğrafa yapıştırılabilir, uygulama kapanınca kaybolur | Faz 6 |
 | Parlaklık ve kopyalama | Karar (2026-12-24): Parlaklık eğride saklandığı için yalnızca "Eğri ve Parlaklık" grubuyla kopyalanır; Işık grubu tek başına onu taşımaz. Ayırmak için motorun eğriyi parça parça kopyalaması gerekir | Uygulandı, Mert değiştirebilir |
 | Açılış ekranı | Çözüldü (2026-12-24): Android 12 ve üstünde uygulama seçilen temanın renginde açılır. Daha eski sürümler açılışta seçimi bilmediği için orada her temada koyu açılır | Kapandı |
 | Açık tema, Android 8.0 | Kod okununca sorun çıkmadı: sistem düğmelerini koyu çizme isteği API 26'dan beri var ve kullandığımız kütüphane API 26-29'da aynı yolu izliyor. Bu yol Android 9'da testle denendi, API 26 cihazda denenmedi | Kapandı |
