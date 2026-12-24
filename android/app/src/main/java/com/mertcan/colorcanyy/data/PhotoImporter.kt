@@ -3,8 +3,6 @@ package com.mertcan.colorcanyy.data
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.system.ErrnoException
-import android.system.OsConstants
 import android.webkit.MimeTypeMap
 import com.mertcan.colorcanyy.fakeengine.EditorException
 import java.io.File
@@ -79,9 +77,7 @@ class PhotoImporter(
                 to.parentFile?.mkdirs()
                 write(to).use { output -> copy(input, output) }
             } catch (e: IOException) {
-                val errno = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<ErrnoException>().firstOrNull()?.errno
-                val full = errno == OsConstants.ENOSPC || errno == OsConstants.EDQUOT
-                throw if (full) EditorException.StorageFull("no space left") else EditorException.Internal("could not write the copy")
+                throw if (e.isDiskFull()) EditorException.StorageFull("no space left") else EditorException.Internal("could not write the copy")
             }
         }
     }
