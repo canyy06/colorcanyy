@@ -49,6 +49,7 @@ object Screen {
 
         val editable get() = info.isEditable
         val checkable get() = info.isCheckable
+        val scrollable get() = info.isScrollable
         val selected get() = info.isSelected
         /** Asked again: Android's copy of the node can be from before the focus came. */
         val focused get() = info.refresh() && info.isFocused

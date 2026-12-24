@@ -78,7 +78,7 @@ fun SettingsScreen(store: SettingsStore, onBack: () -> Unit) {
         },
         snackbarHost = { SnackbarHost(snackbars) },
     ) { padding ->
-        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
             Column(
                 // a switch must not be a whole tablet away from its name
                 Modifier.widthIn(max = 640.dp).padding(Spacing.medium),

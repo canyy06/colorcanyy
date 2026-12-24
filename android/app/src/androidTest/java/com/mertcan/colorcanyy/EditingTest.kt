@@ -294,6 +294,7 @@ class EditingTest {
         assertEquals(1.0, engineHas(id), 0.0)
         assertEquals(1, steps(id))
     }
+
     /** The engine has such an edit and saves it later, so the slider stays where it is. */
     @Test
     fun anEditThatIsNotSavedYetStays() {

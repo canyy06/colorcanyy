@@ -2,6 +2,8 @@ package com.mertcan.colorcanyy
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
@@ -125,7 +127,7 @@ class SettingsTest {
         Screen.awaitThat(name) {
             Screen.find(name)?.takeIf { it.control().enabled } ?: run {
                 // further down
-                Screen.nodes().any { it.perform(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD) }
+                Screen.nodes().firstOrNull { it.scrollable }?.perform(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
                 Thread.sleep(300)
                 null
             }
@@ -170,6 +172,28 @@ class SettingsTest {
         open()
         choose(text(R.string.source_code))
         Screen.await(text(R.string.error_no_browser))
+    }
+
+    /** What scrolls away goes under the title. */
+    @Test
+    fun theKeyboardIsNeverUnderTheTitle() {
+        open()
+        val list = Screen.awaitThat("the list") { Screen.nodes().firstOrNull { it.scrollable } }
+        while (list.perform(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)) Thread.sleep(300)
+        val title = Screen.await(text(R.string.settings)).bounds
+        val now = SystemClock.uptimeMillis()
+        repeat(16) {
+            // backwards
+            for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+                instrumentation.sendKeySync(KeyEvent(now, SystemClock.uptimeMillis(), action, KeyEvent.KEYCODE_TAB, 0, KeyEvent.META_SHIFT_ON))
+            }
+            Thread.sleep(300)
+            Screen.lookAgain()
+            val focused = Screen.nodes().firstOrNull { it.focused && !it.scrollable } ?: return@repeat
+            // the button beside the title
+            if (focused.bounds.right <= title.left) return
+            assertTrue("${focused.texts} at ${focused.bounds}, the title at $title", focused.bounds.top >= title.bottom)
+        }
     }
 
     /** The app itself, with its own settings. */
