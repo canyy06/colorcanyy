@@ -61,6 +61,9 @@ class EditingTest {
     @Volatile
     private var beforePreview: () -> Unit = {}
 
+    @Volatile
+    private var beforePhoto: () -> Unit = {}
+
     private val host = EditorHost {
         object : EditorInterface by engine {
             override fun execute(photoId: ULong?, command: String, paramsJson: String): String {
@@ -68,6 +71,8 @@ class EditingTest {
                 calls += command
                 return engine.execute(photoId, command, paramsJson)
             }
+
+            override fun photo(photoId: ULong) = beforePhoto().let { engine.photo(photoId) }
 
             override fun renderPreview(request: PreviewRequest): PixelImage {
                 beforePreview()
@@ -316,6 +321,30 @@ class EditingTest {
         onUi { viewModel.set(EXPOSURE, 1.5) }
         viewModel.awaitState("the message") { it.notice is EditorException.NotSaved }
         viewModel.awaitState("what the engine has, ${engineHas(id)}") { it.shown(EXPOSURE) == engineHas(id) }
+    }
+
+    /** The engine fails twice in a row: the next edit that goes well still brings the slider back. */
+    @Test
+    fun aRefusedEditBringsTheSliderBackLater() {
+        val id = photo()
+        val viewModel = open(id)
+        before = {
+            if (it == "develop.set") {
+                before = {}
+                beforePhoto = {
+                    beforePhoto = {}
+                    throw EditorException.Internal("nor the photo")
+                }
+                throw EditorException.Internal("not this one")
+            }
+        }
+        onUi { viewModel.set(EXPOSURE, 1.5) }
+        viewModel.awaitState("the message") { it.notice is EditorException.Internal }
+        runBlocking { edits.awaitEarlier() }
+        onUi { viewModel.set("light.contrast", 20.0) }
+        runBlocking { edits.awaitEarlier() }
+        assertEquals(20.0, viewModel.state.value.shown("light.contrast"), 0.0)
+        assertEquals("what the engine has", engineHas(id), viewModel.state.value.shown(EXPOSURE), 0.0)
     }
 
     /** Removing another photo ends the drag in the engine; the rest of it is one more step, not one for each move. */

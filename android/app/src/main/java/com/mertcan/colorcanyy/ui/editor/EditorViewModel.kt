@@ -198,9 +198,9 @@ class EditorViewModel(
      * can fail with the same error, and then there was no edit.
      */
     private suspend fun settle(reload: Boolean) {
+        if (reload) astray = true
         try {
             val photo = editor.call { it.photo(photoId) }
-            if (reload) astray = true
             // with more edits to come the engine's values are old already; the last of them brings the sliders back
             val controls = if (astray && waiting.get() == 1) editor.call { it.controls(photoId) } else null
             _state.update {
