@@ -346,7 +346,8 @@ slider'ları durur; bunlar hem hassas ayar hem de erişilebilir yoldur. En altta
   boyanan alanın kenarı çizgiyle görünür. Doğrusal gradyanda üç çizgi (başlangıç, orta, bitiş); radyalde elips, kenar tutamakları,
   döndürme tutamağı ve yumuşaklık halkası. Elipsin ortasından tutan parmak, tutamaklar yakın olsa da onu taşır. Kaydırma ve yakınlaştırma
   iki parmakla yapılır; ikinci parmak gelince yarım çizgi ya da sürükleme geri alınır. Bir parmak yalnızca dokunduğu şekli değiştirir:
-  o sırada başka maske seçilir ya da geri alınırsa parmak kalkana kadar bir şey yapmaz.
+  o sırada başka maske seçilir ya da geri alınırsa parmak kalkana kadar bir şey yapmaz. Lens düzeltmeli fotoğrafta çizgiler ve elips,
+  motorun maskeyi eğdiği gibi eğri çizilir.
 - **Klavye ve TalkBack:** ok tuşları şekli ya da fırçanın artı işaretini taşır; kenarda gidecek yer kalmayınca sonraki düğmeye geçer.
   Durum bilgisi yeri, gradyanın boyutunu ve açısını, fırçada çizgi sayısını söyler.
 - **Gökyüzü / Konu:** motor hemen bulur, bekleme göstergesi yoktur. Fotoğrafta sürüklenecek bir şey olmadığı için yeni maskede doğrudan
@@ -620,7 +621,7 @@ Sayılar ve çoğullar `plurals` kaynağıyla yazılır.
 | Açık tema, Android 8.0 | Kod okununca sorun çıkmadı: sistem düğmelerini koyu çizme isteği API 26'dan beri var ve kullandığımız kütüphane API 26-29'da aynı yolu izliyor. Bu yol Android 9'da testle denendi, API 26 cihazda denenmedi | Kapandı |
 | Kırpılmamış önizleme | Çerçeve artık `develop.get` ile motordan okunuyor. Kırpılmamış önizleme için komut yok: uygulama kırpmayı tek etkileşim içinde kaldırıp geri koyarak alıyor, geçmişte iz kalmıyor. Seçilen oranı motor saklamadığı için oran geçmişteki adım adında yazar | Köprü (Enes) |
 | Material ölçüleri | Üst çubuk 64 dp ve sayfa köşesi 28 dp, Material'ın varsayılanları; Bölüm 3.1 ve 8.4'te 56 dp ve 16 dp yazıyor. Biri diğerine uydurulacak | Mert |
-| Lens düzeltmeli RAW'da maskenin yeri | Lens bilgisi taşıyan RAW'da motor düzeltmeyi kendiliğinden açıyor; maske noktaları düzeltmeden önceki görüntüye göre olduğundan ekrandaki tutamaklar ve fırça çizgisi biraz kayar. Kotlin'de telafi edilmez, köprüdeki `toPhoto` / `toScreen` gelince bağlanacak | Faz 6, Enes sonra Mert |
+| Lens düzeltmeli fotoğrafta maske, rötuş ve damlalığın yeri | Çözüldü (2026-12-25): yerler köprünün `toPhoto` / `toScreen` yanıtından gelir. Parmak ve çizim köprüyü bekleyemediği için uygulama yanıtları 49×49 noktalık bir tabloda tutar; düzeltme yoksa kendi hesabı motorla aynıdır (testli). Düzeltmenin yer vermediği köşedeki nokta çizilmez; fotoğrafın dışına taşan fırça, motorun yanıtlarının tuttuğu sınırda durur. Kalan sınır motorda: kenara yakın kırmızı göz | Bitti |
 | Gökyüzü / Konu maskesi | Gömülü maske (DNG matte) yoksa motor basit bir sezgisele düşüyor: Konu kabaca ortadaki oval, Gökyüzü üstteki parlak alan. Araç `mert/faz6-maske` dalında var (2026-12-24). "Bulunamadı" sonucu vermediği için Bölüm 10'daki o mesaj çıkmaz. Gerçek fotoğraflarla denenip v1'de kalıp kalmayacağına karar verilecek | Faz 6, Mert ve Enes |
 | İkinci preset | `preset.apply` o anki ayarların üstüne uyguladığı için ikinci preset ilkinin üstüne ekleniyor. İlkinin yerine mi geçmeli? | Faz 5, Mert ve Enes |
 | Gezinme iskeleti | Faz 1 iskeletindeki üç hedefli gezinme bu belgedeki yapıya (Kütüphane ana ekran) çevrilecek | Faz 1 sonrası, Mert; Enes'e haber verilir |
