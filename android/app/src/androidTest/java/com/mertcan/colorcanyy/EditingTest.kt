@@ -70,7 +70,7 @@ class EditingTest {
     private var before: (command: String) -> Unit = {}
 
     @Volatile
-    private var beforePreview: () -> Unit = {}
+    private var beforePreview: (PreviewRequest) -> Unit = {}
 
     @Volatile
     private var beforePhoto: () -> Unit = {}
@@ -88,7 +88,7 @@ class EditingTest {
             override fun photo(photoId: ULong) = beforePhoto().let { engine.photo(photoId) }
 
             override fun renderPreview(request: PreviewRequest): PixelImage {
-                beforePreview()
+                beforePreview(request)
                 requests += request
                 return engine.renderPreview(request)
             }

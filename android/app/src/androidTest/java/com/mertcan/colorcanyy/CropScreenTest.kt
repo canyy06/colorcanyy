@@ -135,8 +135,9 @@ class CropScreenTest {
         }
     }
 
-    private fun steps() = (engine.history(id).labels.size - 1).coerceAtLeast(0)
-    private fun crop() = engine.crop(id)
+    // after the edits before it: while the frame's photo is rendered the engine has no crop, and a step comes after its change
+    private fun steps() = runBlocking { edits.run { (engine.history(id).labels.size - 1).coerceAtLeast(0) } }
+    private fun crop() = runBlocking { edits.run { engine.crop(id) } }
     private fun awaitStep(count: Int) = Screen.awaitThat("step $count, there are ${steps()}") { true.takeIf { steps() == count } }
     private fun awaitCrop(what: String, condition: (Crop) -> Boolean): Crop =
         Screen.awaitThat("$what, it is ${crop()}") { crop().takeIf(condition) }

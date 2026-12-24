@@ -239,8 +239,7 @@ class SettingsTest {
                 null
             }
         }
-        // before Android 11 a state is not among them
-        assertEquals(listOfNotNull(text(R.string.export_quality), "90".takeIf { Build.VERSION.SDK_INT >= 30 }), quality.texts)
+        assertEquals(listOf(text(R.string.export_quality), "90"), quality.texts)
         assertEquals(1, Screen.nodes().count { text(R.string.export_quality) in it.texts || "90" in it.texts })
         quality.setProgress(40f)
         Screen.awaitThat("the new quality") { true.takeIf { store.state.value.export.quality == 40 } }

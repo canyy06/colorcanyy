@@ -21,6 +21,10 @@ import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.engine.EditorInterface
+import com.mertcan.colorcanyy.engine.ExportListener
+import com.mertcan.colorcanyy.engine.ExportSettings
+import com.mertcan.colorcanyy.engine.ExportedFile
+import com.mertcan.colorcanyy.engine.PreviewRequest
 import com.mertcan.colorcanyy.engine.RegionImage
 import com.mertcan.colorcanyy.engine.RegionRequest
 import com.mertcan.colorcanyy.ui.editor.EditorScreen
@@ -30,6 +34,7 @@ import com.mertcan.colorcanyy.ui.export.ExportViewModel
 import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,15 +54,41 @@ abstract class EditorOnScreen {
     @Volatile
     protected var beforeRegion: () -> Unit = {}
     protected val regions = CopyOnWriteArrayList<RegionRequest>()
+
+    /** What the engine does while something else needs its memory. */
+    @Volatile
+    protected var short = false
+
+    /** Runs before a preview is rendered. */
+    @Volatile
+    protected var beforePreview: (PreviewRequest) -> Unit = {}
+
+    /** Runs before the engine gets a command, to make it fail. */
+    @Volatile
+    protected var beforeCommand: (String) -> Unit = {}
+
+    /** Holds an export until it is counted down. */
+    @Volatile
+    protected var exportGoesOn: CountDownLatch? = null
     protected val host = EditorHost {
         object : EditorInterface by engine {
             override fun renderRegion(request: RegionRequest): RegionImage {
                 regions += request
                 beforeRegion()
-                return engine.renderRegion(request)
+                return engine.renderRegion(request).let { if (short) it.copy(reduced = true) else it }
+            }
+
+            override fun execute(photoId: ULong?, command: String, paramsJson: String) = beforeCommand(command).let { engine.execute(photoId, command, paramsJson) }
+
+            override fun renderPreview(request: PreviewRequest) = beforePreview(request).let { engine.renderPreview(request) }
+
+            override fun exportPhoto(photoId: ULong, settings: ExportSettings, outputDir: String, listener: ExportListener): ExportedFile {
+                exportGoesOn?.await()
+                return engine.exportPhoto(photoId, settings, outputDir, listener)
             }
         }
     }
+    protected val density = context.resources.displayMetrics.density
     protected val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     protected val edits = EditQueue(scope)
     protected var scenario: ActivityScenario<MainActivity>? = null
@@ -65,6 +96,7 @@ abstract class EditorOnScreen {
     protected var id = 0uL
     protected var left = false
     protected lateinit var viewModel: EditorViewModel
+    protected val exporter by lazy { Exporter(scope, host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) } }
 
     @After
     fun close() {
@@ -79,19 +111,22 @@ abstract class EditorOnScreen {
         for (x in width / 2 until width) for (y in 0 until height) setPixel(x, y, Color.rgb(112, 130, 150))
     }
 
-    protected fun open(section: Section, photo: Bitmap = halves(), prepare: () -> Unit = {}) {
+    /** With [thumbnail] the photo is known from the library, and this does not wait until it is open. */
+    protected fun open(section: Section, photo: Bitmap = halves(), textSize: Float = 1f, thumbnail: Boolean = false, prepare: () -> Unit = {}) {
         sections = listOf(section)
         val source = File(dir, "photo.png")
         source.outputStream().use { photo.compress(Bitmap.CompressFormat.PNG, 100, it) }
         id = runBlocking { host.call { it.importPhoto(source.path) } }.photo.id
         prepare()
         scenario = ActivityScenario.launch(MainActivity::class.java)
-        viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits)
-        show()
+        val thumbnails = Thumbnails(host, edits)
+        if (thumbnail) runBlocking { thumbnails.load(engine.photo(id)) }
+        viewModel = EditorViewModel(id, host, thumbnails, edits)
+        show(textSize, opened = !thumbnail)
     }
 
-    protected fun show(textSize: Float = 1f) {
-        val exports = ExportViewModel(id, Exporter(scope, host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) })
+    protected fun show(textSize: Float = 1f, opened: Boolean = true) {
+        val exports = ExportViewModel(id, exporter)
         scenario!!.onActivity {
             it.setContent {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, textSize)) {
@@ -100,7 +135,7 @@ abstract class EditorOnScreen {
             }
         }
         // it asks for the photo once it has been drawn: a button pressed before belongs to the last one
-        Screen.awaitThat("the photo") { true.takeIf { viewModel.state.value.opened } }
+        if (opened) Screen.awaitThat("the photo") { true.takeIf { viewModel.state.value.opened } }
     }
 
     protected fun value(control: String) = engine.sliders(id).getValue(control).value

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.SystemClock
 import android.view.KeyEvent
+import androidx.compose.ui.graphics.toArgb
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mertcan.colorcanyy.data.Crop
 import com.mertcan.colorcanyy.data.CropEdit
@@ -14,9 +15,15 @@ import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.data.crop
 import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.setCrop
+import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.ui.editor.CopyGroup
 import com.mertcan.colorcanyy.ui.editor.EditorViewModel
 import com.mertcan.colorcanyy.ui.editor.Section
+import com.mertcan.colorcanyy.ui.theme.Accent
+import com.mertcan.colorcanyy.ui.theme.colorScheme
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

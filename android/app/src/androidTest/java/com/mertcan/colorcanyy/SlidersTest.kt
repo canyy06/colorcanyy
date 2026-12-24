@@ -285,7 +285,7 @@ class SlidersTest {
         Screen.await("İptal").click()
         Screen.await("Renk").click()
         Screen.await("Canlılık")
-        Screen.await("Doygunluk")
+        Screen.awaitThat("Doygunluk") { Screen.find("Doygunluk") ?: null.also { Screen.scroll(forward = true) } }
         Screen.await("Efektler").click()
         Screen.await("Pus giderme")
         Screen.await("Vinyet").click()

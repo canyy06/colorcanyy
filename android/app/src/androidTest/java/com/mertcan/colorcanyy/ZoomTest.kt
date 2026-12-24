@@ -6,6 +6,7 @@ import android.graphics.RectF
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.IntSize
@@ -13,10 +14,16 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mertcan.colorcanyy.data.Crop
 import com.mertcan.colorcanyy.data.CropEdit
 import com.mertcan.colorcanyy.data.CropRect
+import com.mertcan.colorcanyy.data.ExportTarget
 import com.mertcan.colorcanyy.data.TEMPERATURE
+import com.mertcan.colorcanyy.data.flip
 import com.mertcan.colorcanyy.data.setCrop
 import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.engine.ExportFormat
+import com.mertcan.colorcanyy.engine.ExportMetadata
+import com.mertcan.colorcanyy.engine.ExportSettings
 import com.mertcan.colorcanyy.ui.editor.Detail
+import com.mertcan.colorcanyy.ui.editor.PhotoZoom
 import com.mertcan.colorcanyy.ui.editor.Section
 import com.mertcan.colorcanyy.ui.editor.Zoom
 import com.mertcan.colorcanyy.ui.editor.ZoomArea
@@ -302,5 +309,9 @@ class ZoomTest : EditorOnScreen() {
         awaitZoom((photo.width() * 2 / 300 * 100).roundToInt())
         SystemClock.sleep(400)
         assertEquals(0, regions.size)
+    }
+
+    private companion object {
+        const val REDUCED = "Not all detail fits in memory right now"
     }
 }
