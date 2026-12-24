@@ -16,14 +16,21 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.focused
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.mertcan.colorcanyy.R
@@ -35,20 +42,27 @@ import kotlin.math.roundToInt
 fun Quality(quality: Int, enabled: Boolean = true, onChange: (Int) -> Unit) {
     val name = stringResource(R.string.export_quality)
     Column {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        // the slider says both
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, horizontalArrangement = Arrangement.SpaceBetween) {
             Text(name, style = MaterialTheme.typography.labelLarge)
             Text(quality.toString(), style = MaterialTheme.typography.labelLarge)
         }
         val state = remember { SliderState(quality.toFloat(), 0, 1f..100f) }
+        var hasFocus by remember { mutableStateOf(false) }
+        fun change(value: Float) {
+            state.value = value
+            onChange(state.value.roundToInt())
+        }
         Slider(
             state = state,
-            onValueChange = {
-                state.value = it
-                onChange(it.roundToInt())
-            },
-            modifier = Modifier.semantics {
+            onValueChange = ::change,
+            modifier = Modifier.focusRing().onFocusChanged { hasFocus = it.hasFocus }.clearAndSetSemantics {
+                // Material's own semantics are on a part inside, which would have no name
                 contentDescription = name
                 stateDescription = quality.toString()
+                focused = hasFocus
+                progressBarRangeInfo = ProgressBarRangeInfo(quality.toFloat(), 1f..100f, steps = 98)
+                if (enabled) setProgress { target -> true.also { change(target) } } else disabled()
             },
             enabled = enabled,
             colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.outline), // the default one is hardly there

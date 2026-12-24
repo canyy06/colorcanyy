@@ -220,6 +220,22 @@ class SettingsTest {
         }
     }
 
+    @Test
+    fun theQualityIsReadOnce() {
+        open()
+        val quality = Screen.awaitThat("the quality") {
+            Screen.nodes().firstOrNull { it.progress != null } ?: run {
+                Screen.nodes().firstOrNull { it.scrollable }?.perform(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+                Thread.sleep(300)
+                null
+            }
+        }
+        assertEquals(listOf(text(R.string.export_quality), "90"), quality.texts)
+        assertEquals(1, Screen.nodes().count { text(R.string.export_quality) in it.texts || "90" in it.texts })
+        quality.setProgress(40f)
+        Screen.awaitThat("the new quality") { true.takeIf { store.state.value.export.quality == 40 } }
+    }
+
     /** The app itself, with its own settings. */
     @Test
     fun theWholeAppFollowsTheSettings() {
