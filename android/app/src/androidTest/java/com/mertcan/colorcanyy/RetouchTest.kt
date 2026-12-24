@@ -365,6 +365,17 @@ class RetouchTest : EditorOnScreen() {
         }
     }
 
+    /** As on the photo without a tool. */
+    @Test
+    fun anArrowGoesOnToTheNextButtonAtTheEdge() {
+        open(Section.Retouch, wall())
+        awaitPlaced()
+        Screen.awaitThat("focus") { true.takeIf { canvas().focused } ?: null.also { instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB) } }
+        repeat(11) { canvas().act("Move down") }
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN)
+        Screen.awaitThat("another focus") { true.takeIf { !canvas().focused } }
+    }
+
     /** A fast finger leaves only a few points, far from each other. */
     @Test
     fun aStrokeIsSelectedBetweenItsPointsToo() {

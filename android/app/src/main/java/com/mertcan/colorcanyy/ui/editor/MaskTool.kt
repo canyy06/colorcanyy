@@ -273,6 +273,14 @@ private fun HandleCanvas(masks: Masks, shape: MaskShape, size: PhotoSize, zoom: 
         val step = Offset(x.toFloat(), y.toFloat()) * (by * place.scale / currentZoom.now.scale)
         shape.shifted(place.measured(step) - place.measured(Offset.Zero), currentSize)
     }
+    /** False where its middle is at the edge of the photo already. */
+    fun step(x: Int, y: Int): Boolean {
+        val (shape, place) = (now().shape ?: return true) to (currentPlace ?: return true)
+        val further = shape.shifted(place.measured(Offset(x.toFloat(), y.toFloat())) - place.measured(Offset.Zero), currentSize)
+        if ((further.middle(currentSize) - shape.middle(currentSize)).getDistance() < 1e-6f) return false
+        move(x, y, 0.01f)
+        return true
+    }
     fun resize(by: Float) = change { it.resized(by, currentSize) }
     fun turn(degrees: Float) = change { it.turned(if (now().crop.mirrored) -degrees else degrees, currentSize) }
 
@@ -302,18 +310,20 @@ private fun HandleCanvas(masks: Masks, shape: MaskShape, size: PhotoSize, zoom: 
                 focused = it.isFocused
             }
             .onKeyEvent { event ->
-                val action: () -> Unit = when (event.key) {
-                    Key.DirectionLeft -> ({ move(-1, 0, 0.01f) })
-                    Key.DirectionRight -> ({ move(1, 0, 0.01f) })
-                    Key.DirectionUp -> ({ move(0, -1, 0.01f) })
-                    Key.DirectionDown -> ({ move(0, 1, 0.01f) })
-                    Key.Plus, Key.Equals, Key.NumPadAdd -> ({ resize(1.05f) })
-                    Key.Minus, Key.NumPadSubtract -> ({ resize(1 / 1.05f) })
-                    Key.Comma -> ({ turn(-3f) })
-                    Key.Period -> ({ turn(3f) })
+                val action: () -> Boolean = when (event.key) {
+                    Key.DirectionLeft -> ({ step(-1, 0) })
+                    Key.DirectionRight -> ({ step(1, 0) })
+                    Key.DirectionUp -> ({ step(0, -1) })
+                    Key.DirectionDown -> ({ step(0, 1) })
+                    Key.Plus, Key.Equals, Key.NumPadAdd -> ({ resize(1.05f).let { true } })
+                    Key.Minus, Key.NumPadSubtract -> ({ resize(1 / 1.05f).let { true } })
+                    Key.Comma -> ({ turn(-3f).let { true } })
+                    Key.Period -> ({ turn(3f).let { true } })
                     else -> return@onKeyEvent false
                 }
-                if (event.type == KeyEventType.KeyDown) action() else viewModel.endShape()
+                // where it cannot go any further, an arrow goes on to the next button
+                if (event.type == KeyEventType.KeyDown) return@onKeyEvent action()
+                viewModel.endShape()
                 true
             }
             .focusable()

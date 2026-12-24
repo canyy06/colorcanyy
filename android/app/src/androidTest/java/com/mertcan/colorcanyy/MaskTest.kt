@@ -653,6 +653,18 @@ class MaskTest : EditorOnScreen() {
         assertEquals(engineMasks().single().adjust["mask.exposure"] ?: 0.0, viewModel.state.value.controls.getValue("mask.exposure").value, 0.0)
     }
 
+    /** As on the photo without a tool. */
+    @Test
+    fun anArrowGoesOnToTheNextButtonAtTheEdge() {
+        open(Section.MaskShape, grey())
+        add("Linear gradient")
+        Screen.awaitThat("focus") { true.takeIf { canvas(linearHelp).focused } ?: null.also { instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB) } }
+        repeat(14) { canvas(linearHelp).act("Move down") }
+        Screen.awaitThat("the edge") { true.takeIf { ", 100% from the top" in canvas(linearHelp).state.orEmpty() } }
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN)
+        Screen.awaitThat("another focus") { true.takeIf { !canvas(linearHelp).focused } }
+    }
+
     /** What a screen reader did can be heard. */
     @Test
     fun theStateTellsWhatWasDone() {

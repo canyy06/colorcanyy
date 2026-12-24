@@ -43,9 +43,11 @@ class PhotoCross(private val zoom: () -> PhotoZoom, private val place: () -> Pho
     private fun Offset.onScreen() =
         (zoom().run { area?.visible(now) } ?: Rect(0f, 0f, 1f, 1f)).let { Offset(x.coerceIn(it.left, it.right), y.coerceIn(it.top, it.bottom)) }
 
-    fun move(x: Int, y: Int, by: Float) {
-        val step = by / zoom().now.scale
-        at = (shown + Offset(x * step, y * step)).onScreen()
+    /** False at the edge. */
+    fun move(x: Int, y: Int, by: Float): Boolean {
+        val (step, before) = by / zoom().now.scale to shown
+        at = (before + Offset(x * step, y * step)).onScreen()
+        return at != before
     }
 
     fun goTo(onScreen: Offset) = place()?.place?.run { at = Offset((onScreen.x - left) / width, (onScreen.y - top) / height) }
@@ -92,7 +94,7 @@ fun Modifier.worksAt(
     return focusRing()
         .onFocusChanged { cross.focused = it.isFocused }
         .onKeyEvent { event ->
-            val action: () -> Unit = when (event.key) {
+            val action: () -> Any = when (event.key) {
                 Key.DirectionLeft -> ({ cross.move(-1, 0, 0.01f) })
                 Key.DirectionRight -> ({ cross.move(1, 0, 0.01f) })
                 Key.DirectionUp -> ({ cross.move(0, -1, 0.01f) })
@@ -107,8 +109,8 @@ fun Modifier.worksAt(
                 }
                 else -> return@onKeyEvent false
             }
-            if (event.type == KeyEventType.KeyDown) action()
-            true
+            // where the cross cannot go any further, an arrow goes on to the next button
+            event.type != KeyEventType.KeyDown || action() != false
         }
         .focusable()
         .semantics {
