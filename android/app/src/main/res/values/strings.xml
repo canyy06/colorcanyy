@@ -346,6 +346,12 @@
     <string name="mask_stroke">Brush stroke</string>
     <string name="mask_paint_here">Paint here</string>
     <string name="mask_erase_here">Erase here</string>
+    <!-- of a mask, for a screen reader -->
+    <string name="mask_shape_state">Size %1$d%%, angle %2$d°</string>
+    <plurals name="mask_strokes">
+        <item quantity="one">%d stroke</item>
+        <item quantity="other">%d strokes</item>
+    </plurals>
     <string name="mask_turn_left">Turn left</string>
     <string name="mask_turn_right">Turn right</string>
 </resources>

@@ -278,7 +278,9 @@ private fun HandleCanvas(masks: Masks, shape: MaskShape, size: PhotoSize, zoom: 
 
     val help = shape.kind?.let { stringResource(it.help) }.orEmpty()
     val middle = masks.crop.run { size.point(shape.middle(size)).let { onShown(it.x, it.y, size) } }
-    val state = stringResource(R.string.point_state, (middle.first * 100).roundToInt(), (middle.second * 100).roundToInt())
+    val turn = (shape.turn(size) + masks.crop.angle).withinHalfTurn() * if (masks.crop.mirrored) -1 else 1
+    val state = stringResource(R.string.point_state, (middle.first * 100).roundToInt(), (middle.second * 100).roundToInt()) + ". " +
+        stringResource(R.string.mask_shape_state, (shape.extent(size) * 100).roundToInt(), turn.roundToInt())
     val actions = listOf<Pair<Int, () -> Boolean>>(
         R.string.crop_move_left to { move(-1, 0, 0.05f) },
         R.string.crop_move_right to { move(1, 0, 0.05f) },

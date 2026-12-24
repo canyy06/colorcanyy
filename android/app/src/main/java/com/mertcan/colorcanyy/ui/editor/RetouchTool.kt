@@ -107,7 +107,13 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
     val cross = rememberCross(zoom, place)
     val isCrossSeen = cross.isSeen()
     val count = if (isEye) retouch.eyes.size else retouch.spots.size
-    fun selectNext() = now().run { if (mode == RetouchMode.RedEye) eyes.size else spots.size }.let { if (it > 0) viewModel.select(((now().selected ?: -1) + 1).mod(it)) }
+    fun selectNext() {
+        val places = now().run { if (mode == RetouchMode.RedEye) eyes.map { it.center } else spots.map { it.points[0] } }
+        val next = ((now().selected ?: -1) + 1).mod(places.size.coerceAtLeast(1))
+        viewModel.select(next.takeIf { it in places.indices } ?: return)
+        // the place that is read out is the spot's
+        currentPlace?.let { cross.goTo(it.toScreen(places[next])) }
+    }
     val help = stringResource(if (isEye) R.string.retouch_tap_eye else R.string.retouch_tap)
     val state = retouch.selected?.let { stringResource(R.string.retouch_selected, it + 1, count) }
     val next: List<Pair<Int, () -> Unit>> = if (count > 0) listOf(R.string.retouch_next to { selectNext() }) else emptyList()

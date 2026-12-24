@@ -48,6 +48,8 @@ class PhotoCross(private val zoom: () -> PhotoZoom, private val place: () -> Pho
         at = (shown + Offset(x * step, y * step)).onScreen()
     }
 
+    fun goTo(onScreen: Offset) = place()?.place?.run { at = Offset((onScreen.x - left) / width, (onScreen.y - top) / height) }
+
     /** In pixels. */
     fun onScreen() = place()?.place?.run { shown.let { Offset(left + it.x * width, top + it.y * height) } }
 }

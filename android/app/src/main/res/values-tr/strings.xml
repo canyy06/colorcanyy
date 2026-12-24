@@ -333,6 +333,12 @@
     <string name="mask_stroke">Fırça darbesi</string>
     <string name="mask_paint_here">Burayı boya</string>
     <string name="mask_erase_here">Burayı sil</string>
+    <!-- of a mask, for a screen reader -->
+    <string name="mask_shape_state">Boyut %%%1$d, açı %2$d°</string>
+    <plurals name="mask_strokes">
+        <item quantity="one">%d darbe</item>
+        <item quantity="other">%d darbe</item>
+    </plurals>
     <string name="mask_turn_left">Sola döndür</string>
     <string name="mask_turn_right">Sağa döndür</string>
 </resources>

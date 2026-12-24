@@ -653,6 +653,23 @@ class MaskTest : EditorOnScreen() {
         assertEquals(engineMasks().single().adjust["mask.exposure"] ?: 0.0, viewModel.state.value.controls.getValue("mask.exposure").value, 0.0)
     }
 
+    /** What a screen reader did can be heard. */
+    @Test
+    fun theStateTellsWhatWasDone() {
+        open(Section.MaskShape, grey())
+        fun state(help: String) = canvas(help).state
+        fun changes(help: String, action: () -> Unit) {
+            val before = state(help)
+            action()
+            Screen.awaitThat("another state than $before") { true.takeIf { state(help) != before } }
+        }
+        add("Radial gradient")
+        changes(radialHelp) { act(radialHelp, "Larger") }
+        changes(radialHelp) { act(radialHelp, "Turn right") }
+        add("Brush")
+        changes(brushHelp) { canvas(brushHelp).click() }
+    }
+
     /** It was to zoom, and the first one was only there earlier. */
     @Test
     fun aSecondFingerTakesTheDragOfAShapeBack() {

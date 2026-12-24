@@ -353,6 +353,18 @@ class RetouchTest : EditorOnScreen() {
         awaitPlaced()
     }
 
+    /** The place that is read is that of the spot, not where the cross was before. */
+    @Test
+    fun theNextSpotIsWhereAScreenReaderSays() {
+        open(Section.Retouch, wall()) { for (x in listOf(0.3, 0.7)) engine.execute(id, "spot.add", """{"mode": "heal", "points": [[$x, 0.4]], "size": 0.02}""") }
+        awaitSpots(2)
+        awaitPlaced()
+        for ((number, x) in listOf(30, 70).withIndex()) {
+            canvas().act("Select the next spot")
+            Screen.awaitThat("spot $number, ${canvas().state}") { true.takeIf { canvas().state == "$x% from the left, 40% from the top. Selected spot: ${number + 1} of 2" } }
+        }
+    }
+
     /** A fast finger leaves only a few points, far from each other. */
     @Test
     fun aStrokeIsSelectedBetweenItsPointsToo() {

@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mertcan.colorcanyy.R
@@ -71,7 +72,7 @@ fun BrushCanvas(masks: Masks, painted: Painted, size: PhotoSize, zoom: PhotoZoom
         modifier
             .clipToBounds()
             .systemGestureExclusion()
-            .worksAt(cross, zoom, stringResource(R.string.mask_brush_help), stringResource(if (erases) R.string.mask_erase_here else R.string.mask_paint_here), ::dab)
+            .worksAt(cross, zoom, stringResource(R.string.mask_brush_help), stringResource(if (erases) R.string.mask_erase_here else R.string.mask_paint_here), ::dab, pluralStringResource(R.plurals.mask_strokes, painted.strokes.size, painted.strokes.size))
             .pointerInput(Unit) {
                 toolGestures({ currentZoom }, {
                     object : ToolTouch {

@@ -83,7 +83,7 @@ fun RadialGradient.turnHandle(side: Int, distance: Float, size: PhotoSize): Offs
     return size.measure(center) + Offset(radius + distance, 0f).turned(angle.toFloat() + side * 90)
 }
 
-private fun Double.withinHalfTurn() = IEEErem(360.0)
+fun Double.withinHalfTurn() = IEEErem(360.0)
 
 private fun LinearGradient.usable(size: PhotoSize) = takeIf { (size.measure(end) - size.measure(start)).getDistance() in SHORTEST..LONGEST }
 
@@ -98,6 +98,20 @@ fun MaskShape.middle(size: PhotoSize): Offset = when (this) {
     is LinearGradient -> (size.measure(start) + size.measure(end)) / 2f
     is RadialGradient -> size.measure(center)
     is Painted, is OtherShape -> Offset.Zero
+}
+
+/** How large it is, as a part of the photo's longer side. */
+fun MaskShape.extent(size: PhotoSize): Double = when (this) {
+    is LinearGradient -> (size.measure(end) - size.measure(start)).getDistance().toDouble()
+    is RadialGradient -> rx + ry
+    is Painted, is OtherShape -> 0.0
+}
+
+/** How far it is turned from what a new one is on a photo that is not. */
+fun MaskShape.turn(size: PhotoSize): Double = when (this) {
+    is LinearGradient -> (size.measure(end) - size.measure(start)).run { atan2(y, x) * 180 / PI - 90 }
+    is RadialGradient -> angle
+    is Painted, is OtherShape -> 0.0
 }
 
 /** All of it moves, as far as its middle stays on the photo. */
