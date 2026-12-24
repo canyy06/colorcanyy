@@ -302,6 +302,47 @@ class SlidersTest {
     }
 
     @Test
+    fun theMiddleOfTheDPadOpensTheNumberField() {
+        open()
+        Screen.awaitThat("the keyboard on the slider") {
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+            SystemClock.sleep(200)
+            true.takeIf { Screen.find("Exposure")?.focused == true }
+        }
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+        val field = Screen.awaitThat("the number field") { Screen.nodes().firstOrNull { it.editable } }
+        // a label belongs to the field it is in
+        Screen.awaitThat("the field's label") { Screen.nodes().firstOrNull { "Exposure" in it.texts && field.bounds.contains(it.bounds) } }
+        field.type("what")
+        Screen.await("Type a number from −5.00 to +5.00")
+    }
+
+    @Test
+    fun aDoubleTapOnTheNumberResetsToo() {
+        open()
+        instrumentation.runOnMainSync { viewModel.set("light.exposure", 2.0) }
+        awaitEngine(2.0)
+        val bounds = Screen.await("Exposure").bounds
+        Screen.tap(bounds.right - 60, bounds.top + 40)
+        SystemClock.sleep(80)
+        Screen.tap(bounds.right - 60, bounds.top + 40)
+        awaitEngine(0.0)
+        assertNull(Screen.nodes().firstOrNull { it.editable })
+    }
+
+    @Test
+    fun theKeyboardGoesFromSliderToSlider() {
+        open()
+        Screen.awaitThat("the keyboard on the slider") {
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+            SystemClock.sleep(200)
+            true.takeIf { Screen.find("Exposure")?.focused == true }
+        }
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+        Screen.awaitThat("the keyboard on the next one") { true.takeIf { Screen.find("Contrast")?.focused == true } }
+    }
+
+    @Test
     fun theNumberFieldKeepsTheKeyboardWhenThePhoneTurns() {
         open()
         // through the app's own way in, which keeps what was open

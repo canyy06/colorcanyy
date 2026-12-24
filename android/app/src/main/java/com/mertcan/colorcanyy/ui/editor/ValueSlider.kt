@@ -2,7 +2,6 @@ package com.mertcan.colorcanyy.ui.editor
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +32,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -44,7 +43,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.view.HapticFeedbackConstantsCompat
 import androidx.core.view.ViewCompat
@@ -91,6 +90,7 @@ fun ValueSlider(name: String, control: Control, locale: Locale, actions: SliderA
     val reset = stringResource(R.string.reset)
     val type = stringResource(R.string.type_value)
     val accent = MaterialTheme.colorScheme.primary
+    val layoutDirection by rememberUpdatedState(LocalLayoutDirection.current)
 
     Column(
         modifier
@@ -115,7 +115,7 @@ fun ValueSlider(name: String, control: Control, locale: Locale, actions: SliderA
                         true
                     }
                     steps != 0 -> letGo().let { true }
-                    event.key == Key.Enter && event.type == KeyEventType.KeyUp -> currentActions.type(spec.id).let { true }
+                    event.key in listOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter) && event.type == KeyEventType.KeyUp -> currentActions.type(spec.id).let { true }
                     else -> false
                 }
             }
@@ -137,6 +137,11 @@ fun ValueSlider(name: String, control: Control, locale: Locale, actions: SliderA
             .then(if (hasFocus) Modifier.border(2.dp, accent, RoundedCornerShape(8.dp)) else Modifier)
             .pointerInput(spec) {
                 detectTapGestures(
+                    // the number is no button of its own: a double tap on it resets too, and the keyboard has one stop per slider
+                    onTap = {
+                        val fromNumberEdge = if (layoutDirection == LayoutDirection.Rtl) it.x else size.width - it.x
+                        if (fromNumberEdge < 96.dp.toPx() && it.y < 48.dp.toPx()) currentActions.type(spec.id)
+                    },
                     onDoubleTap = {
                         currentActions.reset(spec.id)
                         tick()
@@ -177,12 +182,7 @@ fun ValueSlider(name: String, control: Control, locale: Locale, actions: SliderA
             Text(name, Modifier.weight(1f).padding(top = 12.dp), style = style)
             Text(
                 text,
-                Modifier
-                    .clickable { currentActions.type(spec.id) }
-                    .widthIn(min = 64.dp)
-                    .heightIn(min = 40.dp)
-                    .padding(top = 12.dp),
-                textAlign = TextAlign.End,
+                Modifier.heightIn(min = 40.dp).padding(top = 12.dp),
                 style = style.copy(fontFeatureSettings = "tnum"),
             )
         }
