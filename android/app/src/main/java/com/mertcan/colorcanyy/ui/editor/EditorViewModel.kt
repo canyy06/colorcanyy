@@ -237,10 +237,11 @@ class EditorViewModel(
         show(changed)
         add {
             val failure = attempt {
-                // a drag of one move: only a drag can have a label
-                val drag = it.beginDrag(photoId, label)
+                // a drag of one move: only a drag can have a label. Not by its number: removing another photo can have ended it,
+                // and then this is a step without a name
+                it.beginDrag(photoId, label)
                 try {
-                    it.setControls(photoId, changed, drag)
+                    it.setControls(photoId, changed)
                 } finally {
                     it.endDrag(photoId)
                 }

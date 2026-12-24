@@ -274,6 +274,26 @@ class EditingTest {
         assertEquals(EXPOSURE, history.labels.last())
         assertEquals(history.labels.lastIndex, history.current)
     }
+
+    /** The library can still be removing photos when the next one is open, and that ends the engine's drag. */
+    @Test
+    fun anEditSurvivesTheRemovalOfAnotherPhoto() {
+        val (id, other) = photo() to photo(Color.BLUE)
+        val viewModel = open(id)
+        var removed = false
+        before = {
+            if (it == "develop.set" && !removed) {
+                removed = true
+                engine.deletePhotos(listOf(other))
+            }
+        }
+        onUi { viewModel.set(EXPOSURE, 1.0) }
+        runBlocking { edits.awaitEarlier() }
+        assertTrue(removed)
+        assertNull(viewModel.state.value.notice)
+        assertEquals(1.0, engineHas(id), 0.0)
+        assertEquals(1, steps(id))
+    }
     /** The engine has such an edit and saves it later, so the slider stays where it is. */
     @Test
     fun anEditThatIsNotSavedYetStays() {
