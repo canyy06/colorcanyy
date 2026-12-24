@@ -10,6 +10,7 @@ mod error;
 mod export;
 mod import;
 mod limits;
+mod paste;
 mod photos;
 mod preview;
 
@@ -120,7 +121,7 @@ impl Editor {
     pub fn execute(&self, photo_id: Option<u64>, command: String, params_json: String) -> Result<String, EditorError> {
         catch("Editor::execute", || {
             let needs = commands::lookup(&command).ok_or_else(|| EditorError::InvalidRequest(format!("the app may not run `{command}`")))?;
-            let params: Map<String, Value> =
+            let mut params: Map<String, Value> =
                 serde_json::from_str(&params_json).map_err(|e| EditorError::InvalidRequest(format!("parameters of `{command}`: {e}")))?;
             // `album.create` would take whatever an earlier call happened to leave selected.
             if params.contains_key("addSelected") {
@@ -160,7 +161,13 @@ impl Editor {
                     false
                 }
             };
-            let answer = session.execute(&command, &Value::Object(params))?;
+            let changed =
+                if command == "develop.paste" { paste::changed_by_paste(&session, &photo_id.map_or(ids, |id| vec![id]), &params) } else { None };
+            let nothing_to_paste = changed.as_ref().is_some_and(Vec::is_empty);
+            if let Some(changed) = changed {
+                params.insert("ids".into(), json!(changed));
+            }
+            let answer = if nothing_to_paste { json!({ "changed": 0 }) } else { session.execute(&command, &Value::Object(params))? };
             if drag_unsaved {
                 session.persist()?;
             }
@@ -181,6 +188,8 @@ impl Drop for Editor {
 mod delete_security_tests;
 #[cfg(test)]
 mod export_security_tests;
+#[cfg(test)]
+mod history_tests;
 #[cfg(test)]
 mod import_security_tests;
 #[cfg(test)]

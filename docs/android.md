@@ -287,6 +287,7 @@ sealed class EditorException(message: String) : Exception(message) {
   hareketini bitirdiği için her çağrıda seçmek sürüklemeyi bölerdi.
 - `NotSaved`, komutun çalıştığını ama diske yazılamadığını söyler; değişiklik bellekte bekler ve sonraki komutta yeniden denenir. Yazılamayan,
   fotoğraf değişirken biten slider hareketi olsa da istenen komut yine çalışır. Yanıtı gereken bir okuma komutu yeniden çağrılabilir.
+- `develop.paste` yalnızca ayarı değişecek fotoğraflara uygulanır; hiçbiri değişmeyecekse geçmişe adım eklenmez ve `{"changed": 0}` döner.
 - Etkin fotoğraf isteyen bir komut `photoId = null` ile çağrılırsa `InvalidRequest`. `album.create` gibi komutlarda `null` verilir.
 - `id` parametresi yalnızca albüm, preset ve maske komutlarında verilebilir (fotoğraf `photoId` ile adlandırılır). `photoId` ile `ids`
   birlikte verilmez; `album.create` `addSelected` almaz. `object` ve `prompt` türü maskeler `Unsupported` verir.
