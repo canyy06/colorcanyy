@@ -19,6 +19,9 @@ fun ImportSummary.sentence(resources: Resources): String {
     return resources.getString(R.string.import_sentence, parts.joinToString(resources.getString(R.string.import_part_separator)))
 }
 
+/** Nothing is wrong with the photo: adding it again may work. */
+val FailureReason.passes get() = this == FailureReason.SourceUnavailable || this == FailureReason.Other
+
 @get:StringRes
 val FailureReason.message: Int
     get() = when (this) {

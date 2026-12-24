@@ -79,6 +79,13 @@ class NoticeTest {
         waitFor("the message about the new import") { snackbars.currentSnackbarData?.visuals?.message == "1 photo added." }
     }
 
+    /** A cloud photo while offline, say: nothing the user has to answer to. */
+    @Test
+    fun aPassingFailureOfOnePhotoIsNoDialog() {
+        scenario.onActivity { notice = Notice.Imported(ImportSummary(0, 0, listOf(ImportFailure("a.jpg", FailureReason.SourceUnavailable)))) }
+        waitFor("the message") { snackbars.currentSnackbarData?.visuals?.message == "The photo couldn't be copied from the gallery." }
+    }
+
     private fun waitFor(what: String, condition: () -> Boolean) {
         val end = System.currentTimeMillis() + 5000
         var met = false
