@@ -2,6 +2,7 @@ package com.mertcan.colorcanyy.ui.export
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
@@ -11,6 +12,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -53,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -108,6 +111,7 @@ fun ExportSheet(photo: PhotoInfo, limit: SizeLimit, exports: ExportState, viewMo
         sheetGesturesEnabled = running == null,
         properties = ModalBottomSheetProperties(shouldDismissOnClickOutside = running == null),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Options(photo, choice, sizes, enabled = running == null, scroll, sizeHeading, onChange = { choice = it })
         Column(
@@ -144,8 +148,12 @@ fun ExportSheet(photo: PhotoInfo, limit: SizeLimit, exports: ExportState, viewMo
             } else {
                 val busy = exports is ExportState.Cancelling || exports is ExportState.Running
                 val ready = !busy && limit is SizeLimit.Known && sizes.settings(choice) != null
-                Button(save, Modifier.fillMaxWidth(), enabled = ready) { Text(stringResource(R.string.export_save)) }
-                OutlinedButton({ export(ExportTarget.Share) }, Modifier.fillMaxWidth(), enabled = ready) { Text(stringResource(R.string.share)) }
+                val sideways = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+                // next to each other on a turned phone, or little is left for the options
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small), maxItemsInEachRow = if (sideways) 2 else 1) {
+                    Button(save, Modifier.weight(1f), enabled = ready) { Text(stringResource(R.string.export_save)) }
+                    OutlinedButton({ export(ExportTarget.Share) }, Modifier.weight(1f), enabled = ready) { Text(stringResource(R.string.share)) }
+                }
                 if (busy) {
                     Text(
                         stringResource(R.string.export_finishing),
