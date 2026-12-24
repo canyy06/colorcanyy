@@ -2,6 +2,7 @@ package com.mertcan.colorcanyy.data
 
 import com.mertcan.colorcanyy.engine.EditorInterface
 import kotlin.math.max
+import kotlin.math.min
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -56,7 +57,10 @@ data class MaskBrush(val size: Double = radiusOf(BrushSize.default), val feather
 
 data class OtherShape(override val kind: MaskKind?) : MaskShape
 
-data class MaskPart(val shape: MaskShape)
+/** What a further shape does with those before it, by its name in the engine. */
+enum class MaskOp(val id: String) { Add("add"), Subtract("subtract"), Intersect("intersect") }
+
+data class MaskPart(val shape: MaskShape, val op: MaskOp = MaskOp.Add)
 
 data class Mask(
     val id: Long,
@@ -107,13 +111,16 @@ data class Masks(
     val placed: Boolean = false,
     /** The [Mask.id] that was chosen last. It can be gone, as after an undo. */
     val chosen: Long? = null,
+    /** Which of its parts was; null for the last one. */
+    val chosenPart: Int? = null,
     val brush: MaskBrush = MaskBrush(),
     /** The next stroke takes away, where there is something to take away. */
     val erasing: Boolean = false,
 ) {
     /** One is selected wherever there are any. */
     val mask get() = all.firstOrNull { it.id == chosen } ?: all.lastOrNull()
-    val shape get() = mask?.parts?.lastOrNull()?.shape
+    val partIndex get() = mask?.parts.orEmpty().lastIndex.let { min(chosenPart ?: it, it) }
+    val shape get() = mask?.parts?.getOrNull(partIndex)?.shape
 
     /** What the engine gives the next one. */
     val nextId get() = (all.maxOfOrNull { it.id } ?: 0) + 1
@@ -148,12 +155,19 @@ data class Masks(
         else -> changed { it.copy(adjust = it.adjust + values) }
     }
 
-    fun with(shape: MaskShape) = changed { mask -> mask.copy(parts = mask.parts.dropLast(1) + mask.parts.takeLast(1).map { it.copy(shape = shape) }) }
+    fun with(shape: MaskShape) = changed { mask -> mask.copy(parts = mask.parts.mapIndexed { index, part -> if (index == partIndex) part.copy(shape = shape) else part }) }
+
+    /** With a new [mask], which is the chosen one. */
+    fun plus(shape: MaskShape) = copy(all = all + Mask(nextId, null, listOf(MaskPart(shape))), chosen = nextId, chosenPart = null, erasing = false)
+
+    /** With another part of the chosen one. */
+    fun plus(part: MaskPart) = changed { it.copy(parts = it.parts + part) }.copy(chosenPart = null, erasing = false)
 
     /** What an edit of the [controls] changes in the engine. Null for the brush: that is for the next stroke only. */
     fun localEdit(controls: Set<String>): LocalEdit? = mask?.takeUnless { controls.all(::isOfBrush) }?.let { mask ->
         if (controls.all(::isOfShape)) {
-            shape?.let { shape -> LocalEdit { editor, photoId, values, drag -> editor.setShape(photoId, mask.id, mask.parts.lastIndex, shape.with(values), drag) } }
+            val part = partIndex
+            shape?.let { shape -> LocalEdit { editor, photoId, values, drag -> editor.setShape(photoId, mask.id, part, shape.with(values), drag) } }
         } else {
             LocalEdit { editor, photoId, values, drag ->
                 val named = JSONObject(values.mapKeys { it.key.removePrefix(MASK_PREFIX) })
@@ -191,7 +205,9 @@ fun EditorInterface.masks(photoId: ULong): Masks {
         Mask(
             mask.getLong("id"),
             mask.getString("name").takeIf { it != "Mask ${mask.getLong("id")}" },
-            mask.getJSONArray("components").objects().map { MaskPart(it.getJSONObject("shape").maskShape()) },
+            mask.getJSONArray("components").objects().map { part ->
+                MaskPart(part.getJSONObject("shape").maskShape(), MaskOp.entries.firstOrNull { it.id == part.getString("op") } ?: MaskOp.Add)
+            },
             Adjustments.associate { it.id to adjust.getDouble(it.id.removePrefix(MASK_PREFIX)) }.filterValues { it != 0.0 },
         )
     }
@@ -228,18 +244,30 @@ private fun MaskShape.json(): JSONObject? = when (this) {
     is OtherShape -> null
 }?.put("kind", kind?.id)
 
-private const val ADD_PREFIX = "mask add "
+private const val NEW_PREFIX = "mask new "
 const val MASK_DELETE_LABEL = "mask delete"
 const val MASK_SHAPE_LABEL = "mask shape"
 const val MASK_PAINT_LABEL = "mask paint"
 const val MASK_ERASE_LABEL = "mask erase"
 
-fun readMaskLabel(label: String): MaskKind? = MaskKind.entries.firstOrNull { ADD_PREFIX + it.id == label }
+private fun partLabel(op: MaskOp, kind: MaskKind) = "mask ${op.id} ${kind.id}"
+
+/** The kind that a step added, and what as; null for a mask of its own. */
+fun readMaskLabel(label: String): Pair<MaskKind, MaskOp?>? =
+    MaskKind.entries.firstNotNullOfOrNull { kind ->
+        if (label == NEW_PREFIX + kind.id) kind to null else MaskOp.entries.firstOrNull { label == partLabel(it, kind) }?.let { kind to it }
+    }
 
 /** One step in the history. The mask gets the number that [Masks.nextId] says. */
-fun EditorInterface.addMask(photoId: ULong, kind: MaskKind, shape: MaskShape) = step(photoId, ADD_PREFIX + kind.id) {
+fun EditorInterface.addMask(photoId: ULong, kind: MaskKind, shape: MaskShape) = step(photoId, NEW_PREFIX + kind.id) {
     val mask = JSONObject(execute(photoId, "mask.add", JSONObject().put("kind", kind.id).toString())).getLong("activeMask")
     if (shape.json() != null) setShape(photoId, mask, 0, shape)
+}
+
+/** One step in the history. The [mask] has as many parts as [count] says before it. */
+fun EditorInterface.addPart(photoId: ULong, mask: Long, count: Int, op: MaskOp, kind: MaskKind, shape: MaskShape) = step(photoId, partLabel(op, kind)) {
+    execute(photoId, "mask.addComponent", JSONObject().put("id", mask).put("op", op.id).put("kind", kind.id).toString())
+    if (shape.json() != null) setShape(photoId, mask, count, shape)
 }
 
 /** Within a [drag] this only shows, see [setControls]. */

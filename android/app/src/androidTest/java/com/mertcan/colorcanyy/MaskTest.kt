@@ -18,6 +18,7 @@ import com.mertcan.colorcanyy.data.CropRect
 import com.mertcan.colorcanyy.data.LinearGradient
 import com.mertcan.colorcanyy.data.MASK_FEATHER
 import com.mertcan.colorcanyy.data.MaskKind
+import com.mertcan.colorcanyy.data.MaskOp
 import com.mertcan.colorcanyy.data.MaskShape
 import com.mertcan.colorcanyy.data.Painted
 import com.mertcan.colorcanyy.data.PhotoPoint
@@ -72,10 +73,13 @@ class MaskTest : EditorOnScreen() {
     private fun add(kind: String) {
         val count = masks.all.size
         Screen.click("Add mask")
-        Screen.click(kind)
+        choose(kind)
         awaitMasks(count + 1)
         awaitPlaced()
     }
+
+    /** In the open menu: the panel can have the same words. */
+    private fun choose(kind: String) = Screen.awaitThat("$kind in the menu") { if (Screen.find("Back") == null) Screen.find(kind)?.click()?.takeIf { it } else null }
 
     private fun change(action: () -> Unit) = instrumentation.runOnMainSync(action)
 
@@ -428,6 +432,69 @@ class MaskTest : EditorOnScreen() {
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
         awaitSteps(3)
         assertEquals(0.6, strokes()[1].points.single().y, 0.001)
+    }
+
+    /** The button of a further shape, then the kind in its list. */
+    private fun combine(op: String, kind: String) {
+        val count = masks.mask!!.parts.size
+        Screen.awaitThat("the button $op") { Screen.find(op) ?: null.also { Screen.scroll(forward = true); Screen.lookAgain() } }
+        Screen.click(op)
+        choose(kind)
+        Screen.awaitThat("another part") { true.takeIf { masks.mask!!.parts.size == count + 1 } }
+        awaitMasks(1)
+    }
+
+    @Test
+    fun aFurtherShapeAddsSubtractsOrIntersects() {
+        open(Section.MaskShape, grey())
+        add("Linear gradient")
+        // all of the photo but its lower edge
+        change { viewModel.moveShape(LinearGradient(PhotoPoint(0.5, 0.8), PhotoPoint(0.5, 0.9))) }
+        change { viewModel.endShape() }
+        change { viewModel.set("mask.exposure", 2.0) }
+        awaitSteps(3)
+        val before = awaitImage("light down to the edge") { it.light(0.5, 0.5) > it.light(0.5, 0.97) + 40 }.light(0.5, 0.97)
+        val same = before - 3..before + 3
+        combine("Subtract", "Radial gradient")
+        awaitSteps(4)
+        assertEquals(1, masks.partIndex)
+        awaitImage("a hole in the middle") { it.light(0.5, 0.5) in same && it.light(0.1, 0.5) > before + 40 }
+        combine("Add", "Brush")
+        awaitSteps(5)
+        val photo = photoIn(brushHelp)
+        Screen.tap(photo.centerX().toInt(), photo.centerY().toInt())
+        awaitSteps(6)
+        awaitImage("painted in the hole") { it.light(0.5, 0.5) > before + 40 && it.light(0.4, 0.5) in same }
+        combine("Intersect", "Linear gradient")
+        awaitImage("only the upper half is left") { it.light(0.1, 0.1) > before + 40 && it.light(0.1, 0.7) in same }
+        assertEquals(listOf(MaskOp.Add, MaskOp.Subtract, MaskOp.Add, MaskOp.Intersect), engineMasks().single().parts.map { it.op })
+        awaitButton("Undo").click()
+        Screen.awaitThat("three parts") { true.takeIf { masks.mask?.parts?.size == 3 && masks.partIndex == 2 } }
+        Screen.click("More options")
+        Screen.click("History")
+        for (name in listOf("Masks · Subtract", "Masks · Add")) Screen.await(name)
+    }
+
+    @Test
+    fun theChosenPartIsTheOneThatChanges() {
+        open(Section.MaskShape, grey())
+        add("Radial gradient")
+        combine("Subtract", "Linear gradient")
+        combine("Add", "Radial gradient")
+        val before = engineMasks().single().parts
+        assertNotNull(Screen.await("Subtract: Linear gradient"))
+        Screen.click("Radial gradient")
+        Screen.awaitThat("the first part") { true.takeIf { masks.partIndex == 0 } }
+        change { viewModel.set(MASK_FEATHER, 90.0) }
+        awaitSteps(4)
+        val first = (before[0].shape as RadialGradient).copy(feather = 90.0)
+        assertEquals(listOf(first, before[1].shape, before[2].shape), engineMasks().single().parts.map { it.shape })
+        assertEquals(90.0, viewModel.state.value.controls.getValue(MASK_FEATHER).value, 0.0)
+        Screen.click("Subtract: Linear gradient")
+        Screen.awaitThat("the lines") { Screen.find(linearHelp) }
+        act(linearHelp, "Move up")
+        awaitSteps(5)
+        assertEquals(listOf(true, false, true), engineMasks().single().parts.zip(listOf(first, before[1].shape, before[2].shape)).map { (part, shape) -> part.shape == shape })
     }
 
     @Test

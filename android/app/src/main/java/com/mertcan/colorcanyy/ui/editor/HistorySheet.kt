@@ -124,7 +124,9 @@ private fun stepName(label: String): Pair<String, String?> {
         return stringResource(name) to stringResource(R.string.tool_crop)
     }
     readRetouchLabel(label)?.let { return stringResource(it.title) to stringResource(R.string.tool_retouch) }
-    readMaskLabel(label)?.let { return stringResource(it.title) to stringResource(R.string.tool_masks) }
+    readMaskLabel(label)?.let { (kind, op) ->
+        return stringResource(kind.title) to listOfNotNull(stringResource(R.string.tool_masks), op?.let { stringResource(it.title) }).joinToString(" · ")
+    }
     val (controls, reset) = readEditLabel(label)
     for (section in Section.entries) {
         for (group in section.allGroups) {

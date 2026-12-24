@@ -65,6 +65,8 @@ import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.LinearGradient
 import com.mertcan.colorcanyy.data.Mask
 import com.mertcan.colorcanyy.data.MaskKind
+import com.mertcan.colorcanyy.data.MaskOp
+import com.mertcan.colorcanyy.data.MaskPart
 import com.mertcan.colorcanyy.data.MaskShape
 import com.mertcan.colorcanyy.data.Masks
 import com.mertcan.colorcanyy.data.OtherShape
@@ -96,6 +98,14 @@ private val MaskKind?.icon: Int
         MaskKind.Linear -> R.drawable.ic_gradient
         MaskKind.Radial -> R.drawable.ic_vignette
         null -> R.drawable.ic_ink_highlighter
+    }
+
+@get:StringRes
+val MaskOp.title: Int
+    get() = when (this) {
+        MaskOp.Add -> R.string.mask_op_add
+        MaskOp.Subtract -> R.string.mask_op_subtract
+        MaskOp.Intersect -> R.string.mask_op_intersect
     }
 
 /** What the panel says about it. */
@@ -130,12 +140,37 @@ private fun MaskChip(mask: Mask, selected: Boolean, onSelect: (Long) -> Unit) {
     val name = mask.name ?: stringResource(R.string.mask_name, mask.id)
     val kind = mask.parts.firstOrNull()?.shape?.kind
     val description = "$name, ${stringResource(kind.title)}"
+    KindChip(name, kind, selected, { onSelect(mask.id) }, Modifier.semantics { contentDescription = description })
+}
+
+@Composable
+private fun KindChip(name: String, kind: MaskKind?, selected: Boolean, onSelect: () -> Unit, modifier: Modifier = Modifier) {
     val view = remember { BringIntoViewRequester() }
     if (selected) LaunchedEffect(Unit) { view.bringIntoView() }
     ChoiceChip(
-        name, selected, { onSelect(mask.id) }, Modifier.bringIntoViewRequester(view).semantics { contentDescription = description },
+        name, selected, onSelect, modifier.bringIntoViewRequester(view),
         icon = { if (selected) SegmentedButtonDefaults.ActiveIcon() else Icon(painterResource(kind.icon), contentDescription = null, Modifier.size(18.dp)) },
     )
+}
+
+/** What a mask is made of, one after the other. */
+@Composable
+private fun PartList(parts: List<MaskPart>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.medium).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+    ) {
+        parts.forEachIndexed { index, part ->
+            val kind = part.shape.kind
+            val name = stringResource(kind.title)
+            key(index) {
+                KindChip(
+                    if (index == 0 && part.op == MaskOp.Add) name else stringResource(R.string.mask_part, stringResource(part.op.title), name),
+                    kind, index == selected, { onSelect(index) },
+                )
+            }
+        }
+    }
 }
 
 /** A [button] that opens the list of the kinds. */
@@ -163,6 +198,8 @@ private fun KindMenu(onChoose: (MaskKind) -> Unit, button: @Composable (open: ()
 @Composable
 fun MaskShapePanel(masks: Masks, viewModel: EditorViewModel) {
     val shape = masks.shape ?: return
+    val parts = masks.mask?.parts.orEmpty()
+    if (parts.size > 1) key(masks.mask?.id) { PartList(parts, masks.partIndex, viewModel::selectMaskPart) }
     Column(Modifier.padding(horizontal = Spacing.medium)) {
         // in the place of the words when these have been followed: the sliders stay where they are
         if (shape is Painted && shape.strokes.isNotEmpty()) SwitchRow(R.string.mask_eraser, masks.erasing, onChange = viewModel::setErasing)
@@ -172,8 +209,12 @@ fun MaskShapePanel(masks: Masks, viewModel: EditorViewModel) {
 
 /** Below the sliders: what can be done to the mask. */
 @Composable
-fun MaskActions(viewModel: EditorViewModel) {
+fun MaskActions(viewModel: EditorViewModel, onAdd: (MaskOp, MaskKind) -> Unit) {
+    Column(Modifier.padding(horizontal = Spacing.medium)) { Note(stringResource(R.string.mask_combine)) }
     FlowRow(Modifier.padding(horizontal = Spacing.small)) {
+        MaskOp.entries.forEach { op ->
+            KindMenu({ onAdd(op, it) }) { open -> TextButton(open, Modifier.focusRing()) { Text(stringResource(op.title)) } }
+        }
         TextButton(viewModel::deleteMask, Modifier.focusRing()) { Text(stringResource(R.string.mask_delete)) }
     }
 }

@@ -19,8 +19,8 @@ import com.mertcan.colorcanyy.data.MASK_ERASE_LABEL
 import com.mertcan.colorcanyy.data.MASK_PAINT_LABEL
 import com.mertcan.colorcanyy.data.MASK_SHAPE
 import com.mertcan.colorcanyy.data.MASK_SHAPE_LABEL
-import com.mertcan.colorcanyy.data.Mask
 import com.mertcan.colorcanyy.data.MaskKind
+import com.mertcan.colorcanyy.data.MaskOp
 import com.mertcan.colorcanyy.data.MaskPart
 import com.mertcan.colorcanyy.data.MaskShape
 import com.mertcan.colorcanyy.data.Masks
@@ -34,6 +34,7 @@ import com.mertcan.colorcanyy.data.Spot
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.data.addEye
 import com.mertcan.colorcanyy.data.addMask
+import com.mertcan.colorcanyy.data.addPart
 import com.mertcan.colorcanyy.data.addSpot
 import com.mertcan.colorcanyy.data.beginDrag
 import com.mertcan.colorcanyy.data.copySettings
@@ -699,16 +700,31 @@ class EditorViewModel(
         val masks = state.value.masks
         if (!masksRead) return
         val shape = newShape(kind, masks.crop, size(masks.crop), seen)
-        edit(R.string.mask_added, { it.copy(masks = it.masks.run { copy(all = all + Mask(nextId, null, listOf(MaskPart(shape))), chosen = nextId, erasing = false) }) }) {
+        edit(R.string.mask_added, { it.copy(masks = it.masks.plus(shape)) }) {
             it.addMask(photoId, kind, shape)
         }
     }
 
-    fun selectMask(id: Long) {
-        if (id == state.value.masks.mask?.id) return
-        // a finger that still holds something would go on with that of the other mask
+    /** To the selected mask. */
+    fun addMaskPart(op: MaskOp, kind: MaskKind, seen: CropRect) {
+        val masks = state.value.masks
+        val mask = masks.mask?.takeIf { masksRead } ?: return
+        val shape = newShape(kind, masks.crop, size(masks.crop), seen)
+        edit(R.string.mask_part_added, { it.copy(masks = it.masks.plus(MaskPart(shape, op))) }) {
+            it.addPart(photoId, mask.id, mask.parts.size, op, kind, shape)
+        }
+    }
+
+    fun selectMask(id: Long) = select(id, null)
+    fun selectMaskPart(index: Int) = select(state.value.masks.mask?.id, index)
+
+    private fun select(mask: Long?, part: Int?) {
+        val before = state.value.masks
+        val after = before.copy(chosen = mask, chosenPart = part)
+        if (after.mask === before.mask && after.partIndex == before.partIndex) return
+        // a finger that still holds something would go on with that of the other one
         cutDrag()
-        _state.update { it.copy(masks = it.masks.copy(chosen = id, erasing = false)).withLocal() }
+        _state.update { it.copy(masks = it.masks.copy(chosen = mask, chosenPart = part, erasing = false)).withLocal() }
     }
 
     fun deleteMask() {
@@ -724,7 +740,7 @@ class EditorViewModel(
         val drag = hold(Shape) ?: return false
         val label = if (shape !is Painted) MASK_SHAPE_LABEL else if (masks.erases) MASK_ERASE_LABEL else MASK_PAINT_LABEL
         move(drag, label, { _state.update { it.copy(masks = it.masks.with(shape)) } }) { editor, number ->
-            editor.setShape(photoId, mask.id, mask.parts.lastIndex, shape, number)
+            editor.setShape(photoId, mask.id, masks.partIndex, shape, number)
         }
         return true
     }

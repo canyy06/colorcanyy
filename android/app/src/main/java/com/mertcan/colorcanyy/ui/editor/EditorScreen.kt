@@ -202,8 +202,7 @@ fun EditorScreen(
                 top = {
                     if (section.tool == Tool.Mask) {
                         MaskList(state.masks, viewModel::selectMask, onAdd = { kind ->
-                            val seen = zoom.area?.visible(zoom.now) ?: Rect(0f, 0f, 1f, 1f)
-                            viewModel.addMask(kind, seen.run { CropRect(left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble()) })
+                            viewModel.addMask(kind, zoom.seen())
                             onSections(sections.open(if (kind.isDrawn) Section.MaskShape else Section.MaskAdjust))
                         })
                     }
@@ -230,7 +229,7 @@ fun EditorScreen(
                 below = {
                     if (section == Section.Crop) CropButtons(state.crop, viewModel, say, guides, onGuides = { guides = it })
                     if (section == Section.Retouch) RetouchFooter(marksHidden, onHidden = { marksHidden = it })
-                    if (section == Section.MaskShape && state.masks.mask != null) MaskActions(viewModel)
+                    if (section == Section.MaskShape && state.masks.mask != null) MaskActions(viewModel, onAdd = { op, kind -> viewModel.addMaskPart(op, kind, zoom.seen()) })
                 },
                 said = said,
             )
@@ -408,3 +407,7 @@ private fun ErrorDialog(error: EditorException, onRetry: () -> Unit, onBack: () 
         dismissButton = { TextButton(onBack) { Text(stringResource(R.string.back)) } },
     )
 }
+
+/** The part of the photo that is on the screen. */
+private fun PhotoZoom.seen() =
+    (area?.visible(now) ?: Rect(0f, 0f, 1f, 1f)).run { CropRect(left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble()) }
