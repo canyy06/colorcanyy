@@ -29,6 +29,7 @@ import com.mertcan.colorcanyy.data.FLIP_LABEL
 import com.mertcan.colorcanyy.data.History
 import com.mertcan.colorcanyy.data.IMPORT_LABEL
 import com.mertcan.colorcanyy.data.PASTE_LABEL
+import com.mertcan.colorcanyy.data.PICK_NEUTRAL_LABEL
 import com.mertcan.colorcanyy.data.RESET_ALL_LABEL
 import com.mertcan.colorcanyy.data.RESET_CROP_LABEL
 import com.mertcan.colorcanyy.data.ROTATE_LABEL
@@ -91,6 +92,7 @@ private fun stepName(label: String): Pair<String, String?> {
         RESET_ALL_LABEL -> return stringResource(R.string.reset_all_done) to null
         RESET_CROP_LABEL -> return stringResource(R.string.region_reset, stringResource(R.string.tool_crop)) to null
         ROTATE_LABEL -> return stringResource(R.string.history_rotate) to stringResource(R.string.tool_crop)
+        PICK_NEUTRAL_LABEL -> return stringResource(R.string.white_balance) to "${stringResource(R.string.tool_color)} · ${stringResource(R.string.section_basic)}"
         FLIP_LABEL -> return stringResource(R.string.history_flip) to stringResource(R.string.tool_crop)
     }
     readCropLabel(label)?.let { (edit) ->

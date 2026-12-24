@@ -182,6 +182,14 @@
     <string name="control_blacks">Blacks</string>
     <string name="control_vibrance">Vibrance</string>
     <string name="control_saturation">Saturation</string>
+    <string name="white_balance">White balance</string>
+    <string name="control_temperature">Temperature</string>
+    <string name="control_tint">Tint</string>
+    <string name="pick_neutral">Eyedropper</string>
+    <string name="pick_neutral_help">Tap something that should be neutral grey</string>
+    <string name="pick_point">Take this point</string>
+    <string name="point_state">%1$d%% from the left, %2$d%% from the top</string>
+    <string name="neutral_picked">White balance set</string>
     <string name="control_texture">Texture</string>
     <string name="control_clarity">Clarity</string>
     <string name="control_dehaze">Dehaze</string>

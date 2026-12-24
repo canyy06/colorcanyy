@@ -177,7 +177,7 @@ fun NumberDialog(control: Control, onDone: (Double) -> Unit, onClose: () -> Unit
     val spec = control.spec
     val locale: Locale = LocalConfiguration.current.locales[0]
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) {
-        val text = spec.format(control.value, locale).removePrefix("+")
+        val text = spec.number(control.value, locale).removePrefix("+")
         mutableStateOf(TextFieldValue(text, TextRange(0, text.length)))
     }
     val number = spec.parse(field.text)

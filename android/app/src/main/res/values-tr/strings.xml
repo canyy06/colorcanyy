@@ -171,6 +171,14 @@
     <string name="control_blacks">Siyahlar</string>
     <string name="control_vibrance">Canlılık</string>
     <string name="control_saturation">Doygunluk</string>
+    <string name="white_balance">Beyaz dengesi</string>
+    <string name="control_temperature">Sıcaklık</string>
+    <string name="control_tint">Renk tonu</string>
+    <string name="pick_neutral">Damlalık</string>
+    <string name="pick_neutral_help">Nötr gri olması gereken bir yere dokun</string>
+    <string name="pick_point">Bu noktayı al</string>
+    <string name="point_state">Soldan %%%1$d, üstten %%%2$d içeride</string>
+    <string name="neutral_picked">Beyaz dengesi ayarlandı</string>
     <string name="control_texture">Doku</string>
     <string name="control_clarity">Netlik</string>
     <string name="control_dehaze">Pus giderme</string>

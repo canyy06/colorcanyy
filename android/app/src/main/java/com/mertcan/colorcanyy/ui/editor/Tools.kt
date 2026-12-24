@@ -5,6 +5,8 @@ import androidx.annotation.StringRes
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.BRIGHTNESS
 import com.mertcan.colorcanyy.data.CROP_ANGLE
+import com.mertcan.colorcanyy.data.TEMPERATURE
+import com.mertcan.colorcanyy.data.TINT
 
 /** A slider for the engine's adjustment [id], or for the [BRIGHTNESS]. */
 data class SliderEntry(val id: String, @StringRes val name: Int)
@@ -57,6 +59,8 @@ enum class Section(@StringRes val label: Int, vararg val groups: SliderGroup, va
         R.string.section_basic,
         SliderGroup(
             null,
+            SliderEntry(TEMPERATURE, R.string.control_temperature),
+            SliderEntry(TINT, R.string.control_tint),
             SliderEntry("color.vibrance", R.string.control_vibrance),
             SliderEntry("color.saturation", R.string.control_saturation),
         ),

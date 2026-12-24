@@ -20,6 +20,7 @@ import com.mertcan.colorcanyy.data.endDrag
 import com.mertcan.colorcanyy.data.flip
 import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.levelAngle
+import com.mertcan.colorcanyy.data.pickNeutral
 import com.mertcan.colorcanyy.data.readCropLabel
 import com.mertcan.colorcanyy.data.resetCrop
 import com.mertcan.colorcanyy.data.restoreStep
@@ -85,10 +86,7 @@ class CropTest {
         val size = crop.size(WIDTH, HEIGHT)
         assertEquals(message, crop.rect.width * size.width / (crop.rect.height * size.height), cut.width.toDouble() / cut.height, 0.06)
         for (u in listOf(0.08, 0.5, 0.92)) for (v in listOf(0.08, 0.5, 0.92)) {
-            val x = (crop.rect.left + (if (crop.flipH) 1 - u else u) * crop.rect.width - 0.5) * size.width
-            val y = (crop.rect.top + (if (crop.flipV) 1 - v else v) * crop.rect.height - 0.5) * size.height
-            val (sin, cos) = sin(crop.angle / 180 * PI) to cos(crop.angle / 180 * PI)
-            val (px, py) = (x * cos + y * sin) / size.width + 0.5 to (y * cos - x * sin) / size.height + 0.5
+            val (px, py) = crop.onPhoto(u, v, size)
             // turned to the left, the photo's right side is on top
             val (ox, oy) = if (!crop.turned) px to py else if (toTheRight) py to 1 - px else 1 - py to px
             val wanted = whole.getPixel((ox * whole.width).toInt().coerceIn(0, whole.width - 1), (oy * whole.height).toInt().coerceIn(0, whole.height - 1))
@@ -118,6 +116,36 @@ class CropTest {
             engine.setCrop(id, crop, CropEdit.Frame)
             checkCut("$round: $crop", id, whole, crop)
             assertEquals(crop, engine.crop(id))
+        }
+    }
+
+    /** The engine counts on the whole photo, a finger is on the cropped one. */
+    @Test
+    fun theEyedropperMakesGreyWhatItIsPutOn() {
+        val tones = listOf(Color.rgb(150, 130, 112), Color.rgb(112, 130, 150), Color.rgb(116, 142, 120), Color.rgb(146, 120, 144))
+        val id = import(
+            Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).apply {
+                for (x in 0 until WIDTH) for (y in 0 until HEIGHT) setPixel(x, y, tones[(if (x < WIDTH / 2) 0 else 1) + (if (y < HEIGHT / 2) 0 else 2)])
+            },
+        )
+        fun grey(color: Int) = listOf(Color.red(color), Color.green(color), Color.blue(color)).let { it.max() - it.min() }
+        val size = Crop().size(WIDTH, HEIGHT)
+        val tilted = Crop().straightened(9.0, size).dragged(Handle(1, 0), -0.2, 0.0, size)
+        for (flips in listOf(emptyList(), listOf(true), listOf(false), listOf(true, false))) for (turned in listOf(false, true)) {
+            engine.setCrop(id, tilted, CropEdit.Frame)
+            flips.forEach { engine.flip(id, horizontally = it) }
+            if (turned) engine.rotate(id, left = true)
+            for ((x, y) in listOf(0.15 to 0.15, 0.9 to 0.2, 0.2 to 0.85)) {
+                val before = look(id)
+                val at = (x * before.width).toInt() to (y * before.height).toInt()
+                assertTrue(grey(before.getPixel(at.first, at.second)) > 15)
+                engine.pickNeutral(id, x, y)
+                val after = look(id).getPixel(at.first, at.second)
+                assertTrue("$flips, $turned, $x $y: ${Integer.toHexString(after)}", grey(after) <= 6)
+                engine.setControls(id, mapOf("wb.temp" to 0.0, "wb.tint" to 0.0))
+            }
+            engine.execute(id, "develop.reset", "{}")
+            if (turned) engine.rotate(id, left = false)
         }
     }
 

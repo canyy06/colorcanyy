@@ -26,6 +26,7 @@ import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.levelAngle
 import com.mertcan.colorcanyy.data.mirrored
 import com.mertcan.colorcanyy.data.pasteSettings
+import com.mertcan.colorcanyy.data.pickNeutral
 import com.mertcan.colorcanyy.data.resetAll
 import com.mertcan.colorcanyy.data.resetCrop
 import com.mertcan.colorcanyy.data.restoreStep
@@ -234,6 +235,9 @@ class EditorViewModel(
     }
 
     fun paste() = replace(R.string.paste_done) { it.pasteSettings(photoId) }
+
+    /** What shows at [x], [y] of the photo is meant to be grey; both from 0 to 1. */
+    fun pickNeutral(x: Double, y: Double) = replace(null) { it.pickNeutral(photoId, x, y) }
 
     fun resetAll() = replace(R.string.reset_all_done) { it.resetAll(photoId) }
 

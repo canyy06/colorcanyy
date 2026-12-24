@@ -1,0 +1,170 @@
+package com.mertcan.colorcanyy
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.view.KeyEvent
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.data.EditQueue
+import com.mertcan.colorcanyy.data.EditorHost
+import com.mertcan.colorcanyy.data.Exporter
+import com.mertcan.colorcanyy.data.Gallery
+import com.mertcan.colorcanyy.data.TEMPERATURE
+import com.mertcan.colorcanyy.data.Thumbnails
+import com.mertcan.colorcanyy.data.history
+import com.mertcan.colorcanyy.data.sliders
+import com.mertcan.colorcanyy.engine.Editor
+import com.mertcan.colorcanyy.ui.editor.EditorScreen
+import com.mertcan.colorcanyy.ui.editor.EditorViewModel
+import com.mertcan.colorcanyy.ui.editor.Section
+import com.mertcan.colorcanyy.ui.export.ExportViewModel
+import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** What is done at the photo itself and in the bar above it, with the real engine: a finger, a keyboard and a screen reader. */
+@RunWith(AndroidJUnit4::class)
+class PhotoToolsTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val dir = File(context.filesDir, "photo-tools-test").apply {
+        deleteRecursively()
+        mkdirs()
+    }
+    private val engine = Editor.open(dir.path, (4L shl 30).toULong())
+    private val host = EditorHost { engine }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val edits = EditQueue(scope)
+    private var scenario: ActivityScenario<MainActivity>? = null
+    private var sections by mutableStateOf(emptyList<Section>())
+    private var id = 0uL
+    private var left = false
+    private lateinit var viewModel: EditorViewModel
+
+    @After
+    fun close() {
+        scenario?.close()
+        engine.close()
+        dir.deleteRecursively()
+    }
+
+    /** Left half warm, right half cold, neither far from grey. */
+    private fun halves(width: Int = 300, height: Int = 200) = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+        eraseColor(Color.rgb(150, 130, 112))
+        for (x in width / 2 until width) for (y in 0 until height) setPixel(x, y, Color.rgb(112, 130, 150))
+    }
+
+    private fun open(section: Section, photo: Bitmap = halves(), prepare: () -> Unit = {}) {
+        sections = listOf(section)
+        val source = File(dir, "photo.png")
+        source.outputStream().use { photo.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        id = runBlocking { host.call { it.importPhoto(source.path) } }.photo.id
+        prepare()
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits)
+        show()
+        Screen.awaitThat("the photo") { true.takeIf { viewModel.state.value.opened } }
+    }
+
+    private fun show() {
+        val exports = ExportViewModel(id, Exporter(scope, host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) })
+        scenario!!.onActivity {
+            it.setContent { ColorCanyyTheme { EditorScreen(viewModel, exports, sections, onSections = { sections = it }, onBack = { left = true }) } }
+        }
+    }
+
+    private fun value(control: String) = engine.sliders(id).getValue(control).value
+    private fun steps() = (engine.history(id).labels.size - 1).coerceAtLeast(0)
+
+    /** Where the photo is on the screen: as large as fits, in the middle of what [name] covers. */
+    private fun photoIn(name: String): android.graphics.RectF {
+        val area = Screen.await(name).bounds
+        val image = viewModel.state.value.image!!
+        val scale = minOf(area.width().toFloat() / image.width, area.height().toFloat() / image.height)
+        val (width, height) = image.width * scale to image.height * scale
+        return android.graphics.RectF(0f, 0f, width, height).apply { offset(area.exactCenterX() - width / 2, area.exactCenterY() - height / 2) }
+    }
+
+    @Test
+    fun theEyedropperTakesWhereTheFingerLifts() {
+        open(Section.Color)
+        Screen.await("Eyedropper").click()
+        val photo = photoIn(HELP)
+        // beside the photo there is nothing to take
+        Screen.tap(photo.centerX().toInt(), (photo.top - 20).toInt())
+        assertNotNull(Screen.find(HELP))
+        assertEquals(0, steps())
+        Screen.Finger(photo.left + photo.width() * 0.25f, photo.centerY()).apply {
+            move(dx = photo.width() * 0.5f)
+            lift()
+        }
+        Screen.awaitGone(HELP)
+        // it was cold there
+        Screen.awaitThat("a warmer photo, it is at ${value(TEMPERATURE)}") { true.takeIf { value(TEMPERATURE) > 5 } }
+        assertEquals(1, steps())
+        assertTrue(Screen.await("White balance set").live)
+        Screen.awaitThat("the slider") { true.takeIf { viewModel.state.value.controls.getValue(TEMPERATURE).value == value(TEMPERATURE) } }
+        Screen.await("More options").click()
+        Screen.await("History").click()
+        Screen.await("Color · Basic")
+    }
+
+    @Test
+    fun backPutsTheEyedropperAway() {
+        open(Section.Color)
+        Screen.await("Eyedropper").click()
+        Screen.await(HELP)
+        Screen.back()
+        Screen.awaitGone(HELP)
+        assertTrue(!left)
+        Screen.await("Eyedropper").click()
+        Screen.await(HELP)
+        Screen.await("Light").click()
+        Screen.awaitGone(HELP)
+        Screen.await("Color").click()
+        Screen.await("Eyedropper")
+        assertNull(Screen.find(HELP))
+        assertEquals(0, steps())
+    }
+
+    @Test
+    fun aScreenReaderAndAKeyboardFindThePoint() {
+        open(Section.Color)
+        Screen.await("Eyedropper").click()
+        val picker = Screen.await(HELP)
+        assertTrue(picker.texts.toString(), "50% from the left, 50% from the top" in picker.texts)
+        repeat(4) { Screen.await(HELP).act("Move right") }
+        Screen.await("70% from the left, 50% from the top")
+        Screen.await(HELP).click()
+        Screen.awaitThat("a warmer photo") { true.takeIf { value(TEMPERATURE) > 5 } }
+
+        Screen.awaitGone(HELP)
+        Screen.await("Eyedropper").click()
+        Screen.awaitThat("the keyboard on the photo") { true.takeIf { Screen.find(HELP)?.focused == true } }
+        repeat(20) { instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT) }
+        Screen.await("30% from the left, 50% from the top")
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        Screen.awaitThat("a colder photo") { true.takeIf { value(TEMPERATURE) < -5 } }
+        assertEquals(2, steps())
+    }
+
+    private companion object {
+        const val HELP = "Tap something that should be neutral grey"
+    }
+}

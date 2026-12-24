@@ -10,6 +10,7 @@ data class History(val labels: List<String>, val current: Int?)
 const val IMPORT_LABEL = "Import"
 const val PASTE_LABEL = "Paste Settings"
 const val RESET_ALL_LABEL = "Reset"
+const val PICK_NEUTRAL_LABEL = "White Balance"
 
 private const val RESET_PREFIX = "reset "
 

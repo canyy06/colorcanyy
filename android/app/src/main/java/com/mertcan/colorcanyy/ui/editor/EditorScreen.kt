@@ -1,5 +1,6 @@
 package com.mertcan.colorcanyy.ui.editor
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -81,6 +82,8 @@ fun EditorScreen(
     /** The band or region that is open in a section with a choice of them. */
     var chosen by rememberSaveable { mutableStateOf(mapOf<Section, Int>()) }
     var guides by rememberSaveable { mutableStateOf(Guides.Thirds) }
+    /** The next touch on the photo says what is grey. */
+    var picking by rememberSaveable { mutableStateOf(false) }
     /** What was done to the photo, for a screen reader that is not at it. */
     var said by remember { mutableStateOf("") }
     val say = { text: String -> said = if (text == said) "$text\u00A0" else text } // the same words again would be no change
@@ -149,12 +152,26 @@ fun EditorScreen(
     ) { padding ->
         val section = sections.lastOrNull() ?: Section.Light
         LaunchedEffect(viewModel, section == Section.Crop) { viewModel.openCrop(section == Section.Crop) }
+        LaunchedEffect(section) { if (section != Section.Color) picking = false }
+        BackHandler(picking) { picking = false }
+        val (help, picked) = stringResource(R.string.pick_neutral_help) to stringResource(R.string.neutral_picked)
+        val onPick: ((Double, Double) -> Unit)? = if (!picking || section != Section.Color) null else { x, y ->
+            viewModel.pickNeutral(x, y)
+            picking = false
+            say(picked)
+        }
         val onTool = { tool: Tool -> onSections(sections.open(sections.latestOf(tool))) }
         val panel = @Composable { modifier: Modifier ->
             ToolPanel(
                 section, state.controls, actions, onSection = { onSections(sections.open(it)) }, modifier,
                 chosen = chosen[section] ?: 0, onChosen = { chosen = chosen + (section to it) },
-                above = { if (section == Section.Crop) CropRatios(state.crop, viewModel, say) },
+                above = {
+                    if (section == Section.Crop) CropRatios(state.crop, viewModel, say)
+                    if (section == Section.Color) WhiteBalanceHeader(picking, enabled = state.image != null, onPicking = {
+                        picking = it
+                        if (it) say(help)
+                    })
+                },
                 below = { if (section == Section.Crop) CropButtons(state.crop, viewModel, say, guides, onGuides = { guides = it }) },
                 said = said,
             )
@@ -168,7 +185,7 @@ fun EditorScreen(
                         // a color wheel and room to scroll beside it at least
                         val width = min(size.width, (maxWidth / 2).coerceAtLeast(160.dp))
                         Row {
-                            Photo(state, snackbars, viewModel, guides, Modifier.weight(1f).fillMaxHeight())
+                            Photo(state, snackbars, viewModel, guides, onPick, Modifier.weight(1f).fillMaxHeight())
                             panel(Modifier.width(width).fillMaxHeight())
                         }
                     }
@@ -181,7 +198,7 @@ fun EditorScreen(
                         // two sliders under the section buttons at least
                         val height = (screen * size.heightShare).coerceAtLeast(200.dp).coerceAtMost(maxHeight / 2)
                         Column {
-                            Photo(state, snackbars, viewModel, guides, Modifier.weight(1f).fillMaxWidth())
+                            Photo(state, snackbars, viewModel, guides, onPick, Modifier.weight(1f).fillMaxWidth())
                             panel(Modifier.height(height).fillMaxWidth())
                         }
                     }
@@ -202,7 +219,15 @@ fun EditorScreen(
 
 /** The part of the screen that belongs to the photo; messages come up here, clear of the tools. */
 @Composable
-private fun Photo(state: EditorState, snackbars: SnackbarHostState, viewModel: EditorViewModel, guides: Guides, modifier: Modifier) {
+private fun Photo(
+    state: EditorState,
+    snackbars: SnackbarHostState,
+    viewModel: EditorViewModel,
+    guides: Guides,
+    /** Takes a point of the photo, from 0 to 1, while one is asked for. */
+    onPick: ((x: Double, y: Double) -> Unit)?,
+    modifier: Modifier,
+) {
     Box(
         modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).onSizeChanged { viewModel.fit(it.width, it.height) },
         contentAlignment = Alignment.Center,
@@ -215,6 +240,7 @@ private fun Photo(state: EditorState, snackbars: SnackbarHostState, viewModel: E
             )
         } else state.image?.let {
             Image(it.asImageBitmap(), state.photo?.fileName, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            if (onPick != null) PointPicker(it, onPick, Modifier.fillMaxSize())
         }
         if (state.loading && !state.opened) Loading(isRaw = state.photo?.isRaw == true)
         if (state.loading && state.opened) Refreshing(Modifier.align(Alignment.TopCenter))

@@ -158,13 +158,14 @@ fun ValueSlider(name: String, control: Control, locale: Locale, actions: SliderA
                 )
             }
             .pointerInput(spec) {
+                /** Along the track, from 0 to 1: finer than the steps of the value. */
                 var position = 0.0
                 var shown = 0.0
                 var moving = false
                 try {
                     detectHorizontalDragGestures(
                         onDragStart = {
-                            position = value
+                            position = spec.positionOf(value)
                             shown = value
                             moving = false
                         },
@@ -174,12 +175,12 @@ fun ValueSlider(name: String, control: Control, locale: Locale, actions: SliderA
                         change.consume()
                         // until this finger is the one that moves it, a color wheel can
                         if (!moving && shown != value) {
-                            position = value
+                            position = spec.positionOf(value)
                             shown = value
                         }
                         val track = size.width - 2 * Spacing.medium.toPx()
-                        position = (position + moved / track * (spec.max - spec.min)).coerceIn(spec.min, spec.max)
-                        val next = spec.snap(position)
+                        position = (position + moved / track).coerceIn(0.0, 1.0)
+                        val next = spec.snap(spec.valueAt(position))
                         if (next != shown) {
                             moving = currentActions.drag(spec.id, next)
                             if (moving) {
@@ -187,7 +188,7 @@ fun ValueSlider(name: String, control: Control, locale: Locale, actions: SliderA
                                 shown = next
                             } else {
                                 // or it would jump by all of this once the other slider is let go
-                                position = shown
+                                position = spec.positionOf(shown)
                             }
                         }
                     }
@@ -220,7 +221,7 @@ private fun Track(spec: ControlSpec, value: Double, filled: Color, empty: Color,
     // Up to the edges of the screen, where Android would take a finger on the handle for its back gesture. No higher than this:
     // an app gets no more than 200 dp of an edge.
     Canvas(Modifier.fillMaxWidth().height(24.dp).systemGestureExclusion().padding(horizontal = Spacing.medium)) {
-        fun at(value: Double) = Offset(((value - spec.min) / (spec.max - spec.min)).toFloat() * size.width, size.height / 2)
+        fun at(value: Double) = Offset(spec.positionOf(value).toFloat() * size.width, size.height / 2)
         if (colors == null) {
             drawLine(empty, at(spec.min), at(spec.max), 4.dp.toPx(), StrokeCap.Round)
             drawLine(filled, at(if (spec.signed) 0.0 else spec.min), at(value), 4.dp.toPx(), StrokeCap.Round)

@@ -4,6 +4,8 @@ import com.mertcan.colorcanyy.engine.EditorInterface
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.round
 import org.json.JSONArray
 import org.json.JSONObject
@@ -21,11 +23,31 @@ data class ControlSpec(
     /** Goes both ways from zero. */
     val signed get() = min < 0
 
+    /** A color temperature: so many, and so few of them in use, that the track gives those more room. */
+    private val isKelvin get() = id == TEMPERATURE && !signed
+
+    /** Where [value] is on the track, from 0 to 1. Kelvin are spread as in the engine's own app (crates/develop/src/controls.rs). */
+    fun positionOf(value: Double): Double = when {
+        !isKelvin -> (value - min) / (max - min)
+        value <= MIDDLE_KELVIN -> 0.5 * (value - min) / (MIDDLE_KELVIN - min)
+        else -> 0.5 + 0.5 * ln(1 + (value - MIDDLE_KELVIN) / 1000) / ln(1 + (max - MIDDLE_KELVIN) / 1000)
+    }
+
+    /** The other way round, between the steps too. */
+    fun valueAt(position: Double): Double = when {
+        !isKelvin -> min + position * (max - min)
+        position <= 0.5 -> min + 2 * position * (MIDDLE_KELVIN - min)
+        else -> MIDDLE_KELVIN + 1000 * (exp((2 * position - 1) * ln(1 + (max - MIDDLE_KELVIN) / 1000)) - 1)
+    }
+
     /** The nearest value the engine has a step for. */
     fun snap(value: Double) = (round(value / step) * step).coerceIn(min, max) + 0.0 // -0.0 + 0.0 is 0.0
 
-    /** "+0,35", "−12": with the decimal separator of [locale], and no sign on what rounds to zero. */
-    fun format(value: Double, locale: Locale): String {
+    /** "+0,35", "−12", "5500 K": with the decimal separator of [locale], and no sign on what rounds to zero. */
+    fun format(value: Double, locale: Locale): String = number(value, locale) + if (isKelvin) "\u00A0K" else ""
+
+    /** Without the unit, to be typed over. */
+    fun number(value: Double, locale: Locale): String {
         val digits = "%.${decimals}f".format(Locale.ROOT, abs(value))
         val sign = when {
             digits.none { it in '1'..'9' } -> ""
@@ -38,9 +60,15 @@ data class ControlSpec(
 
     /** What was typed, brought into the range, also with Arabic digits; null when it is not a number. */
     fun parse(text: String): Double? =
-        text.trim().replace(',', '.').replace('٫', '.').replace('−', '-').map { if (it.isDigit()) it.digitToInt().digitToChar() else it }.joinToString("")
+        text.trim().removeSuffix("K").trim().replace(',', '.').replace('٫', '.').replace('−', '-').map { if (it.isDigit()) it.digitToInt().digitToChar() else it }.joinToString("")
             .toDoubleOrNull()?.takeIf { it.isFinite() }?.let(::snap)
 }
+
+/** The white balance of a photo: in kelvin for a raw one, for others warmer or colder than it is. */
+const val TEMPERATURE = "wb.temp"
+const val TINT = "wb.tint"
+
+private const val MIDDLE_KELVIN = 7000.0
 
 /** How the engine describes a slider's track: "plain", "hue", …, and the color band of the mixer it is for. */
 data class Track(val kind: String, val band: Int = 0)

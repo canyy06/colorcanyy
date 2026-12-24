@@ -23,6 +23,8 @@ fun Track.colors(): List<Color>? {
         "sat" -> listOf(Grey, band())
         "lum" -> listOf(lerp(Color.Black, band(), 0.35f), band(), lerp(band(), Color.White, 0.6f))
         "rainbow" -> Hues
+        "temp" -> listOf(BandColors[5], Grey, BandColors[2])
+        "tint" -> listOf(BandColors[3], Grey, BandColors[7])
         else -> null
     }
 }

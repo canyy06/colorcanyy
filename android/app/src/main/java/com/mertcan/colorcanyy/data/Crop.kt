@@ -173,6 +173,14 @@ data class Crop(
         return copy(rect = turned, turned = !this.turned, ratio = ratio?.swapped)
     }
 
+    /** Where on the whole photo is what shows at [x], [y] of the cropped one; all from 0 to 1. */
+    fun onPhoto(x: Double, y: Double, size: PhotoSize): Pair<Double, Double> {
+        val dx = (rect.left + (if (flipH) 1 - x else x) * rect.width - 0.5) * size.width
+        val dy = (rect.top + (if (flipV) 1 - y else y) * rect.height - 0.5) * size.height
+        val (sin, cos) = sin(angle / 180 * PI) to cos(angle / 180 * PI)
+        return 0.5 + (dx * cos + dy * sin) / size.width to 0.5 + (dy * cos - dx * sin) / size.height
+    }
+
     /** Says what a step did, and the ratio: the engine keeps only what came of that. */
     fun label(edit: CropEdit) = CROP_PREFIX + listOfNotNull(edit.name, ratio?.width, ratio?.height).joinToString(" ")
 }
@@ -327,6 +335,13 @@ private fun <T> EditorInterface.borrowing(photoId: ULong, crop: Crop, work: (dra
             setCropAs(photoId, crop, label)
         }
     }
+}
+
+/** Gives the photo the white balance that makes grey what is at [x], [y] of the cropped photo; both from 0 to 1. */
+fun EditorInterface.pickNeutral(photoId: ULong, x: Double, y: Double) {
+    val crop = crop(photoId)
+    val (photoX, photoY) = photo(photoId).let { crop.onPhoto(x, y, crop.size(it.width.toInt(), it.height.toInt())) }
+    execute(photoId, "develop.wbPick", JSONObject().put("x", photoX).put("y", photoY).toString())
 }
 
 fun EditorInterface.resetCrop(photoId: ULong) {

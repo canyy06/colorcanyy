@@ -71,6 +71,12 @@ class DevelopTest {
                 assertEquals(0.0, plain.value, 0.0)
                 val raw = scale("a.dng", dng(64, 48))
                 assertTrue("$raw", raw.spec.min > 0 && raw.value in 2000.0..12000.0 && raw.value == raw.spec.default)
+                assertEquals("5500\u00A0K", raw.spec.format(5500.0, Locale.ENGLISH))
+                assertEquals(6250.0, raw.spec.parse("6250 K")!!, 0.0)
+                assertEquals("+12", plain.spec.format(12.0, Locale.ENGLISH))
+                // the light of a lamp and of the day have most of the track, and every place on it is found again
+                assertTrue(raw.spec.positionOf(10000.0) - raw.spec.positionOf(2500.0) > 0.5)
+                for (spec in listOf(raw.spec, plain.spec)) for (i in 0..20) assertEquals(i / 20.0, spec.positionOf(spec.valueAt(i / 20.0)), 1e-9)
             }
         } finally {
             dir.deleteRecursively()

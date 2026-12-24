@@ -249,9 +249,6 @@ Arayüzde sabit sayı yazılmaz.
   - TalkBack ve klavye: çerçevenin Büyüt, Küçült ve dört yöne Taşı eylemleri var. Ok tuşları taşır, + ve − boyutlandırır.
     Kenara dayanmış çerçevede ok tuşu odağı çerçeveden çıkarır. Döndürme, çevirme, sıfırlama, yön değiştirme ve Otomatik'in sonucu sesli okunur.
   - Çerçeve parmak altındayken bir düğmeye basılırsa sürükleme orada biter; parmağın devamı yeni kırpmayı değiştirmez.
-  - **Çerçeve bilinmiyorsa:** köprü bir fotoğrafın nasıl kırpıldığını söylemiyor; uygulama bunu geçmişteki kendi adım adlarından okuyor.
-    Okuyamazsa kırpılmış fotoğrafı gösterir ve "Çerçeveyi elle çizmek için önce kırpmayı sıfırla." yazar. Oran, düzleştirme, döndürme ve
-    çevirme o sırada da çalışır (Bölüm 12).
 
 ### 4.3 Işık
 
@@ -284,9 +281,11 @@ Arayüzde sabit sayı yazılmaz.
 - Siyah-beyaz anahtarı (`develop.treatment`), en üstte. Köprü o anki durumu henüz okutmuyor (2026-12-24); gelene kadar anahtar ve gri
   tonu karıştırıcısı görünmez.
 - Beyaz dengesi: Sıcaklık, Renk tonu ve damlalık düğmesi. RAW'da sıcaklık Kelvin'dir (2000–50000 K); JPEG ve PNG'de motorun göreli
-  ölçeği kullanılır. Bu fark arayüzde birimle görünür ("5500 K" ya da "+12").
-  - Damlalık: düğmeye basınca tuvalde büyüteç açılır, parmak kalkınca o nokta nötr kabul edilir (`develop.wbPick`). Geri ya da düğmeye
-    tekrar basmak iptal eder. Yardım satırı: EN "Tap something that should be neutral grey" / TR "Nötr gri olması gereken bir yere dokun".
+  ölçeği kullanılır. Bu fark arayüzde birimle görünür ("5500 K" ya da "+12"). Kelvin rayı eşit aralıklı değildir: en çok kullanılan
+  2000–7000 K rayın yarısıdır (motorun masaüstü uygulamasıyla aynı).
+  - Damlalık: düğmeye basınca bir nokta sorulur. Parmak fotoğraftayken büyüteç açılır, kalkınca o nokta nötr kabul edilir
+    (`develop.wbPick`); fotoğrafın dışında kalkarsa bir şey seçilmez. Geri, başka bir bölüme geçmek ya da düğmeye tekrar basmak iptal
+    eder. Klavyede ok tuşları ve Enter, TalkBack'te taşıma eylemleri ve çift dokunma aynı işi görür. Yardım satırı: EN "Tap something that should be neutral grey" / TR "Nötr gri olması gereken bir yere dokun".
 - Canlılık, Doygunluk.
 
 **Karıştırıcı:** 8 bant seçici: Kırmızı, Turuncu, Sarı, Yeşil, Su yeşili, Mavi, Mor, Macenta. Her bant renkli bir daire ve altında tam
