@@ -187,6 +187,64 @@ class MaskTest : EditorOnScreen() {
         assertEquals(0.0, value("light.exposure"), 0.0)
     }
 
+    /** How much redder than the grey it is the photo shows here. */
+    private fun Bitmap.red(x: Double, y: Double) = getPixel((x * (width - 1)).toInt(), (y * (height - 1)).toInt()).let { Color.red(it) - Color.green(it) }
+
+    @Test
+    fun theChosenMaskShowsInRedUntilTheToolIsLeft() {
+        open(Section.MaskShape, grey(2400, 1600)) {
+            engine.addMask(id, MaskKind.Radial, RadialGradient(PhotoPoint(0.25, 0.5), 0.1, 0.1, 0.0, 0.0))
+            engine.addMask(id, MaskKind.Radial, RadialGradient(PhotoPoint(0.75, 0.5), 0.1, 0.1, 0.0, 0.0))
+        }
+        fun awaitRed(left: Boolean, right: Boolean) = awaitImage("red on the left: $left, on the right: $right") {
+            (it.red(0.25, 0.5) > 60) == left && (it.red(0.75, 0.5) > 60) == right && it.red(0.5, 0.5) < 10
+        }
+        // Android can have it as it was for a moment
+        fun awaitButton(on: Boolean) = Screen.awaitThat("the button, on: $on") { Screen.find("Show mask")?.control()?.takeIf { it.checked == on } }
+        awaitMasks(2)
+        awaitButton(on = false)
+        awaitRed(left = false, right = false)
+        val steps = steps()
+        Screen.click("Show mask")
+        awaitRed(left = false, right = true)
+        awaitButton(on = true)
+        Screen.click("Mask 1, Radial gradient")
+        awaitRed(left = true, right = false)
+
+        // it goes with the slider, and with what is done to it
+        change { assertTrue(viewModel.moveShape(shape<RadialGradient>().copy(center = PhotoPoint(0.75, 0.5)))) }
+        awaitRed(left = false, right = true)
+        change { viewModel.endShape() }
+        awaitButton("Undo").click()
+        awaitRed(left = true, right = false)
+        change { viewModel.deleteMask() }
+        awaitRed(left = false, right = true)
+        awaitButton("Undo").click()
+        awaitMasks(2)
+
+        // closer, and never on the photo before its edits
+        Screen.click("Mask 1, Radial gradient")
+        awaitRed(left = true, right = false)
+        zoom(radialHelp, closer = true)
+        val detail = Screen.awaitThat("its detail") { viewModel.state.value.detail }
+        val at = (0.4 - detail.left) / (detail.right - detail.left)
+        assertTrue("${detail.left}..${detail.right}", at in 0.0..1.0)
+        change { viewModel.moveShape(shape<RadialGradient>().copy(center = PhotoPoint(0.4, 0.5))) }
+        change { viewModel.endShape() }
+        Screen.awaitThat("red in the detail") { viewModel.state.value.detail?.image?.takeIf { it.red(at, 0.5) > 60 && it.red(1.0, 0.5) < 10 } }
+        change { viewModel.compare(true) }
+        val before = Screen.awaitThat("the photo before") { viewModel.state.value.run { detailBefore?.takeIf { before != null } } }
+        assertTrue(before.image.red(at, 0.5) < 10 && viewModel.state.value.before!!.image.red(0.4, 0.5) < 10)
+        change { viewModel.compare(false) }
+
+        change { sections = listOf(Section.Light) }
+        awaitImage("no red without the tool") { it.red(0.4, 0.5) < 10 }
+        change { sections = listOf(Section.MaskShape) }
+        awaitButton(on = false)
+        awaitImage("and nothing red") { it.red(0.4, 0.5) < 10 }
+        assertEquals("to look is no edit", steps + 1, steps())
+    }
+
     @Test
     fun itsLinesGoWithTheFinger() {
         open(Section.MaskShape, grey())

@@ -119,11 +119,16 @@ data class Masks(
     val brush: MaskBrush = MaskBrush(),
     /** The next stroke takes away, where there is something to take away. */
     val erasing: Boolean = false,
+    /** What the [mask] takes in is red on the photo, for as long as the tool is open. */
+    val shown: Boolean = false,
 ) {
     /** One is selected wherever there are any. */
     val mask get() = all.firstOrNull { it.id == chosen } ?: all.lastOrNull()
     val partIndex get() = mask?.parts.orEmpty().lastIndex.let { min(chosenPart ?: it, it) }
     val shape get() = mask?.parts?.getOrNull(partIndex)?.shape
+
+    /** The one the engine paints red. */
+    val overlay get() = mask?.id?.takeIf { shown }
 
     /** What a finger on the photo changes. */
     val target get() = Triple(mask?.id, partIndex, shape)

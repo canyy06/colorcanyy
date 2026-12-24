@@ -91,6 +91,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
@@ -282,6 +283,8 @@ class EditorViewModel(
             combine(look, request.filterNotNull(), state.map { it.comparing }.distinctUntilChanged(), ::Triple).collectLatest { (look, request, before) -> showDetail(look.part, request, before) }
         }
         viewModelScope.launch { request.filterNotNull().collect { render(it) } }
+        // also when another mask is the selected one, whatever did that
+        viewModelScope.launch { state.map { it.masks.overlay }.distinctUntilChanged().drop(1).collect { preview(draft = false) } }
     }
 
     /** Asks for a preview that fits [width] x [height] pixels. */
@@ -321,7 +324,7 @@ class EditorViewModel(
         withContext(NonCancellable) {
             _state.update { it.copy(detailing = true) }
             try {
-                val size = RegionRequest(photoId, part.left, part.top, part.right, part.bottom, part.width.toUInt(), part.height.toUInt(), before)
+                val size = RegionRequest(photoId, part.left, part.top, part.right, part.bottom, part.width.toUInt(), part.height.toUInt(), before, maskOverlay = overlay.takeUnless { before })
                 val detail = editor.call { it.renderRegion(size).run { Detail(image.toBitmap(), left, top, right, bottom, reduced, part, request.edit) } }
                 _state.update {
                     when {
@@ -669,7 +672,7 @@ class EditorViewModel(
         marking = opened
         marksRead = false
         // it can have been turned or cropped since, and with it everything on it
-        _state.update { it.copy(retouch = it.retouch.copy(selected = null, placed = false), masks = it.masks.copy(placed = false)).withLocal() }
+        _state.update { it.copy(retouch = it.retouch.copy(selected = null, placed = false), masks = it.masks.copy(placed = false, shown = false)).withLocal() }
         if (opened != null) readMarks(opened)
     }
 
@@ -733,6 +736,12 @@ class EditorViewModel(
         // a finger that still holds something would go on with that of the other one
         cutDrag()
         _state.update { it.copy(masks = it.masks.copy(chosen = mask, chosenPart = part, erasing = false)).withLocal() }
+    }
+
+    /** Paints red what the selected mask takes in. */
+    fun showMask(on: Boolean) {
+        endCompare()
+        _state.update { it.copy(masks = it.masks.copy(shown = on)) }
     }
 
     fun deleteMask() {
@@ -1005,6 +1014,8 @@ class EditorViewModel(
         true
     }
 
+    private val overlay get() = state.value.masks.overlay?.toUInt()
+
     private fun preview(draft: Boolean) = request.update { it?.copy(edit = it.edit + 1, draft = draft) }
 
     private suspend fun render(request: Request) {
@@ -1014,7 +1025,7 @@ class EditorViewModel(
             if (cropping && renderCrop(request)) return
             // half the size is enough for what moves
             val scale = if (request.draft) 2 else 1
-            val size = PreviewRequest(photoId, request.width.dividedBy(scale), request.height.dividedBy(scale), request.draft)
+            val size = PreviewRequest(photoId, request.width.dividedBy(scale), request.height.dividedBy(scale), request.draft, maskOverlay = overlay)
             val (image, photo) = editor.call { it.renderPreview(size).toBitmap() to it.photo(photoId) }
             val full = IntSize(photo.outputWidth.toInt(), photo.outputHeight.toInt())
             shownEdit = request.edit

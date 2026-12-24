@@ -325,6 +325,7 @@
     <string name="mask_add">Add mask</string>
     <string name="mask_added">Mask added</string>
     <string name="mask_part_added">Shape added</string>
+    <string name="mask_show">Show mask</string>
     <string name="mask_delete">Delete mask</string>
     <string name="mask_deleted">Mask deleted</string>
     <string name="mask_brush">Brush</string>

@@ -203,7 +203,7 @@ fun EditorScreen(
                 state.blackAndWhite, chosen = chosen[section] ?: 0, onChosen = { chosen = chosen + (section to it) },
                 top = {
                     if (section.tool == Tool.Mask) {
-                        MaskList(state.masks, viewModel::selectMask, onAdd = { kind ->
+                        MaskList(state.masks, viewModel::selectMask, viewModel::showMask, onAdd = { kind ->
                             viewModel.addMask(kind, zoom.seen())
                             onSections(sections.open(if (kind.isDrawn) Section.MaskShape else Section.MaskAdjust))
                         })

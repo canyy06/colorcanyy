@@ -330,15 +330,18 @@ slider'ları durur; bunlar hem hassas ayar hem de erişilebilir yoldur. En altta
 
 ### 4.7 Maske
 
-- **Maske listesi** (panelin üstünde yatay): her maske türünün ikonu ve adıyla bir kart ("Maske 1"). Sonda "+" düğmesi; menüsü:
+- **Maske listesi** (panelin üstünde yatay): her maske türünün ikonu ve adıyla bir kart ("Maske 1"). Sonda göz simgeli "Maskeyi göster" ve "+" düğmesi; "+" menüsü:
   Fırça, Doğrusal gradyan, Radyal gradyan, Gökyüzü, Konu. Yalnızca bu beş tür vardır, yapay zekâ modeli isteyen türler gösterilmez.
   Maske yokken alt bölümler görünmez. Yeni şekil, fotoğrafın ekranda görünen bölümünün ortasına gelir.
 - Seçili maskenin iki alt bölümü:
   - **Şekil:** birden çok bileşen varsa bileşen listesi; altta "Başka bir şekille birleştir": Ekle, Çıkar, Kesiştir
     (`mask.addComponent`, aynı beş tür) ve Maskeyi sil. Fırça seçiliyken Boyut, Yumuşaklık, Akış slider'ları (sonraki çizgi için)
-    ve ilk çizgiden sonra Silgi anahtarı. "Maskeyi göster" anahtarı, maskeyi yarı saydam kırmızı bir katmanla gösterir (köprü bekliyor).
+    ve ilk çizgiden sonra Silgi anahtarı.
   - **Ayarlar:** maskeye özel slider'lar (`mask.adjust`): Pozlama, Kontrast, Açık tonlar, Gölgeler, Beyazlar, Siyahlar; Sıcaklık, Renk tonu,
     Doygunluk; Doku, Netlik, Pus giderme; Keskinlik, Gürültü.
+- **Maskeyi göster** (EN "Show mask"): seçili maskenin aldığı yer, iki bölümde de yarı saydam kırmızı görünür; başka maske seçilince katman
+  ona geçer. Yakınlaştırılmış fotoğrafta da vardır, "önce" görüntüsünde yoktur. Maske aracı kapanınca kendiliğinden kapanır, maske yokken
+  düğme görünmez. Dışa aktarmaya girmez.
 - **Tuvalde** (yalnızca Şekil bölümünde; Ayarlar'da dokunuşlar yine önce/sonra ve yakınlaştırmadır): Fırça tek parmakla canlı boyar,
   boyanan alanın kenarı çizgiyle görünür. Doğrusal gradyanda üç çizgi (başlangıç, orta, bitiş); radyalde elips, kenar tutamakları,
   döndürme tutamağı ve yumuşaklık halkası. Elipsin ortasından tutan parmak, tutamaklar yakın olsa da onu taşır. Kaydırma ve yakınlaştırma

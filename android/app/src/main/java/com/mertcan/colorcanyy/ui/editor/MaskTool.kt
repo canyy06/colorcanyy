@@ -22,6 +22,7 @@ import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Text
@@ -123,9 +124,9 @@ private val MaskKind.help: Int
 /** Its shape is changed on the photo. */
 val MaskKind?.isDrawn get() = this == MaskKind.Brush || this == MaskKind.Linear || this == MaskKind.Radial
 
-/** The photo's masks and, always there, the button that adds one. */
+/** The photo's masks, what shows the selected one and, always there, the button that adds one. */
 @Composable
-fun MaskList(masks: Masks, onSelect: (Long) -> Unit, onAdd: (MaskKind) -> Unit) {
+fun MaskList(masks: Masks, onSelect: (Long) -> Unit, onShow: (Boolean) -> Unit, onAdd: (MaskKind) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = Spacing.medium, end = Spacing.small), verticalAlignment = Alignment.CenterVertically) {
         if (masks.all.isEmpty()) {
             Text(stringResource(R.string.masks_empty), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
@@ -133,6 +134,7 @@ fun MaskList(masks: Masks, onSelect: (Long) -> Unit, onAdd: (MaskKind) -> Unit) 
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
                 masks.all.forEach { mask -> key(mask.id) { MaskChip(mask, mask === masks.mask, onSelect) } }
             }
+            IconToggleButton(masks.shown, onShow, Modifier.focusRing()) { Icon(painterResource(R.drawable.ic_visibility), stringResource(R.string.mask_show)) }
         }
         KindMenu(onAdd) { open -> IconAction(R.drawable.ic_add, R.string.mask_add, onClick = open) }
     }
