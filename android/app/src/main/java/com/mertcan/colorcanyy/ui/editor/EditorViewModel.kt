@@ -729,7 +729,7 @@ class EditorViewModel(
 
     fun deleteMask() {
         val id = state.value.masks.mask?.id?.takeIf { masksRead } ?: return
-        edit(R.string.mask_deleted, { it.copy(masks = it.masks.run { copy(all = all.filter { it.id != id }) }) }) { it.deleteMask(photoId, id) }
+        edit(R.string.mask_deleted, { it.copy(masks = it.masks.run { copy(all = all.filter { it.id != id }, erasing = false) }) }) { it.deleteMask(photoId, id) }
     }
 
     /** A finger or key changes the shape of the mask. All of it up to [endShape] is one step in the history. */

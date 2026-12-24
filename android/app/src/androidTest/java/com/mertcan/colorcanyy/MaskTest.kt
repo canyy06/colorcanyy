@@ -597,6 +597,24 @@ class MaskTest : EditorOnScreen() {
         awaitButton("Redo")
     }
 
+    @Test
+    fun theEraserIsOffOnceNothingIsLeftToErase() {
+        open(Section.MaskShape, grey())
+        add("Brush")
+        val from = onScreen(PhotoPoint(0.3, 0.2), brushHelp)
+        drag(from, 0f, 200f)
+        awaitSteps(2)
+        Screen.click("Eraser")
+        Screen.awaitThat("the eraser") { true.takeIf { masks.erases } }
+        undoTheStroke()
+        for (count in 1..2) {
+            drag(from, 0f, 200f)
+            Screen.awaitThat("$count strokes") { true.takeIf { strokes().size == count } }
+            awaitPlaced()
+        }
+        assertEquals(listOf(false, false), strokes().map { it.erase })
+    }
+
     /** The point that makes its edge softer is there too. */
     @Test
     fun aSoftEllipseIsMovedByItsMiddle() {

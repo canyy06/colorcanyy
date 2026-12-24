@@ -181,7 +181,10 @@ data class Masks(
     }
 
     /** As the engine has it now. */
-    fun reloaded(engine: Masks) = copy(all = engine.all, crop = engine.crop, placed = placed && crop == engine.crop)
+    fun reloaded(engine: Masks) = copy(all = engine.all, crop = engine.crop, placed = placed && crop == engine.crop).let {
+        // the switch goes where nothing is left to erase, and is not on when it comes back
+        it.copy(erasing = it.erases && it.mask?.id == mask?.id && it.partIndex == partIndex)
+    }
 }
 
 /** A new one in the middle of [seen], the part of the cropped photo that is on the screen. */
