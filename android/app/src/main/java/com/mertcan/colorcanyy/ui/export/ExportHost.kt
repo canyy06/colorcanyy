@@ -75,10 +75,12 @@ private fun Context.share(uri: Uri, mimeType: String) {
     startActivity(Intent.createChooser(send, null))
 }
 
-/** False when no app can show photos. */
+/** False when no app can show photos, or the photo is not in the gallery any more. */
 private fun Context.show(uri: Uri, mimeType: String): Boolean = try {
     startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeType).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
     true
 } catch (_: ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
     false
 }

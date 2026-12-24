@@ -96,6 +96,16 @@ class EditorScreenTest {
         Screen.awaitGone("Saved to gallery", timeout = 20_000)
     }
 
+    @Test
+    @SdkSuppress(minSdkVersion = 29)
+    fun showingAPhotoThatWasDeletedSaysThatItFailed() {
+        open()
+        saveToGallery()
+        assertEquals(1, deleteSaved())
+        Screen.await("Show").click()
+        Screen.await("Something went wrong. Please try again.")
+    }
+
     /** What turning the phone does: the photo is on the screen already and only gets sharper. */
     @Test
     fun aPhotoThatIsOpenIsNotOpenedAgainForAnotherSize() {
