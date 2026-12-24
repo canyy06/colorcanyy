@@ -98,6 +98,19 @@ class ExportSheetTest {
         assertTrue(Screen.await("Custom").control().checked)
     }
 
+    /** The engine answers 0 when not even the smallest picture fits. */
+    @Test
+    fun whenNothingFitsTheSheetSaysSo() {
+        show {
+            object : EditorInterface by it {
+                override fun maxExportLongEdge(photoId: ULong): UInt? = 0u
+            }
+        }
+        Screen.await("This phone doesn't have enough memory to export this photo.")
+        assertFalse(Screen.await("Save to gallery").control().enabled)
+        assertFalse(Screen.await("Share").control().enabled)
+    }
+
     /** The part of the quality slider right of the thumb, against the sheet it lies on: 3:1 for controls. */
     @Test
     fun theEmptyPartOfTheSliderCanBeSeen() {
