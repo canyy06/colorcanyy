@@ -159,7 +159,8 @@ data class Crop(
     /** By a quarter, to what looks like the left. */
     fun rotatedLeft(): Crop {
         val turned = with(rect) {
-            if (mirrored) CropRect(1 - bottom, left, 1 - top, right) else CropRect(top, 1 - right, bottom, 1 - left)
+            // the engine turns to the left by three turns to the right: with its rounding, or the crop put back would be another one
+            if (mirrored) CropRect(1 - bottom, left, 1 - top, right) else CropRect(1 - (1 - top), 1 - right, 1 - (1 - bottom), 1 - left)
         }
         return copy(rect = turned, turned = !this.turned, ratio = ratio?.swapped)
     }
