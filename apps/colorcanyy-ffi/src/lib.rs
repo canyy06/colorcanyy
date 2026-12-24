@@ -27,7 +27,9 @@ pub use photos::PhotoInfo;
 pub use preview::{PixelImage, PreviewRequest};
 pub use region::{RegionImage, RegionRequest};
 use serde_json::{Map, Value, json};
+use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, PoisonError};
 
 uniffi::setup_scaffolding!();
@@ -83,11 +85,14 @@ pub struct Editor {
     device_ram_bytes: u64,
     originals_dir: PathBuf,
     /// Held by whatever adds or removes files under `originals_dir`, so that one's cleanup cannot take another's file.
-    files: Mutex<()>,
+    /// Inside: the copies of deleted photos whose records could not leave the disk yet.
+    files: Mutex<HashSet<PathBuf>>,
     /// Held for the length of an export: two at once would not fit in memory.
     exports: Mutex<()>,
     /// Held while a zoomed region renders, for the same reason.
     regions: Mutex<()>,
+    /// How often the memory was trimmed, for a render that ends after one that began while it ran.
+    trims: AtomicU64,
 }
 
 #[uniffi::export]
@@ -117,9 +122,10 @@ impl Editor {
                 session: Mutex::new(session),
                 device_ram_bytes,
                 originals_dir: library_dir.join("Originals"),
-                files: Mutex::new(()),
+                files: Mutex::default(),
                 exports: Mutex::new(()),
                 regions: Mutex::new(()),
+                trims: AtomicU64::new(0),
             }))
         })
     }
@@ -194,6 +200,16 @@ impl Editor {
             if drag_unsaved {
                 session.persist()?;
             }
+            // the engine keeps an unwritten preset for its next try, but does not say so
+            if command.starts_with("preset.")
+                && let Some((_, why)) = session.unsaved()
+            {
+                return Err(EditorError::NotSaved(why.into()));
+            }
+            // busy means that an import or a delete runs, which does the same
+            if let Ok(mut files) = self.files.try_lock() {
+                let _ = self.remove_deleted(&mut files, &mut session);
+            }
             Ok(answer.to_string())
         })
     }
@@ -203,6 +219,8 @@ impl Drop for Editor {
     /// Closing saves what the engine writes only then: an unfinished slider drag, edits waiting for the disk, the sort order.
     fn drop(&mut self) {
         // nobody is left to tell, and what was saved before stays as it is
+        let mut files = std::mem::take(self.files.get_mut().unwrap_or_else(PoisonError::into_inner));
+        let _ = self.remove_deleted(&mut files, &mut self.session.lock().unwrap_or_else(PoisonError::into_inner));
         let _ = self.session.get_mut().unwrap_or_else(PoisonError::into_inner).close_library();
     }
 }

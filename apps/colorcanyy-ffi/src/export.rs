@@ -151,6 +151,10 @@ impl Editor {
             let prepared = {
                 let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
                 check_photo(&session, photo_id)?;
+                let (w, h) = session.catalog.photo(PhotoId(photo_id)).map(|p| output_size(p, &o)).unwrap_or_default();
+                if settings.format == ExportFormat::Webp && w.max(h) > limits::MAX_WEBP_EDGE {
+                    return Err(EditorError::TooLarge(format!("a WebP file has at most {} pixels a side", limits::MAX_WEBP_EDGE)));
+                }
                 if !self.export_fits(&mut session, PhotoId(photo_id), &o)? {
                     return Err(EditorError::OutOfMemory("not enough memory for this size; choose a smaller one".into()));
                 }

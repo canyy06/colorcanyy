@@ -89,3 +89,24 @@ fn trim_memory_drops_what_was_decoded_and_previews_still_work() {
     let furthest = before.rgba.iter().zip(&again.rgba).map(|(a, b)| a.abs_diff(*b)).max();
     assert!(furthest <= Some(12), "{furthest:?}");
 }
+
+#[test]
+fn a_preview_that_was_running_during_a_trim_does_not_fill_the_memory_again() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let id = import(&editor, &dir, 200, 150);
+    editor.trim_memory();
+    let weak = std::sync::Arc::downgrade(&editor);
+    {
+        let mut session = editor.session.lock().unwrap();
+        let load = session.media.file_loader.clone().unwrap();
+        session.media.file_loader = Some(std::sync::Arc::new(move |path, edge, with| {
+            weak.upgrade().unwrap().trim_memory();
+            load(path, edge, with)
+        }));
+    }
+    preview(&editor, id, 100, 100).unwrap();
+    let session = editor.session.lock().unwrap();
+    let (thumbs, previews, full) = session.media.usage();
+    assert_eq!((thumbs.count + previews.count + full.count, session.media.rendered.mem_usage().0), (0, 0));
+}

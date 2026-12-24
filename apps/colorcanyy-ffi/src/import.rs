@@ -4,7 +4,7 @@ use crate::{Editor, EditorError, PhotoInfo, catch, limits};
 use lightcraft_codecs::{DecodeOptions, Error, Format};
 use lightcraft_engine::catalog::{PhotoId, Source};
 use serde_json::{Value, json};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Component, Path};
 use std::sync::PoisonError;
 
@@ -18,6 +18,27 @@ pub struct ImportResult {
 fn has_image_extension(path: &Path) -> bool {
     let extension = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
     ["jpg", "jpeg", "png", "webp", "tif", "tiff"].iter().any(|known| extension.eq_ignore_ascii_case(known))
+}
+
+/// Write the file and wait until it is on the disk: its record, written after it, must not outlive it.
+fn write_synced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut file = std::fs::File::create(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    // the folder's entry for it too, where a folder can be opened
+    if let Some(folder) = path.parent().and_then(|p| std::fs::File::open(p).ok()) {
+        let _ = folder.sync_all();
+    }
+    Ok(())
+}
+
+/// Why a raw photo whose pixels cannot be decoded is refused: damaged, or of a kind the engine does not read.
+fn raw_refusal(bytes: &[u8]) -> EditorError {
+    match lightcraft_raw::decode(bytes) {
+        Err(lightcraft_raw::RawError::Unsupported(why)) => EditorError::Unsupported(why),
+        Err(e) => EditorError::Corrupt(e.to_string()),
+        Ok(_) => EditorError::Corrupt("the raw photo cannot be developed".into()),
+    }
 }
 
 fn is_empty_array(report: &Value, key: &str) -> bool {
@@ -65,7 +86,7 @@ impl Editor {
     /// Verify that a file's pixels decode, copy it into the library's `Originals` folder and catalogue it.
     pub fn import_photo(&self, path: String) -> Result<ImportResult, EditorError> {
         catch("Editor::import_photo", || {
-            let _files = self.files.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut files = self.files.lock().unwrap_or_else(PoisonError::into_inner);
             // `Path::file_name` strips trailing slashes, so reject them on the raw string first.
             if path.ends_with('/') || path.ends_with('\\') {
                 return Err(EditorError::InvalidRequest("import path must name a file".into()));
@@ -121,32 +142,54 @@ impl Editor {
                 Err(lightcraft_raw::RawError::Unsupported(_)) => EditorError::Unsupported(why),
                 _ => EditorError::Corrupt(why),
             })?;
-            if let Some(why) = probe.preview_only {
-                return Err(EditorError::Unsupported(why));
+            if probe.preview_only.is_some() {
+                return Err(raw_refusal(&bytes));
             }
 
             check_pixels(probe.width.into(), probe.height.into())?;
 
             let content_hash =
                 probe.content_hash.filter(|h| !h.is_empty()).ok_or_else(|| EditorError::Internal("probe produced no content hash".into()))?;
-            {
-                let session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
-                if let Some(existing) = session.catalog.photos().find(|p| p.in_library() && p.content_hash.as_deref() == Some(content_hash.as_str()))
+            let existing = {
+                let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+                let removed = self.remove_deleted(&mut files, &mut session);
+                let same = session.catalog.photos().find(|p| p.in_library() && p.content_hash.as_deref() == Some(content_hash.as_str()));
+                let same = same.map(|p| (PhotoInfo::from_photo(p), p.source.clone()));
+                // A deleted photo that would still come back at the next start keeps its copy: nothing new is written over it.
+                if same.is_none()
+                    && let Err(e) = removed
                 {
-                    return Ok(ImportResult { photo: PhotoInfo::from_photo(existing), already_in_library: true });
+                    return Err(EditorError::Internal(e.to_string()));
                 }
+                same
+            };
+            if let Some((photo, source)) = existing {
+                // its copy was lost or cut short: this is the same file, so it comes back with its edits
+                if let Source::File { path } = &source
+                    && let copy = Path::new(path)
+                    && copy.parent() == Some(self.originals_dir.join(&content_hash).as_path())
+                    && std::fs::metadata(copy).map_or(true, |m| m.len() != bytes.len() as u64)
+                {
+                    std::fs::create_dir_all(self.originals_dir.join(&content_hash))?;
+                    write_synced(copy, &bytes)?;
+                }
+                return Ok(ImportResult { photo, already_in_library: true });
             }
 
             // Before anything is recorded: undoing a record leaves a moment in which closing the app would keep it.
-            lightcraft_engine::guard::catch("decode", || lightcraft_engine::files::load_bytes(&bytes, 256))
+            let (_, source) = lightcraft_engine::guard::catch("decode", || lightcraft_engine::files::load_bytes(&bytes, 256))
                 .flatten()
                 .map_err(EditorError::Corrupt)?;
+            // The engine shows a raw photo it cannot decode as the small JPEG inside it, and would export that enlarged.
+            if !source.raw && lightcraft_raw::probe(&bytes).is_some() {
+                return Err(raw_refusal(&bytes));
+            }
 
             let dest_dir = self.originals_dir.join(&content_hash);
             let dest = dest_dir.join(name);
             let dest_str = dest.to_str().ok_or_else(|| EditorError::InvalidRequest("non-UTF-8 library path".into()))?.to_owned();
             std::fs::create_dir_all(&dest_dir)?;
-            let write_result = std::fs::write(&dest, &bytes);
+            let write_result = write_synced(&dest, &bytes);
             drop(bytes);
             if let Err(e) = write_result {
                 let _ = std::fs::remove_file(&dest);
@@ -154,8 +197,11 @@ impl Editor {
                 return Err(e.into());
             }
 
+            // The import command reads the whole file while every other call waits for it, unless it is told what is in it.
+            let probed = lightcraft_engine::files::fs_hooks().1(&dest_str);
             let report = {
                 let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+                session.import_probes.extend(probed.map(|info| (dest_str.clone(), info)));
                 let saved_selection = session.selection.clone();
                 let result = session.execute(
                     "library.import",

@@ -10,6 +10,9 @@ pub(crate) const DISK_CACHE_MB: u32 = 512;
 // shortcut: provisional preview-edge cap until measured on a phone.
 pub(crate) const MAX_PREVIEW_EDGE: u32 = 4096;
 
+/// The longest side a WebP file can have.
+pub(crate) const MAX_WEBP_EDGE: usize = 16_384;
+
 /// The most memory an export holds at once: while the photo is decoded, or while it is developed and encoded.
 ///
 /// Measured as the peak of the heap for 6 to 50 MP photos of every kind that can be imported. Below a long edge of 1280
