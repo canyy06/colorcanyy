@@ -3,8 +3,6 @@ package com.mertcan.colorcanyy.data
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.system.ErrnoException
-import android.system.OsConstants
 import android.webkit.MimeTypeMap
 import com.mertcan.colorcanyy.fakeengine.EditorException
 import java.io.File
@@ -26,12 +24,13 @@ data class ImportSummary(val added: Int, val alreadyThere: Int, val failures: Li
 
 /**
  * Brings picked photos into the library: each is copied into its own folder under [cache], handed to the engine and the copy
- * deleted, whatever the outcome. [write] opens the copy for writing.
+ * deleted, whatever the outcome. [read] opens a picked photo, [write] its copy.
  */
 class PhotoImporter(
     private val resolver: ContentResolver,
     private val cache: File,
     private val editor: EditorHost,
+    private val read: (Uri) -> InputStream? = resolver::openInputStream,
     private val write: (File) -> OutputStream = ::FileOutputStream,
 ) {
     private class SourceUnavailable : Exception()
@@ -74,14 +73,17 @@ class PhotoImporter(
     }
 
     private suspend fun copy(uri: Uri, to: File) {
-        fromSource { resolver.openInputStream(uri) ?: throw SourceUnavailable() }.use { input ->
+        val input = fromSource { read(uri) ?: throw SourceUnavailable() }
+        try {
+            to.parentFile?.mkdirs()
+            write(to).use { output -> copy(input, output) }
+        } catch (e: IOException) {
+            throw if (e.isDiskFull()) EditorException.StorageFull("no space left") else EditorException.Internal("could not write the copy")
+        } finally {
             try {
-                to.parentFile?.mkdirs()
-                write(to).use { output -> copy(input, output) }
-            } catch (e: IOException) {
-                val errno = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<ErrnoException>().firstOrNull()?.errno
-                val full = errno == OsConstants.ENOSPC || errno == OsConstants.EDQUOT
-                throw if (full) EditorException.StorageFull("no space left") else EditorException.Internal("could not write the copy")
+                fromSource(input::close)
+            } catch (_: SourceUnavailable) {
+                // nothing more is needed from the other app, and what went wrong before counts
             }
         }
     }

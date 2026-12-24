@@ -1,0 +1,268 @@
+package com.mertcan.colorcanyy
+
+import android.content.ContentUris
+import android.content.ContentValues
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import android.provider.MediaStore.MediaColumns
+import android.system.ErrnoException
+import android.system.OsConstants
+import androidx.core.content.FileProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
+import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.data.EditorHost
+import com.mertcan.colorcanyy.data.ExportResult
+import com.mertcan.colorcanyy.data.ExportState
+import com.mertcan.colorcanyy.data.ExportStep
+import com.mertcan.colorcanyy.data.ExportTarget
+import com.mertcan.colorcanyy.data.Exporter
+import com.mertcan.colorcanyy.data.Gallery
+import com.mertcan.colorcanyy.fakeengine.Editor
+import com.mertcan.colorcanyy.fakeengine.EditorException
+import com.mertcan.colorcanyy.fakeengine.EditorInterface
+import com.mertcan.colorcanyy.fakeengine.ExportFormat
+import com.mertcan.colorcanyy.fakeengine.ExportListener
+import com.mertcan.colorcanyy.fakeengine.ExportMetadata
+import com.mertcan.colorcanyy.fakeengine.ExportSettings
+import com.mertcan.colorcanyy.fakeengine.ExportedFile
+import java.io.File
+import java.io.IOException
+import java.io.OutputStream
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Exports into the real gallery of the test device, and takes everything out again. Before Android 10 that would need a permission. */
+@RunWith(AndroidJUnit4::class)
+@SdkSuppress(minSdkVersion = 29)
+class ExporterTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val resolver = context.contentResolver
+    private val dir = File(context.filesDir, "exporter-test")
+    private val work = File(dir, "work")
+    private val shared = File(context.cacheDir, "share")
+    private val images = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+
+    /** In every name, so that a test sees only its own photos in the gallery. */
+    private val tag = "cctest" + UUID.randomUUID().toString().take(8)
+    private val settings = ExportSettings(ExportFormat.JPEG, 90u, null, ExportMetadata.ALL)
+
+    @Before
+    fun createFolder() {
+        dir.mkdirs()
+    }
+
+    @After
+    fun removeEverything() {
+        inGallery().forEach { resolver.delete(it.uri, null, null) }
+        dir.deleteRecursively()
+        shared.deleteRecursively()
+    }
+
+    private class Entry(val uri: Uri, val name: String, val folder: String, val pending: Boolean)
+
+    /** Unfinished entries included. */
+    private fun inGallery(): List<Entry> {
+        val columns = arrayOf(MediaColumns._ID, MediaColumns.DISPLAY_NAME, MediaColumns.RELATIVE_PATH, MediaColumns.IS_PENDING)
+        val rows = if (Build.VERSION.SDK_INT >= 30) {
+            resolver.query(images, columns, Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE) }, null)
+        } else {
+            @Suppress("DEPRECATION")
+            resolver.query(MediaStore.setIncludePending(images), columns, null, null, null)
+        }
+        return checkNotNull(rows).use {
+            generateSequence { if (it.moveToNext()) Entry(ContentUris.withAppendedId(images, it.getLong(0)), it.getString(1), it.getString(2), it.getInt(3) == 1) else null }
+                .filter { entry -> tag in entry.name }.toList()
+        }
+    }
+
+    private fun exporter(
+        gallery: Gallery = Gallery(resolver),
+        wrap: (EditorInterface) -> EditorInterface = { it },
+    ): Pair<Exporter, ULong> {
+        val host = EditorHost { wrap(Editor.open(dir.path, (4L shl 30).toULong())) }
+        val source = File(dir, "$tag.png")
+        val bitmap = Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val id = runBlocking { host.call { it.importPhoto(source.path) } }.photo.id
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        return Exporter(scope, host, gallery, work, shared) { FileProvider.getUriForFile(context, "${context.packageName}.share", it) } to id
+    }
+
+    private fun Exporter.await(condition: (ExportState) -> Boolean): ExportState = runBlocking { withTimeout(10_000) { state.first(condition) } }
+
+    private fun Exporter.result() = (await { it is ExportState.Done } as ExportState.Done).result
+
+    private fun Exporter.export(id: ULong, target: ExportTarget): ExportResult {
+        assertTrue(start(id, settings, target))
+        return result().also { resultShown(it) }
+    }
+
+    private fun assertNothingLeft() {
+        assertEquals(emptyList<String>(), inGallery().map { it.name })
+        assertFalse(work.exists())
+    }
+
+    @Test
+    fun aSavedPhotoIsInTheGalleryAndASecondOneGetsANumber() {
+        val (exporter, id) = exporter()
+        val saved = exporter.export(id, ExportTarget.Gallery) as ExportResult.Saved
+        exporter.export(id, ExportTarget.Gallery)
+        val entries = inGallery()
+        assertEquals(2, entries.map { it.name }.toSet().size)
+        assertTrue(entries.all { it.folder == "Pictures/ColorCanyy/" && !it.pending && it.name.startsWith("${tag}_colorcanyy") && it.name.endsWith(".jpg") })
+        val image = resolver.openInputStream(saved.uri).use { BitmapFactory.decodeStream(it) }
+        assertEquals(60 to 40, image.width to image.height)
+        assertFalse(work.exists())
+    }
+
+    /** Android numbers equal names, but gives up after 32 of them. */
+    @Test
+    fun oneMorePhotoOfTheSameNameAlwaysFits() {
+        val (exporter, id) = exporter()
+        repeat(36) { assertTrue("photo ${it + 1}", exporter.export(id, ExportTarget.Gallery) is ExportResult.Saved) }
+        assertEquals(36, inGallery().map { it.name }.toSet().size)
+    }
+
+    @Test
+    fun aFullPhoneIsReportedAndLeavesNothing() {
+        val full = Gallery(resolver) {
+            object : OutputStream() {
+                override fun write(b: Int) = throw IOException("write failed", ErrnoException("write", OsConstants.ENOSPC))
+            }
+        }
+        val (whileCopying, id) = exporter(full)
+        assertEquals(ExportResult.Failed(ExportResult.Reason.StorageFull), whileCopying.export(id, ExportTarget.Gallery))
+        assertNothingLeft()
+
+        val (inEngine, sameId) = exporter { failing(it, EditorException.StorageFull("full")) }
+        assertEquals(ExportResult.Failed(ExportResult.Reason.StorageFull), inEngine.export(sameId, ExportTarget.Gallery))
+        assertNothingLeft()
+    }
+
+    @Test
+    fun tooLittleMemoryAndUnknownErrorsAreToldApart() {
+        val (memory, id) = exporter { failing(it, EditorException.OutOfMemory("too large")) }
+        assertEquals(ExportResult.Failed(ExportResult.Reason.OutOfMemory), memory.export(id, ExportTarget.Share))
+        val (other, sameId) = exporter { failing(it, EditorException.Internal("bug")) }
+        assertEquals(ExportResult.Failed(ExportResult.Reason.Other), other.export(sameId, ExportTarget.Share))
+        assertNothingLeft()
+    }
+
+    private fun failing(editor: EditorInterface, error: EditorException) = object : EditorInterface by editor {
+        override fun exportPhoto(photoId: ULong, settings: ExportSettings, outputDir: String, listener: ExportListener): ExportedFile = throw error
+    }
+
+    /** The engine is deaf to the cancel until its next stage: a new export has to wait that long. */
+    @Test
+    fun aCancelledExportKeepsNothingAndBlocksTheNextUntilItEnds() {
+        val rendering = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val (exporter, id) = exporter {
+            object : EditorInterface by it {
+                override fun exportPhoto(photoId: ULong, settings: ExportSettings, outputDir: String, listener: ExportListener): ExportedFile {
+                    rendering.countDown()
+                    finish.await()
+                    return it.exportPhoto(photoId, settings, outputDir, listener)
+                }
+            }
+        }
+        exporter.start(id, settings, ExportTarget.Gallery)
+        rendering.await()
+        assertFalse(exporter.start(id, settings, ExportTarget.Share))
+        exporter.cancel(id)
+        assertEquals(ExportState.Cancelling, exporter.state.value)
+        assertFalse(exporter.start(id, settings, ExportTarget.Share))
+        finish.countDown()
+        exporter.await { it == ExportState.Idle }
+        assertNothingLeft()
+        assertTrue(exporter.export(id, ExportTarget.Gallery) is ExportResult.Saved)
+    }
+
+    /** Cancelled while the finished file is on its way into the gallery. */
+    @Test
+    fun cancellingWhileSavingTakesTheEntryBack() {
+        lateinit var exporter: Exporter
+        var photo = 0uL
+        val gallery = Gallery(resolver) { uri ->
+            val real = checkNotNull(resolver.openOutputStream(uri))
+            object : OutputStream() {
+                override fun write(b: Int) = real.write(b)
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    real.write(b, off, len)
+                    assertEquals(ExportState.Running(photo, ExportStep.Saving), exporter.state.value)
+                    exporter.cancel(photo)
+                }
+                override fun close() = real.close()
+            }
+        }
+        val made = exporter(gallery)
+        exporter = made.first
+        photo = made.second
+        exporter.start(photo, settings, ExportTarget.Gallery)
+        exporter.await { it == ExportState.Idle }
+        assertNothingLeft()
+    }
+
+    @Test
+    fun onlyTheLatestSharedPhotoIsKept() {
+        val (exporter, id) = exporter()
+        exporter.export(id, ExportTarget.Share)
+        settings.format = ExportFormat.PNG
+        val second = exporter.export(id, ExportTarget.Share) as ExportResult.ReadyToShare
+        assertEquals(listOf("${tag}_colorcanyy.png"), shared.list()?.toList())
+        assertEquals("image/png", resolver.getType(second.uri))
+        assertEquals(60, resolver.openInputStream(second.uri).use { BitmapFactory.decodeStream(it) }.width)
+        assertNothingLeft()
+    }
+
+    /** What a process that was killed while saving leaves: an entry nobody else sees. */
+    @Test
+    fun unfinishedEntriesAreRemovedAndFinishedOnesStay() {
+        val (exporter, id) = exporter()
+        exporter.export(id, ExportTarget.Gallery)
+        val values = ContentValues().apply {
+            put(MediaColumns.DISPLAY_NAME, "$tag-killed.jpg")
+            put(MediaColumns.MIME_TYPE, "image/jpeg")
+            put(MediaColumns.RELATIVE_PATH, "Pictures/ColorCanyy")
+            put(MediaColumns.IS_PENDING, 1)
+        }
+        checkNotNull(resolver.insert(images, values))
+        assertEquals(2, inGallery().size)
+        Gallery(resolver).removeUnfinished()
+        assertEquals(listOf("${tag}_colorcanyy.jpg"), inGallery().map { it.name })
+    }
+
+    @Test
+    fun otherAppsGetNothingButTheShareFolder() {
+        val provider = checkNotNull(context.packageManager.resolveContentProvider("${context.packageName}.share", 0))
+        assertFalse(provider.exported)
+        assertTrue(provider.grantUriPermissions)
+        for (outside in listOf(File(context.filesDir, "a.jpg"), File(context.cacheDir, "export/a.jpg"), File(shared, "../a.jpg"))) {
+            assertThrows(IllegalArgumentException::class.java) { FileProvider.getUriForFile(context, "${context.packageName}.share", outside) }
+        }
+        @Suppress("DEPRECATION")
+        val asked = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
+        assertFalse("storage access is only for Android 9 and earlier", "android.permission.WRITE_EXTERNAL_STORAGE" in asked)
+    }
+}

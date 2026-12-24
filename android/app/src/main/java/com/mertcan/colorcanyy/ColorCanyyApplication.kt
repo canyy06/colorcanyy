@@ -3,7 +3,10 @@ package com.mertcan.colorcanyy
 import android.app.ActivityManager
 import android.app.Application
 import android.content.ComponentCallbacks2
+import androidx.core.content.FileProvider
 import com.mertcan.colorcanyy.data.EditorHost
+import com.mertcan.colorcanyy.data.Exporter
+import com.mertcan.colorcanyy.data.Gallery
 import com.mertcan.colorcanyy.data.PhotoImporter
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.fakeengine.Editor
@@ -18,14 +21,24 @@ class ColorCanyyApplication : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val importCache by lazy { File(cacheDir, "import") }
+    private val exportCache by lazy { File(cacheDir, "export") }
+    private val shareCache by lazy { File(cacheDir, "share") } // res/xml/share_paths.xml names it too
+
+    private val gallery by lazy { Gallery(contentResolver) }
 
     val editor = EditorHost {
-        importCache.deleteRecursively() // left by a process that was killed while importing
+        // Left by an earlier process. Not in onCreate: an app that reads a shared photo starts this process to get it.
+        listOf(importCache, exportCache, shareCache).forEach { it.deleteRecursively() }
+        gallery.removeUnfinished()
         val memory = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
         Editor.open(filesDir.path, memory.totalMem.toULong())
     }
 
     val importer by lazy { PhotoImporter(contentResolver, importCache, editor) }
+
+    val exporter by lazy {
+        Exporter(scope, editor, gallery, exportCache, shareCache) { FileProvider.getUriForFile(this, "$packageName.share", it) }
+    }
 
     val thumbnails = Thumbnails(editor)
 

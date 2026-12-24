@@ -1,18 +1,25 @@
 package com.mertcan.colorcanyy
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.media.ExifInterface
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.fakeengine.Editor
 import com.mertcan.colorcanyy.fakeengine.EditorException
+import com.mertcan.colorcanyy.fakeengine.ExportFormat
+import com.mertcan.colorcanyy.fakeengine.ExportListener
+import com.mertcan.colorcanyy.fakeengine.ExportMetadata
+import com.mertcan.colorcanyy.fakeengine.ExportSettings
+import com.mertcan.colorcanyy.fakeengine.ExportStage
 import com.mertcan.colorcanyy.fakeengine.PixelImage
 import com.mertcan.colorcanyy.fakeengine.PreviewRequest
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -25,11 +32,22 @@ class EditorContractTest {
     private val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "contract-test")
     private val incoming = File(dir, "incoming")
 
-    private fun open() = Editor.open(dir.path, (4L shl 30).toULong())
+    private val out = File(dir, "out")
+    private val goOn = listener { true }
+
+    private fun open(ramBytes: Long = 4L shl 30) = Editor.open(dir.path, ramBytes.toULong())
+
+    private fun listener(answer: (ExportStage) -> Boolean) = object : ExportListener {
+        override fun onStage(stage: ExportStage) = answer(stage)
+    }
+
+    private fun settings(format: ExportFormat = ExportFormat.JPEG, longEdge: UInt? = null) =
+        ExportSettings(format, 90u, longEdge, ExportMetadata.ALL)
 
     @Before
     fun createFolders() {
         incoming.mkdirs()
+        out.mkdirs()
     }
 
     @After
@@ -114,5 +132,65 @@ class EditorContractTest {
             kept
         }
         open().use { assertEquals(listOf(kept.id), it.photos().map { photo -> photo.id }) }
+    }
+
+    @Test
+    fun eachFormatIsWrittenAsWhatItClaims() = open().use { editor ->
+        val photo = editor.importPhoto(jpeg("trip.jpg", 400, 200)).photo
+        val expected = mapOf(
+            ExportFormat.JPEG to ("trip_colorcanyy.jpg" to "image/jpeg"),
+            ExportFormat.PNG to ("trip_colorcanyy.png" to "image/png"),
+            ExportFormat.WEBP to ("trip_colorcanyy.webp" to "image/webp"),
+        )
+        for ((format, nameAndType) in expected) {
+            val stages = mutableListOf<ExportStage>()
+            val file = editor.exportPhoto(photo.id, settings(format), out.path, listener { stages += it; true })
+            assertEquals(nameAndType, file.fileName to file.mimeType)
+            assertEquals(File(out, file.fileName).path, file.path)
+            val written = BitmapFactory.Options().also { BitmapFactory.decodeFile(file.path, it) }
+            assertEquals(file.mimeType, written.outMimeType)
+            assertEquals(400 to 200, written.outWidth to written.outHeight)
+            assertEquals(listOf(ExportStage.RENDERING, ExportStage.SAVING), stages)
+        }
+        assertEquals(3, out.list()?.size)
+    }
+
+    @Test
+    fun anExportIsScaledDownButNeverUp() = open().use { editor ->
+        val photo = editor.importPhoto(jpeg("portrait.jpg", 800, 400, ExifInterface.ORIENTATION_ROTATE_90)).photo
+        val small = editor.exportPhoto(photo.id, settings(longEdge = 300u), out.path, goOn)
+        assertEquals(150u to 300u, small.width to small.height)
+        val large = editor.exportPhoto(photo.id, settings(longEdge = 5000u), out.path, goOn)
+        assertEquals(400u to 800u, large.width to large.height)
+    }
+
+    @Test
+    fun aCancelledExportWritesNothing() = open().use { editor ->
+        val photo = editor.importPhoto(jpeg("a.jpg")).photo
+        for (stage in ExportStage.entries) {
+            assertThrows(EditorException.Cancelled::class.java) { editor.exportPhoto(photo.id, settings(), out.path, listener { it != stage }) }
+        }
+        assertEquals(0, out.list()?.size)
+    }
+
+    /** What maxExportLongEdge promises, exportPhoto keeps; anything larger is refused before it starts. */
+    @Test
+    fun theSizeLimitIsTheOneExportsUse() {
+        val id = open().use { editor ->
+            val photo = editor.importPhoto(jpeg("large.jpg", 1200, 600)).photo
+            assertNull(editor.maxExportLongEdge(photo.id))
+            photo.id
+        }
+        open(ramBytes = 100L shl 20).use { editor ->
+            val limit = checkNotNull(editor.maxExportLongEdge(id))
+            assertTrue("$limit", limit in 1u..1199u)
+            editor.exportPhoto(id, settings(longEdge = limit), out.path, goOn)
+            var started = false
+            assertThrows(EditorException.OutOfMemory::class.java) {
+                editor.exportPhoto(id, settings(), out.path, listener { started = true; true })
+            }
+            assertFalse(started)
+        }
+        assertEquals(1, out.list()?.size)
     }
 }
