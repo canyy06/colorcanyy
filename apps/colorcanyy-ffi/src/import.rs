@@ -3,9 +3,10 @@
 use crate::{Editor, EditorError, PhotoInfo, catch, limits};
 use lightcraft_codecs::{DecodeOptions, Error, Format};
 use lightcraft_engine::catalog::{Op, PhotoId, Source};
-use lightcraft_engine::develop::{Geometry, Upright};
-use lightcraft_engine::media::SourceLevel;
-use lightcraft_engine::pipeline::upright;
+use lightcraft_engine::develop::{DevelopSettings, Geometry, Upright};
+use lightcraft_engine::media::{SourceLevel, SourceRef};
+use lightcraft_engine::pipeline::{SourceInfo, upright};
+use lightcraft_geom::Homography;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::path::{Component, Path};
@@ -63,9 +64,44 @@ fn single_imported_id(report: &Value) -> Option<u64> {
     imported.first()?.as_u64()
 }
 
+/// The name and the content of the file at `path`.
+pub(crate) fn read_file(path: &str, max_bytes: u64) -> Result<(&str, Vec<u8>), EditorError> {
+    // `Path::file_name` strips trailing slashes, so reject them on the raw string first.
+    if path.ends_with('/') || path.ends_with('\\') {
+        return Err(EditorError::InvalidRequest("import path must name a file".into()));
+    }
+    let src = Path::new(path);
+    if !src.is_absolute() || !matches!(src.components().next_back(), Some(Component::Normal(_))) {
+        return Err(EditorError::InvalidRequest("import path must be an absolute file path".into()));
+    }
+    let Some(name) = src.file_name().and_then(|n| n.to_str()).filter(|n| !n.is_empty()) else {
+        return Err(EditorError::InvalidRequest("import path has no valid file name".into()));
+    };
+    let meta = std::fs::metadata(src).map_err(|e| EditorError::InvalidRequest(format!("cannot read {path}: {e}")))?;
+    if !meta.is_file() {
+        return Err(EditorError::InvalidRequest(format!("{path} is not a regular file")));
+    }
+    if meta.len() > max_bytes {
+        return Err(EditorError::TooLarge(format!("file is {} bytes, limit is {max_bytes}", meta.len())));
+    }
+
+    let mut bytes = Vec::new();
+    std::fs::File::open(src)?.take(max_bytes + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(EditorError::TooLarge(format!("file is over {max_bytes} bytes")));
+    }
+    Ok((name, bytes))
+}
+
 /// Whether the settings name an automatic perspective correction without holding it.
-fn upright_is_open(geometry: &Geometry) -> bool {
+pub(crate) fn upright_is_open(geometry: &Geometry) -> bool {
     !matches!(geometry.upright, Upright::Off | Upright::Guided) && geometry.upright_transform.is_none()
+}
+
+/// The automatic perspective correction `develop` names, worked out on the photo's pixels.
+pub(crate) fn solve_upright(source: SourceRef, info: SourceInfo, develop: &DevelopSettings) -> Result<Option<Homography>, EditorError> {
+    let source = source.load_source().map_err(EditorError::Corrupt)?;
+    Ok(upright::resolve(&source.image, &source.info_or(info), develop).geometry.upright_transform)
 }
 
 impl Editor {
@@ -85,10 +121,7 @@ impl Editor {
         };
         // Decoding takes long: nobody waits for it.
         let found = match source {
-            Some(source) => {
-                let source = source.load_source().map_err(EditorError::Corrupt)?;
-                upright::resolve(&source.image, &source.info_or(info), &develop).geometry.upright_transform
-            }
+            Some(source) => solve_upright(source, info, &develop)?,
             None => None,
         };
         let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
@@ -128,39 +161,14 @@ impl Editor {
     pub fn import_photo(&self, path: String) -> Result<ImportResult, EditorError> {
         catch("Editor::import_photo", || {
             let mut files = self.files.lock().unwrap_or_else(PoisonError::into_inner);
-            // `Path::file_name` strips trailing slashes, so reject them on the raw string first.
-            if path.ends_with('/') || path.ends_with('\\') {
-                return Err(EditorError::InvalidRequest("import path must name a file".into()));
-            }
-            let src = Path::new(&path);
-            if !src.is_absolute() || !matches!(src.components().next_back(), Some(Component::Normal(_))) {
-                return Err(EditorError::InvalidRequest("import path must be an absolute file path".into()));
-            }
-            let Some(name) = src.file_name().and_then(|n| n.to_str()).filter(|n| !n.is_empty()) else {
-                return Err(EditorError::InvalidRequest("import path has no valid file name".into()));
-            };
-            let meta = std::fs::metadata(src).map_err(|e| EditorError::InvalidRequest(format!("cannot read {path}: {e}")))?;
-            if !meta.is_file() {
-                return Err(EditorError::InvalidRequest(format!("{path} is not a regular file")));
-            }
-
-            let max_bytes = limits::max_file_bytes(self.device_ram_bytes);
-            if meta.len() > max_bytes {
-                return Err(EditorError::TooLarge(format!("file is {} bytes, limit is {max_bytes}", meta.len())));
-            }
-
-            let mut bytes = Vec::new();
-            std::fs::File::open(src)?.take(max_bytes + 1).read_to_end(&mut bytes)?;
-            if bytes.len() as u64 > max_bytes {
-                return Err(EditorError::TooLarge(format!("file is over {max_bytes} bytes")));
-            }
+            let (name, bytes) = read_file(&path, limits::max_file_bytes(self.device_ram_bytes))?;
 
             if lightcraft_raw::probe(&bytes).is_none() {
                 match lightcraft_codecs::sniff(&bytes) {
                     Some(fmt) if fmt.not_decodable().is_none() => {}
                     Some(fmt) => return Err(EditorError::Unsupported(format!("{fmt:?} is not supported"))),
                     // A file named as a photo we open, that holds none, is damaged rather than of another kind.
-                    None if has_image_extension(src) => return Err(EditorError::Corrupt("not a readable image".into())),
+                    None if has_image_extension(Path::new(name)) => return Err(EditorError::Corrupt("not a readable image".into())),
                     None => return Err(EditorError::Unsupported("unsupported file format".into())),
                 }
             }
