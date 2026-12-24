@@ -186,6 +186,9 @@ object Screen {
 
     fun tap(x: Int, y: Int) = Finger(x.toFloat(), y.toFloat()).lift()
 
+    /** A row, to its beginning. */
+    fun scrollBack() = nodes().any { it.perform(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT) }
+
     /** Moves the list that scrolls up and down by a page; false at its end. */
     fun scroll(forward: Boolean): Boolean {
         val action = if (forward) AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN else AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP

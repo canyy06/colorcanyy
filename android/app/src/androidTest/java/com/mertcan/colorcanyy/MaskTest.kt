@@ -159,7 +159,7 @@ class MaskTest : EditorOnScreen() {
         assertNull("nothing to adjust yet", Screen.find("Adjust"))
         add("Linear gradient")
         awaitSteps(1)
-        assertTrue(Screen.await("Mask 1, Linear gradient").control().run { checked || selected })
+        Screen.awaitThat("the new one chosen") { true.takeIf { Screen.find("Mask 1, Linear gradient")?.control()?.run { checked || selected } == true } }
         canvas(linearHelp)
         awaitButton("Undo").click()
         awaitMasks(0)
@@ -497,6 +497,8 @@ class MaskTest : EditorOnScreen() {
         combine("Add", "Radial gradient")
         val before = engineMasks().single().parts
         assertNotNull(Screen.await("Subtract: Linear gradient"))
+        // on a narrow screen the first one is out of sight by now
+        Screen.awaitThat("the first part") { Screen.find("Radial gradient") ?: null.also { Screen.scrollBack(); Screen.lookAgain() } }
         Screen.click("Radial gradient")
         Screen.awaitThat("the first part") { true.takeIf { masks.partIndex == 0 } }
         change { viewModel.set(MASK_FEATHER, 90.0) }
