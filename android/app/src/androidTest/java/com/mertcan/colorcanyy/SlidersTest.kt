@@ -381,4 +381,22 @@ class SlidersTest {
             instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
         }
     }
+
+    /** At the edge of the screen Android takes a finger for its back gesture, unless the slider asks for it. */
+    @Test
+    fun theHandleOfASliderAtItsEndIsNotTheBackGesture() {
+        sections = listOf(Section.Grain)
+        open(slider = "Roughness")
+        val bounds = Screen.await("Amount").bounds
+        val handle = Rect(bounds.left, bounds.bottom - 30, bounds.left + (26 * density).toInt(), bounds.bottom - 20)
+        Screen.awaitThat("the slider to keep the back gesture out") {
+            var rects = emptyList<Rect>()
+            scenario!!.onActivity { activity ->
+                val root = activity.window.decorView
+                val views = generateSequence(listOf(root)) { level -> level.filterIsInstance<ViewGroup>().flatMap { it.children }.ifEmpty { null } }.flatten()
+                rects = views.flatMap { it.systemGestureExclusionRects }.toList()
+            }
+            true.takeIf { rects.any { it.contains(handle) } }
+        }
+    }
 }

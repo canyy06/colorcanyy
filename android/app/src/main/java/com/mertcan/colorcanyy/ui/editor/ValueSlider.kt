@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -178,10 +179,9 @@ fun ValueSlider(name: String, control: Control, locale: Locale, actions: SliderA
                     // the screen went away under the finger, as when the phone turns
                     currentActions.endDrag(spec.id)
                 }
-            }
-            .padding(horizontal = Spacing.medium),
+            },
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.medium), horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
             val style = MaterialTheme.typography.labelLarge
             Text(name, Modifier.weight(1f).padding(top = 12.dp), style = style)
             Text(
@@ -200,7 +200,9 @@ private fun ControlSpec.isLandmark(from: Double, to: Double) =
 
 @Composable
 private fun Track(spec: ControlSpec, value: Double, filled: Color, empty: Color) {
-    Canvas(Modifier.fillMaxWidth().height(24.dp)) {
+    // Up to the edges of the screen, where Android would take a finger on the handle for its back gesture. No higher than this:
+    // an app gets no more than 200 dp of an edge.
+    Canvas(Modifier.fillMaxWidth().height(24.dp).systemGestureExclusion().padding(horizontal = Spacing.medium)) {
         fun at(value: Double) = Offset(((value - spec.min) / (spec.max - spec.min)).toFloat() * size.width, size.height / 2)
         drawLine(empty, at(spec.min), at(spec.max), 4.dp.toPx(), StrokeCap.Round)
         drawLine(filled, at(if (spec.signed) 0.0 else spec.min), at(value), 4.dp.toPx(), StrokeCap.Round)
