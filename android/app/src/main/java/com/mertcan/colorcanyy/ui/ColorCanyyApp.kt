@@ -1,59 +1,44 @@
 package com.mertcan.colorcanyy.ui
 
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.mertcan.colorcanyy.R
+import androidx.navigation.navArgument
+import com.mertcan.colorcanyy.ColorCanyyApplication
+import com.mertcan.colorcanyy.ui.editor.EditorScreen
+import com.mertcan.colorcanyy.ui.editor.EditorViewModel
+import com.mertcan.colorcanyy.ui.library.LibraryScreen
+import com.mertcan.colorcanyy.ui.library.LibraryViewModel
+import com.mertcan.colorcanyy.ui.settings.SettingsScreen
 
-private enum class Destination(val route: String, @StringRes val label: Int, @DrawableRes val icon: Int) {
-    Library("library", R.string.nav_library, R.drawable.ic_library),
-    Edit("edit", R.string.nav_edit, R.drawable.ic_edit),
-    Settings("settings", R.string.nav_settings, R.drawable.ic_settings),
-}
+private const val LIBRARY = "library"
+private const val SETTINGS = "settings"
+private const val PHOTO_ID = "photoId"
 
 @Composable
 fun ColorCanyyApp() {
+    val app = LocalContext.current.applicationContext as ColorCanyyApplication
     val navController = rememberNavController()
-    val current by navController.currentBackStackEntryAsState()
+    // named, so that a second tap while the screen is leaving does not close the library too
+    val backToLibrary: () -> Unit = { navController.popBackStack(LIBRARY, inclusive = false) }
 
-    Scaffold(
-        bottomBar = {
-            NavigationBar {
-                Destination.entries.forEach { destination ->
-                    NavigationBarItem(
-                        selected = current?.destination?.route == destination.route,
-                        onClick = {
-                            navController.navigate(destination.route) {
-                                popUpTo(Destination.Library.route) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(painterResource(destination.icon), contentDescription = null) },
-                        label = { Text(stringResource(destination.label)) },
-                    )
-                }
-            }
-        },
-    ) { padding ->
-        NavHost(navController, startDestination = Destination.Library.route, modifier = Modifier.padding(padding)) {
-            composable(Destination.Library.route) { LibraryScreen() }
-            composable(Destination.Edit.route) { EditScreen() }
-            composable(Destination.Settings.route) { SettingsScreen() }
+    NavHost(navController, startDestination = LIBRARY) {
+        composable(LIBRARY) {
+            LibraryScreen(
+                viewModel = viewModel { LibraryViewModel(app.editor, app.importer) },
+                thumbnails = app.thumbnails,
+                onOpenPhoto = { id -> navController.navigate("editor/$id") { launchSingleTop = true } },
+                onOpenSettings = { navController.navigate(SETTINGS) { launchSingleTop = true } },
+            )
         }
+        composable("editor/{$PHOTO_ID}", listOf(navArgument(PHOTO_ID) { type = NavType.LongType })) { entry ->
+            val id = checkNotNull(entry.arguments).getLong(PHOTO_ID).toULong()
+            EditorScreen(viewModel { EditorViewModel(id, app.editor, app.thumbnails) }, onBack = backToLibrary)
+        }
+        composable(SETTINGS) { SettingsScreen(onBack = backToLibrary) }
     }
 }
