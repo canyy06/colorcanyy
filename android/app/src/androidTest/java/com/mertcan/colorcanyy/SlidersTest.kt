@@ -610,6 +610,20 @@ class SlidersTest {
         SystemClock.sleep(500)
         assertTrue("the open one has a check mark too", Screen.await("Shadows").control().bounds.width() < open.width())
     }
+
+    @Test
+    fun aColoredTrackIsSeenFromEndToEnd() {
+        sections = listOf(Section.Mixer)
+        open(slider = "Blue")
+        Screen.await("Blue").click()
+        val slider = scrollTo("Luminance, Blue").bounds
+        val start = contrast(Rect(slider.left + dp(14), slider.bottom - dp(20), slider.left + dp(24), slider.bottom - dp(4)), PANEL)
+        assertTrue("the dark end has $start", start >= 3)
+
+        instrumentation.runOnMainSync { sections = listOf(Section.Grading) }
+        val wheel = wheel().bounds
+        // blue, the darkest of the hues, is at 240 degrees
+        val (x, y) = wheel.centerX() - wheel.width() / 4 to wheel.centerY() + (wheel.width() / 2 * 0.866).toInt()
         val rim = contrast(Rect(x - dp(2), y - dp(2), x + dp(2), y + dp(2)), PANEL)
         assertTrue("the rim has $rim", rim >= 3)
     }

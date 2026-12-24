@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -45,6 +46,7 @@ fun ColorWheel(name: String, hue: Control, saturation: Control, all: Set<String>
     val currentActions by rememberUpdatedState(actions)
     val currentAll by rememberUpdatedState(all)
     val view = LocalView.current
+    val edge = MaterialTheme.colorScheme.outline
     val ids = remember(hueSpec, satSpec) { setOf(hueSpec.id, satSpec.id) }
     val reset = stringResource(R.string.reset)
     val state = stringResource(
@@ -113,6 +115,7 @@ fun ColorWheel(name: String, hue: Control, saturation: Control, all: Set<String>
         // the angle grows against the clock, the gradient with it
         drawCircle(Brush.sweepGradient(Hues.asReversed()))
         drawCircle(Brush.radialGradient(listOf(Color.Gray, Color.Gray.copy(alpha = 0f))))
+        drawCircle(edge, size.minDimension / 2 - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
         drawCircle(Color.White, 2.dp.toPx())
         val puck = center + offset(hue.value to saturation.value) * (size.minDimension / 2 - Edge.toPx())
         drawCircle(Color.White, 9.dp.toPx(), puck)

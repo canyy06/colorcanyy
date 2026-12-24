@@ -225,6 +225,8 @@ private fun Track(spec: ControlSpec, value: Double, filled: Color, empty: Color,
             drawLine(empty, at(spec.min), at(spec.max), 4.dp.toPx(), StrokeCap.Round)
             drawLine(filled, at(if (spec.signed) 0.0 else spec.min), at(value), 4.dp.toPx(), StrokeCap.Round)
         } else {
+            // the edge is seen where a color is as dark as the panel
+            drawLine(empty, at(spec.min), at(spec.max), 8.dp.toPx(), StrokeCap.Round)
             drawLine(Brush.horizontalGradient(colors), at(spec.min), at(spec.max), 6.dp.toPx(), StrokeCap.Round)
             drawCircle(behind, 12.dp.toPx(), at(value)) // keeps the handle apart from a color like its own
         }
