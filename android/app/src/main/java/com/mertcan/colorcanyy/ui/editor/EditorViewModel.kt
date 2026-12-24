@@ -47,9 +47,11 @@ import com.mertcan.colorcanyy.engine.PhotoInfo
 import com.mertcan.colorcanyy.engine.PreviewRequest
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -57,6 +59,9 @@ data class EditorState(
     val photo: PhotoInfo? = null,
     /** The thumbnail until the preview is there. */
     val image: Bitmap? = null,
+    /** The photo before its edits is wanted instead: until it is there the other one stays. */
+    val comparing: Boolean = false,
+    val before: Before? = null,
     /** The preview has been there: loading only makes a new one, for another size. */
     val opened: Boolean = false,
     val loading: Boolean = true,
@@ -88,6 +93,9 @@ data class CropView(
     /** Its slider is held. */
     val straightening: Boolean = false,
 )
+
+/** The photo as it was added, in the crop it has now, or [whole] while the Crop tool shows all of it. */
+class Before(val image: Bitmap, val whole: Boolean)
 
 /** Not a data class: the same words again are a new message. */
 class Done(@StringRes val text: Int)
@@ -152,13 +160,58 @@ class EditorViewModel(
     @Volatile
     private var cropping = false
 
+    private var beforeJob: Job? = null
+
     init {
         viewModelScope.launch { request.filterNotNull().collect { render(it) } }
     }
 
     /** Asks for a preview that fits [width] x [height] pixels. */
     fun fit(width: Int, height: Int) {
-        if (width > 0 && height > 0) request.update { it?.copy(width = width, height = height) ?: Request(width, height) }
+        if (width <= 0 || height <= 0) return
+        val last = request.getAndUpdate { it?.copy(width = width, height = height) ?: Request(width, height) }
+        if (last?.width != width || last.height != height) forgetBefore()
+    }
+
+    /** Shows the photo before its edits until this is turned off or something is edited. The crop stays: the two lie on each other. */
+    fun compare(on: Boolean) {
+        _state.update { it.copy(comparing = on) }
+        if (on) renderBefore()
+    }
+
+    private fun renderBefore() {
+        val size = request.value ?: return
+        if (state.value.before != null || beforeJob?.isActive == true) return
+        val whole = cropping
+        beforeJob = viewModelScope.launch {
+            try {
+                val look = PreviewRequest(photoId, size.width.toUInt(), size.height.toUInt(), draft = false, before = true)
+                val image = if (whole) {
+                    edits.run { editor.call { it.wholePhoto(engineCrop ?: it.crop(photoId), look) } }
+                } else {
+                    edits.awaitEarlier()
+                    editor.call { it.renderPreview(look).toBitmap() }
+                }
+                _state.update { it.copy(before = Before(image, whole)) }
+            } catch (e: EditorException) {
+                _state.update { it.copy(comparing = false, notice = e) }
+            }
+        }
+    }
+
+    /** It is of another size or crop now. */
+    private fun forgetBefore() {
+        beforeJob?.cancel()
+        beforeJob = null
+        _state.update { it.copy(before = null) }
+        if (state.value.comparing) renderBefore()
+    }
+
+    /** What is edited has to be seen. */
+    private fun endCompare() {
+        if (!state.value.comparing && state.value.before == null && beforeJob == null) return
+        _state.update { it.copy(comparing = false) }
+        forgetBefore()
     }
 
     fun retry() = request.update { it?.copy(attempt = it.attempt + 1, draft = false) }
@@ -173,6 +226,7 @@ class EditorViewModel(
         val label = editLabel(values.keys)
         val drag = drag ?: Drag(values.keys.toSet(), state.value.controls).also { drag = it }
         if (drag.controls != values.keys) return false
+        endCompare()
         val moved = engineValues(values, drag.from)
         waiting.incrementAndGet()
         show(moved)
@@ -284,6 +338,7 @@ class EditorViewModel(
     /** Runs a [command] after which any adjustment can be another. */
     private fun replace(@StringRes done: Int?, command: (EditorInterface) -> Unit) {
         endDrag()
+        endCompare()
         replacing.incrementAndGet()
         waiting.incrementAndGet()
         add {
@@ -305,6 +360,7 @@ class EditorViewModel(
     private fun change(values: Map<String, Double>, label: String = editLabel(values.keys)) {
         val now = state.value.controls
         if (drag != null || replacing.get() > 0 || values.keys.any { it !in now } || values.all { (control, value) -> now[control]?.value == value }) return
+        endCompare()
         val changed = engineValues(values, now)
         waiting.incrementAndGet()
         show(changed)
@@ -371,6 +427,7 @@ class EditorViewModel(
         endDrag()
         cropping = open
         if (open) _state.update { it.copy(crop = it.crop ?: CropView()) }
+        forgetBefore()
         preview(draft = false)
     }
 
@@ -386,6 +443,7 @@ class EditorViewModel(
             return false
         }
         val next = change(held.from)
+        endCompare()
         cropDrag = held
         showCrop(next, straightening = edit == CropEdit.Straighten)
         return true
@@ -429,6 +487,7 @@ class EditorViewModel(
     fun autoStraighten() {
         if (cropNow == null || replacing.get() > 0) return
         endDrag()
+        endCompare()
         // the frame stands still until the angle is there
         replacing.incrementAndGet()
         waiting.incrementAndGet()
@@ -496,6 +555,7 @@ class EditorViewModel(
     private fun turnCrop(change: (Crop) -> Crop, turnsImage: Boolean = false, command: (EditorInterface, Crop) -> Unit): Boolean {
         if (cropNow == null || replacing.get() > 0) return false
         endDrag()
+        endCompare()
         val before = cropNow ?: return false
         val after = change(before)
         waiting.incrementAndGet()
@@ -513,13 +573,17 @@ class EditorViewModel(
         _state.update { it.copy(crop = it.crop?.copy(outdated = true)) }
     }
 
+    /** Upright and not mirrored. Used by the edits only: meanwhile the photo has no crop. */
+    private fun EditorInterface.wholePhoto(crop: Crop, size: PreviewRequest) =
+        uncropped(photoId, crop) { renderPreview(size).toBitmap() }.mirrored(crop.flipH, crop.flipV)
+
     /** Shows the photo behind the frame. False when it is not the time for that. */
     private suspend fun renderCrop(request: Request): Boolean = edits.run {
         if (!cropping) return@run false
         val size = PreviewRequest(photoId, request.width.toUInt(), request.height.toUInt(), false)
         val (crop, image) = editor.call { editor ->
             val crop = engineCrop ?: editor.crop(photoId)
-            crop to editor.uncropped(photoId, crop) { editor.renderPreview(size).toBitmap() }.mirrored(crop.flipH, crop.flipV)
+            crop to editor.wholePhoto(crop, size)
         }
         engineCrop = crop
         cropMissed = false

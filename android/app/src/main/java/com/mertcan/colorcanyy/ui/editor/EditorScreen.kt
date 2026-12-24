@@ -3,6 +3,9 @@ package com.mertcan.colorcanyy.ui.editor
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -35,11 +40,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -152,6 +161,14 @@ fun EditorScreen(
                         viewModel.redo()
                         say(redone)
                     }
+                    IconToggleButton(
+                        state.comparing,
+                        {
+                            viewModel.compare(it)
+                            picking = false
+                        },
+                        enabled = state.opened,
+                    ) { Icon(painterResource(R.drawable.ic_compare), stringResource(R.string.compare)) }
                     EditorMenu(state, viewModel)
                     ExportButton(enabled = state.photo != null, startExport)
                 },
@@ -237,7 +254,7 @@ private fun ExportButton(enabled: Boolean, onClick: () -> Unit) {
 }
 
 /** In the top bar, beside the one that exports. */
-private const val OTHER_BUTTONS = 4
+private const val OTHER_BUTTONS = 5
 
 /** The part of the screen that belongs to the photo; messages come up here, clear of the tools. */
 @Composable
@@ -255,18 +272,43 @@ private fun Photo(
         contentAlignment = Alignment.Center,
     ) {
         val (crop, uncropped) = state.crop?.crop to state.crop?.image
+        val hasFrame = crop != null && uncropped != null
+        val before = state.before?.takeIf { state.comparing && it.whole == hasFrame }?.image
         if (crop != null && uncropped != null) {
             CropFrame(
-                uncropped, crop, viewModel.size(crop), guides, moving = state.crop?.straightening == true,
+                before ?: uncropped, crop, viewModel.size(crop), guides, moving = state.crop?.straightening == true,
                 onMove = { gesture, change -> viewModel.moveCrop(CropEdit.Frame, gesture, change) }, onEnd = { viewModel.endCrop(CropEdit.Frame) }, Modifier.fillMaxSize(),
             )
         } else state.image?.let {
-            Image(it.asImageBitmap(), state.photo?.fileName, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            Image((before ?: it).asImageBitmap(), state.photo?.fileName, Modifier.fillMaxSize().comparedWhileHeld(viewModel), contentScale = ContentScale.Fit)
             if (onPick != null) PointPicker(it, onPick, Modifier.fillMaxSize())
         }
         if (state.loading && !state.opened) Loading(isRaw = state.photo?.isRaw == true)
-        if (state.loading && state.opened) Refreshing(Modifier.align(Alignment.TopCenter))
+        if ((state.loading && state.opened) || (state.comparing && before == null)) Refreshing(Modifier.align(Alignment.TopCenter))
+        if (before != null) PhotoNote(stringResource(R.string.before), Modifier.align(Alignment.TopStart), announced = true)
         SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/** For as long as a finger rests on the photo. The button in the top bar does the same for good, and stays as it is. */
+@Composable
+private fun Modifier.comparedWhileHeld(viewModel: EditorViewModel): Modifier {
+    val haptics = LocalHapticFeedback.current
+    return pointerInput(viewModel) {
+        awaitEachGesture {
+            val finger = awaitFirstDown()
+            if (awaitLongPressOrCancellation(finger.id) == null || viewModel.state.value.comparing) return@awaitEachGesture
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            viewModel.compare(true)
+            try {
+                do {
+                    val event = awaitPointerEvent()
+                    event.changes.forEach { it.consume() }
+                } while (event.changes.any { it.pressed })
+            } finally {
+                viewModel.compare(false)
+            }
+        }
     }
 }
 

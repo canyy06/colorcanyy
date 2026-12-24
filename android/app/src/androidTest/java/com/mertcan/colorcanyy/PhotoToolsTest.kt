@@ -3,6 +3,7 @@ package com.mertcan.colorcanyy
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
@@ -15,6 +16,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.data.Crop
+import com.mertcan.colorcanyy.data.CropEdit
+import com.mertcan.colorcanyy.data.CropRect
 import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.Exporter
@@ -24,6 +27,7 @@ import com.mertcan.colorcanyy.data.TEMPERATURE
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.data.crop
 import com.mertcan.colorcanyy.data.history
+import com.mertcan.colorcanyy.data.setCrop
 import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.ui.editor.EditorScreen
@@ -85,7 +89,6 @@ class PhotoToolsTest {
         scenario = ActivityScenario.launch(MainActivity::class.java)
         viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits)
         show()
-        Screen.awaitThat("the photo") { true.takeIf { viewModel.state.value.opened } }
     }
 
     private fun show(textSize: Float = 1f) {
@@ -97,6 +100,8 @@ class PhotoToolsTest {
                 }
             }
         }
+        // it asks for the photo once it has been drawn: a button pressed before belongs to the last one
+        Screen.awaitThat("the photo") { true.takeIf { viewModel.state.value.opened } }
     }
 
     private fun value(control: String) = engine.sliders(id).getValue(control).value
@@ -263,6 +268,87 @@ class PhotoToolsTest {
         assertEquals(2, steps())
     }
 
+    private fun Bitmap.middle(part: Float = 0.25f) = getPixel((width * part).toInt(), height / 2)
+    private fun awaitBefore(whole: Boolean = false) =
+        Screen.awaitThat("the photo before") { viewModel.state.value.run { before?.takeIf { comparing && it.whole == whole }?.image } }
+
+    @Test
+    fun theButtonShowsThePhotoBeforeUntilAnEdit() {
+        open(Section.Light)
+        val added = viewModel.state.value.image!!.middle()
+        set("light.exposure", 2.0)
+        Screen.awaitThat("the brighter photo") { true.takeIf { Color.green(viewModel.state.value.image!!.middle()) > Color.green(added) + 30 } }
+        assertNull(Screen.find("Before"))
+        awaitButton("Before and after").click()
+        assertEquals(added, awaitBefore().middle())
+        assertTrue(Screen.await("Before").live)
+        assertEquals("looking is no edit", 1, steps())
+        awaitButton("Before and after").click()
+        Screen.awaitGone("Before")
+        assertTrue(!viewModel.state.value.comparing)
+        // an edit has to be seen
+        awaitButton("Before and after").click()
+        Screen.await("Before")
+        set("light.contrast", 10.0)
+        Screen.awaitGone("Before")
+        assertTrue(!viewModel.state.value.comparing)
+    }
+
+    @Test
+    fun aFingerThatRestsOnThePhotoShowsItBefore() {
+        open(Section.Light)
+        set("light.exposure", 2.0)
+        val photo = photoIn("photo.png")
+        val finger = Screen.Finger(photo.centerX(), photo.centerY())
+        Screen.await("Before")
+        finger.lift()
+        Screen.awaitGone("Before")
+        // with the button on it stays
+        awaitButton("Before and after").click()
+        Screen.await("Before")
+        Screen.Finger(photo.centerX(), photo.centerY()).apply {
+            SystemClock.sleep(700)
+            lift()
+        }
+        SystemClock.sleep(200)
+        assertNotNull(Screen.find("Before"))
+        assertEquals(1, steps())
+    }
+
+    @Test
+    fun thePhotoBeforeKeepsTheCrop() {
+        open(Section.Light) { engine.setCrop(id, Crop(CropRect(0.5, 0.0, 1.0, 1.0), flipH = true), CropEdit.Frame) }
+        set("light.exposure", 1.0)
+        awaitButton("Before and after").click()
+        val before = awaitBefore()
+        assertEquals(0.75, before.width.toDouble() / before.height, 0.02)
+        assertTrue("the cold half", Color.blue(before.middle()) > Color.red(before.middle()))
+        // the screen gets another size
+        instrumentation.runOnMainSync { viewModel.fit(150, 100) }
+        Screen.awaitThat("the smaller one") { true.takeIf { awaitBefore().height == 100 } }
+
+        // behind the frame there is all of it
+        Screen.await("Crop").click()
+        Screen.await("Crop frame")
+        val whole = awaitBefore(whole = true)
+        assertEquals(1.5, whole.width.toDouble() / whole.height, 0.02)
+        Screen.await("Before")
+        // the frame is dragged there: a finger does not compare
+        awaitButton("Before and after").click()
+        Screen.awaitGone("Before")
+        val frame = Screen.await("Crop frame").bounds
+        Screen.Finger(frame.exactCenterX(), frame.exactCenterY()).apply {
+            SystemClock.sleep(700)
+            assertTrue(!viewModel.state.value.comparing)
+            lift()
+        }
+        awaitButton("Before and after").click()
+        Screen.await("Before")
+        Screen.await("1:1").click()
+        Screen.awaitGone("Before")
+        assertEquals(3, steps())
+    }
+
     @Test
     fun everyButtonInTheTopBarFitsWithLargeText() {
         open(Section.Light)
@@ -272,7 +358,7 @@ class PhotoToolsTest {
             show(size)
             Screen.awaitThat("buttons side by side with text of $size") {
                 Screen.lookAgain()
-                val buttons = listOf("Back", "Undo", "Redo", "More options", "Export").map { Screen.find(it)?.control()?.bounds ?: return@awaitThat null }
+                val buttons = listOf("Back", "Undo", "Redo", "Before and after", "More options", "Export").map { Screen.find(it)?.control()?.bounds ?: return@awaitThat null }
                 true.takeIf {
                     buttons.zipWithNext().all { (a, b) -> a.right <= b.left + 1 } &&
                         buttons.all { it.left >= 0 && it.right <= metrics.widthPixels && it.width() >= 40 * metrics.density }

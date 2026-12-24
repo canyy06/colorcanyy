@@ -115,6 +115,8 @@
     <string name="redo">Yinele</string>
     <string name="undone">Geri alındı</string>
     <string name="redone">Yinelendi</string>
+    <string name="compare">Önce ve sonra</string>
+    <string name="before">Önce</string>
     <string name="copy_settings">Ayarları kopyala</string>
     <string name="paste_settings">Ayarları yapıştır</string>
     <string name="history">Geçmiş</string>
