@@ -121,6 +121,26 @@
     <string name="value_invalid">Type a number from %1$s to %2$s</string>
     <string name="change_sign">Change sign</string>
 
+    <string name="menu_more">More options</string>
+    <string name="copy_settings">Copy settings</string>
+    <string name="paste_settings">Paste settings</string>
+    <string name="history">History</string>
+    <string name="reset_all">Reset all</string>
+    <string name="favorite_add">Add to favorites</string>
+    <string name="favorite_remove">Remove from favorites</string>
+    <string name="copy_title">Choose what to copy</string>
+    <string name="copy">Copy</string>
+    <string name="copy_done">Settings copied</string>
+    <string name="paste_done">Settings pasted</string>
+    <string name="reset_all_question">Reset all edits of this photo?</string>
+    <string name="reset_all_explanation">You can go back to them in History.</string>
+    <string name="reset_all_done">All edits reset</string>
+    <string name="favorite_added">Added to favorites</string>
+    <string name="favorite_removed">Removed from favorites</string>
+    <string name="history_empty">No edits yet.</string>
+    <string name="history_original">Original</string>
+    <string name="history_edit">Edit</string>
+
     <string name="tool_light">Light</string>
     <string name="tool_color">Color</string>
     <string name="tool_effects">Effects</string>

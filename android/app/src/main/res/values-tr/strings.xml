@@ -110,6 +110,26 @@
     <string name="value_invalid">%1$s ile %2$s arasında bir sayı yaz</string>
     <string name="change_sign">İşareti değiştir</string>
 
+    <string name="menu_more">Diğer seçenekler</string>
+    <string name="copy_settings">Ayarları kopyala</string>
+    <string name="paste_settings">Ayarları yapıştır</string>
+    <string name="history">Geçmiş</string>
+    <string name="reset_all">Tümünü sıfırla</string>
+    <string name="favorite_add">Favorilere ekle</string>
+    <string name="favorite_remove">Favorilerden çıkar</string>
+    <string name="copy_title">Kopyalanacakları seç</string>
+    <string name="copy">Kopyala</string>
+    <string name="copy_done">Ayarlar kopyalandı</string>
+    <string name="paste_done">Ayarlar yapıştırıldı</string>
+    <string name="reset_all_question">Bu fotoğrafın tüm düzenlemeleri sıfırlansın mı?</string>
+    <string name="reset_all_explanation">Geçmiş\'ten geri dönebilirsin.</string>
+    <string name="reset_all_done">Tüm düzenlemeler sıfırlandı</string>
+    <string name="favorite_added">Favorilere eklendi</string>
+    <string name="favorite_removed">Favorilerden çıkarıldı</string>
+    <string name="history_empty">Henüz düzenleme yok.</string>
+    <string name="history_original">Orijinal</string>
+    <string name="history_edit">Düzenleme</string>
+
     <string name="tool_light">Işık</string>
     <string name="tool_color">Renk</string>
     <string name="tool_effects">Efektler</string>

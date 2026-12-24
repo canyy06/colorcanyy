@@ -18,7 +18,7 @@ fun engineControls(control: String) = if (control == BRIGHTNESS) listOf(LIGHTS, 
 fun Map<String, Control>.withBrightness(): Map<String, Control> {
     val lights = this[LIGHTS] ?: return this
     val darks = this[DARKS] ?: return this
-    val spec = lights.spec.copy(id = BRIGHTNESS, label = "Brightness")
+    val spec = lights.spec.copy(id = BRIGHTNESS)
     return this + (BRIGHTNESS to Control(spec, average(lights.value, darks.value, spec.step)))
 }
 

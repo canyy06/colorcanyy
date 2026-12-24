@@ -15,6 +15,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /** Holds what the whole app shares: there is one editor for as long as the process lives. */
@@ -36,6 +37,9 @@ class ColorCanyyApplication : Application() {
     }
 
     val edits = EditQueue(scope)
+
+    /** The engine has settings to paste. */
+    val copied = MutableStateFlow(false)
 
     val importer by lazy { PhotoImporter(contentResolver, importCache, editor) }
 

@@ -11,7 +11,6 @@ import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.PhotoImporter
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.data.controls
-import com.mertcan.colorcanyy.data.resetControl
 import com.mertcan.colorcanyy.data.setControl
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.engine.EditorException
@@ -426,7 +425,7 @@ class EditingTest {
         thumbnails.clear()
         engine.setControl(id, EXPOSURE, 3.0)
         thumbnails.load(old)
-        engine.resetControl(id, EXPOSURE)
+        engine.setControl(id, EXPOSURE, 0.0)
         assertEquals(old.revision, engine.photo(id).revision)
         assertEquals(plain, thumbnails.load(engine.photo(id)).getPixel(5, 5))
     }

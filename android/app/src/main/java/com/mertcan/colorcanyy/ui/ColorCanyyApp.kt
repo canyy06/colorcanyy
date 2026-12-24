@@ -47,7 +47,7 @@ fun ColorCanyyApp() {
         composable("editor/{$PHOTO_ID}", listOf(navArgument(PHOTO_ID) { type = NavType.LongType })) { entry ->
             val id = checkNotNull(entry.arguments).getLong(PHOTO_ID).toULong()
             EditorScreen(
-                viewModel = viewModel { EditorViewModel(id, app.editor, app.thumbnails, app.edits) },
+                viewModel = viewModel { EditorViewModel(id, app.editor, app.thumbnails, app.edits, app.copied) },
                 exportViewModel = viewModel { ExportViewModel(id, app.editor, app.exporter) },
                 sections = sections,
                 onSections = { sections = it },

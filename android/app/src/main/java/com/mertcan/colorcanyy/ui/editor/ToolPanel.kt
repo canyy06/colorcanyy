@@ -158,7 +158,7 @@ fun ToolPanel(
 
 /** The name that also says which of the sliders with this name it is. */
 @Composable
-private fun fullName(slider: SliderEntry, group: SliderGroup): String {
+internal fun fullName(slider: SliderEntry, group: SliderGroup): String {
     val name = stringResource(slider.name)
     return group.title?.let { "$name, ${stringResource(it)}" } ?: name
 }

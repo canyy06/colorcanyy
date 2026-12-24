@@ -1,20 +1,28 @@
 package com.mertcan.colorcanyy.ui.editor
 
 import android.graphics.Bitmap
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.mertcan.colorcanyy.data.BRIGHTNESS
+import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.Control
 import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
+import com.mertcan.colorcanyy.data.History
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.data.beginDrag
 import com.mertcan.colorcanyy.data.controls
+import com.mertcan.colorcanyy.data.copySettings
+import com.mertcan.colorcanyy.data.editLabel
 import com.mertcan.colorcanyy.data.endDrag
 import com.mertcan.colorcanyy.data.engineControls
 import com.mertcan.colorcanyy.data.engineValues
-import com.mertcan.colorcanyy.data.resetControl
+import com.mertcan.colorcanyy.data.history
+import com.mertcan.colorcanyy.data.pasteSettings
+import com.mertcan.colorcanyy.data.resetAll
+import com.mertcan.colorcanyy.data.restoreStep
 import com.mertcan.colorcanyy.data.setControls
+import com.mertcan.colorcanyy.data.setFavorite
 import com.mertcan.colorcanyy.data.toBitmap
 import com.mertcan.colorcanyy.data.withBrightness
 import com.mertcan.colorcanyy.engine.EditorException
@@ -43,7 +51,12 @@ data class EditorState(
     val controls: Map<String, Control> = emptyMap(),
     /** An edit went wrong, to be told once. */
     val notice: EditorException? = null,
+    /** Something was done that does not show in the photo, to be told once. */
+    val done: Done? = null,
 )
+
+/** Not a data class: the same words again are a new message. */
+class Done(@StringRes val text: Int)
 
 /** The open photo: its preview and its adjustments. The functions are called on the UI thread. */
 class EditorViewModel(
@@ -51,6 +64,8 @@ class EditorViewModel(
     private val editor: EditorHost,
     private val thumbnails: Thumbnails,
     private val edits: EditQueue,
+    /** The engine has copied settings: from any photo, until the app ends. */
+    private val copied: MutableStateFlow<Boolean> = MutableStateFlow(false),
 ) : ViewModel() {
     /** [edit] counts the edits, so that each asks for a new preview. */
     private data class Request(val width: Int, val height: Int, val attempt: Int = 0, val edit: Int = 0, val draft: Boolean = false)
@@ -68,6 +83,7 @@ class EditorViewModel(
 
     private val _state = MutableStateFlow(EditorState())
     val state = _state.asStateFlow()
+    val canPaste = copied.asStateFlow()
 
     /** Holds only the newest request, and one coroutine works on it: requests that come in during a render replace each other. */
     private val request = MutableStateFlow<Request?>(null)
@@ -97,7 +113,8 @@ class EditorViewModel(
      * the other sliders stand still: false.
      */
     fun drag(values: Map<String, Double>): Boolean {
-        val label = values.keys.map { state.value.controls[it]?.spec?.label ?: return false }.joinToString()
+        if (values.keys.any { it !in state.value.controls }) return false
+        val label = editLabel(values.keys)
         val drag = drag ?: Drag(values.keys.toSet(), state.value.controls).also { drag = it }
         if (drag.controls != values.keys) return false
         val moved = engineValues(values, drag.from)
@@ -150,28 +167,80 @@ class EditorViewModel(
     fun reset(controls: Set<String>): Boolean {
         if (drag != null) return false
         val defaults = controls.associateWith { state.value.controls[it]?.spec?.default ?: return false }
-        val only = controls.singleOrNull()?.takeIf { it != BRIGHTNESS }
-        change(defaults) { editor, values -> if (only != null) editor.resetControl(photoId, only) else editor.setControls(photoId, values) }
+        change(defaults, editLabel(controls, reset = true))
         return true
     }
 
     fun reset(control: String) = reset(setOf(control))
+
+    /** Keeps the settings in [groups] for [paste], here or on another photo. */
+    fun copy(groups: Set<CopyGroup>) = tell(R.string.copy_done) { editor ->
+        editor.copySettings(photoId, groups.map { it.id })
+        copied.value = true
+    }
+
+    fun paste() = replace(R.string.paste_done) { it.pasteSettings(photoId) }
+
+    fun resetAll() = replace(R.string.reset_all_done) { it.resetAll(photoId) }
+
+    /** Goes to a step of [history]. */
+    fun restore(step: Int) = replace(null) { it.restoreStep(photoId, step) }
+
+    fun setFavorite(favorite: Boolean) = tell(if (favorite) R.string.favorite_added else R.string.favorite_removed) { editor ->
+        editor.setFavorite(photoId, favorite)
+        val photo = editor.photo(photoId)
+        _state.update { it.copy(photo = photo) }
+    }
+
+    /** With every edit made before this call. Null when it could not be read, which is told as a notice. */
+    suspend fun history(): History? {
+        edits.awaitEarlier()
+        var history: History? = null
+        attempt { history = it.history(photoId) }
+        return history
+    }
+
+    fun doneShown(done: Done) = _state.update { if (it.done == done) it.copy(done = null) else it }
+
+    /** Runs a [command] that leaves the adjustments as they are. */
+    private fun tell(@StringRes done: Int, command: (EditorInterface) -> Unit) {
+        endDrag()
+        edits.add { if (attempt(command) == null) _state.update { it.copy(done = Done(done)) } }
+    }
+
+    /** Runs a [command] after which any adjustment can be another. */
+    private fun replace(@StringRes done: Int?, command: (EditorInterface) -> Unit) {
+        endDrag()
+        waiting.incrementAndGet()
+        add {
+            if (attempt(command) == null && done != null) _state.update { it.copy(done = Done(done)) }
+            settle(reload = true)
+        }
+    }
 
     fun noticeShown(notice: EditorException) = _state.update { if (it.notice == notice) it.copy(notice = null) else it }
 
     /** The photo was left with a finger still on a slider. */
     override fun onCleared() = endDrag()
 
-    private fun change(
-        values: Map<String, Double>,
-        command: (EditorInterface, Map<String, Double>) -> Unit = { editor, changed -> editor.setControls(photoId, changed) },
-    ) {
+    private fun change(values: Map<String, Double>, label: String = editLabel(values.keys)) {
         val now = state.value.controls
         if (drag != null || values.keys.any { it !in now } || values.all { (control, value) -> now[control]?.value == value }) return
         val changed = engineValues(values, now)
         waiting.incrementAndGet()
         show(changed)
-        add { settle(reload = attempt { command(it, changed) } != null) }
+        add {
+            val failure = attempt {
+                // a drag of one move: only a drag can have a label
+                val drag = it.beginDrag(photoId, label)
+                try {
+                    it.setControls(photoId, changed, drag)
+                } finally {
+                    it.endDrag(photoId)
+                }
+            }
+            settle(reload = failure != null)
+        }
     }
 
     private fun add(edit: suspend () -> Unit) = edits.add {

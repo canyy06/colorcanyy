@@ -11,8 +11,6 @@ import org.json.JSONObject
 /** One of the engine's adjustments, with the numbers its slider goes by. */
 data class ControlSpec(
     val id: String,
-    /** The engine's English name, for the photo's history. */
-    val label: String,
     val min: Double,
     val max: Double,
     val default: Double,
@@ -56,7 +54,6 @@ fun EditorInterface.controls(photoId: ULong): Map<String, Control> {
     return (0 until list.length()).map(list::getJSONObject).associate {
         val spec = ControlSpec(
             id = it.getString("id"),
-            label = it.getString("label"),
             min = it.getDouble("min"),
             max = it.getDouble("max"),
             default = it.getDouble("default"),
@@ -83,6 +80,20 @@ fun EditorInterface.setControls(photoId: ULong, values: Map<String, Double>, dra
 
 fun EditorInterface.setControl(photoId: ULong, id: String, value: Double) = setControls(photoId, mapOf(id to value))
 
-fun EditorInterface.resetControl(photoId: ULong, id: String) {
-    execute(photoId, "develop.resetControl", JSONObject().put("control", id).toString())
+/** Copies the settings in [groups], for [pasteSettings]. The engine keeps them until the app ends. */
+fun EditorInterface.copySettings(photoId: ULong, groups: List<String>) {
+    execute(photoId, "develop.copy", JSONObject().put("groups", JSONArray(groups)).toString())
+}
+
+fun EditorInterface.pasteSettings(photoId: ULong) {
+    execute(photoId, "develop.paste", "{}")
+}
+
+fun EditorInterface.resetAll(photoId: ULong) {
+    execute(photoId, "develop.reset", "{}")
+}
+
+/** The engine's "pick" flag is the app's favorite. */
+fun EditorInterface.setFavorite(photoId: ULong, favorite: Boolean) {
+    execute(photoId, "photo.flag", JSONObject().put("flag", if (favorite) "pick" else "none").toString())
 }

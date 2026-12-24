@@ -1,5 +1,6 @@
 package com.mertcan.colorcanyy
 
+import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.graphics.Rect
 import android.os.Bundle
@@ -47,6 +48,7 @@ object Screen {
         )
 
         val editable get() = info.isEditable
+        val checkable get() = info.isCheckable
         val selected get() = info.isSelected
         /** Asked again: Android's copy of the node can be from before the focus came. */
         val focused get() = info.refresh() && info.isFocused
@@ -169,6 +171,8 @@ object Screen {
     }
 
     fun find(text: String): Node? = nodes().firstOrNull { node -> node.texts.any { it == text } }
+
+    fun back() = InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
 
     fun await(text: String): Node = awaitThat("\"$text\"") { find(text) }
 

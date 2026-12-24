@@ -7,7 +7,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.data.ControlSpec
 import com.mertcan.colorcanyy.data.controls
-import com.mertcan.colorcanyy.data.resetControl
 import com.mertcan.colorcanyy.data.setControl
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.engine.PixelImage
@@ -56,6 +55,7 @@ class PreviewBenchmark {
         )
         fun ControlSpec.at(share: Double) = snap(default + (max - default) * share)
         fun set(control: String, share: Double) = editor.setControl(id, control, controls.getValue(control).at(share))
+        fun reset(control: String) = editor.setControl(id, control, controls.getValue(control).default)
         fun curve(points: String) = editor.execute(id, "develop.curve", """{"channel":"master","points":$points}""")
         fun treatment(bw: Boolean) = editor.execute(id, "develop.treatment", """{"bw":$bw}""")
 
@@ -63,11 +63,11 @@ class PreviewBenchmark {
         val exposure = { round: Int -> set("light.exposure", (round + 1) / 50.0) }
         val cases = controls.keys.filter { control -> shown.any(control::startsWith) }.map { control ->
             val needed = needs.entries.firstOrNull { control.startsWith(it.key) }?.value?.takeIf { it != control }
-            Case(control, { needed?.let { set(it, 0.5) } }, { listOfNotNull(control, needed).forEach { editor.resetControl(id, it) } }) {
+            Case(control, { needed?.let { set(it, 0.5) } }, { listOfNotNull(control, needed).forEach { reset(it) } }) {
                 set(control, 0.4 + it % 5 * 0.05)
             }
         } + listOf(
-            Case("nothing but a little exposure", after = { editor.resetControl(id, "light.exposure") }, move = exposure),
+            Case("nothing but a little exposure", after = { reset("light.exposure") }, move = exposure),
             Case("black and white", { treatment(true) }, { treatment(false) }, exposure),
             Case("point curve", { curve("[[0,0],[0.25,0.2],[0.75,0.8],[1,1]]") }, { curve("[[0,0],[1,1]]") }, exposure),
         )
@@ -83,7 +83,7 @@ class PreviewBenchmark {
                 if (round >= 2) times.getValue(case.label) += time / 1e6
             }
             case.after()
-            editor.resetControl(id, "light.exposure")
+            reset("light.exposure")
         }
 
         run(cases.first(), 40) // decodes the photo and warms the runtime up

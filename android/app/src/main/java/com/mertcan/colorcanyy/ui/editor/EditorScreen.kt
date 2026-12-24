@@ -107,12 +107,26 @@ fun EditorScreen(
         }
     }
 
+    state.done?.let { done ->
+        val message = stringResource(done.text)
+        LaunchedEffect(done) {
+            try {
+                snackbars.showSnackbar(message)
+            } finally {
+                viewModel.doneShown(done)
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {},
                 navigationIcon = { IconAction(R.drawable.ic_arrow_back, R.string.back, onClick = onBack) },
-                actions = { TextButton(startExport, enabled = state.photo != null) { Text(stringResource(R.string.export)) } },
+                actions = {
+                    EditorMenu(state, viewModel)
+                    TextButton(startExport, enabled = state.photo != null) { Text(stringResource(R.string.export)) }
+                },
             )
         },
         // also behind the system's buttons, next to the panel

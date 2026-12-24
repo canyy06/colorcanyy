@@ -21,8 +21,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class DevelopTest {
     private val turkish = Locale.forLanguageTag("tr")
-    private val exposure = ControlSpec("light.exposure", "Exposure", -5.0, 5.0, 0.0, 0.01, 2)
-    private val radius = ControlSpec("detail.sharpenRadius", "Radius", 0.5, 3.0, 1.0, 0.1, 1)
+    private val exposure = ControlSpec("light.exposure", -5.0, 5.0, 0.0, 0.01, 2)
+    private val radius = ControlSpec("detail.sharpenRadius", 0.5, 3.0, 1.0, 0.1, 1)
 
     @Test
     fun valuesAreWrittenTheWayTheLanguageDoes() {
