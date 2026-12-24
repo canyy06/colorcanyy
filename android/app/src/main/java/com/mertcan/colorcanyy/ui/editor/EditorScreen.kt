@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
@@ -142,8 +143,17 @@ fun EditorScreen(
                 title = {},
                 navigationIcon = { IconAction(R.drawable.ic_arrow_back, R.string.back, onClick = onBack) },
                 actions = {
+                    val (undone, redone) = stringResource(R.string.undone) to stringResource(R.string.redone)
+                    IconAction(R.drawable.ic_undo, R.string.undo, enabled = state.canUndo) {
+                        viewModel.undo()
+                        say(undone)
+                    }
+                    IconAction(R.drawable.ic_redo, R.string.redo, enabled = state.canRedo) {
+                        viewModel.redo()
+                        say(redone)
+                    }
                     EditorMenu(state, viewModel)
-                    TextButton(startExport, enabled = state.photo != null) { Text(stringResource(R.string.export)) }
+                    ExportButton(enabled = state.photo != null, startExport)
                 },
             )
         },
@@ -216,6 +226,18 @@ fun EditorScreen(
     state.photo?.let { ExportHost(it, exportViewModel, open = exporting, snackbars, onClose = { exporting = false }) }
     state.error?.let { ErrorDialog(it, onRetry = viewModel::retry, onBack = onBack) }
 }
+
+/** A word, or an icon where there is no room for it beside the other buttons: with large text on a narrow phone. */
+@Composable
+private fun ExportButton(enabled: Boolean, onClick: () -> Unit) {
+    val text = stringResource(R.string.export)
+    val measured = rememberTextMeasurer().measure(text, MaterialTheme.typography.labelLarge, softWrap = false).size.width
+    val (needed, width) = with(LocalDensity.current) { measured.toDp() + 24.dp to LocalWindowInfo.current.containerSize.width.toDp() }
+    if (needed <= width - 8.dp - 48.dp * OTHER_BUTTONS) TextButton(onClick, enabled = enabled) { Text(text) } else IconAction(R.drawable.ic_file_export, R.string.export, enabled, onClick)
+}
+
+/** In the top bar, beside the one that exports. */
+private const val OTHER_BUTTONS = 4
 
 /** The part of the screen that belongs to the photo; messages come up here, clear of the tools. */
 @Composable

@@ -111,6 +111,10 @@
     <string name="change_sign">İşareti değiştir</string>
 
     <string name="menu_more">Diğer seçenekler</string>
+    <string name="undo">Geri al</string>
+    <string name="redo">Yinele</string>
+    <string name="undone">Geri alındı</string>
+    <string name="redone">Yinelendi</string>
     <string name="copy_settings">Ayarları kopyala</string>
     <string name="paste_settings">Ayarları yapıştır</string>
     <string name="history">Geçmiş</string>

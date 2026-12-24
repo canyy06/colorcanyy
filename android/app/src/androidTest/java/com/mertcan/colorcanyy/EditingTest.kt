@@ -29,6 +29,7 @@ import com.mertcan.colorcanyy.ui.library.LibraryViewModel
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,6 +47,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
+private const val CONTROLS = "controls()"
 private const val EXPOSURE = "light.exposure"
 private const val CONTRAST = "light.contrast"
 private const val HUE = "grading.shadows.hue"
@@ -62,7 +64,7 @@ class EditingTest {
     private val calls = CopyOnWriteArrayList<String>()
     private val requests = CopyOnWriteArrayList<PreviewRequest>()
 
-    /** Runs before the engine gets a command, to make it fail. */
+    /** Runs before the engine gets a command, or is asked for the [CONTROLS], to make it fail. */
     @Volatile
     private var before: (command: String) -> Unit = {}
 
@@ -79,6 +81,8 @@ class EditingTest {
                 calls += command
                 return engine.execute(photoId, command, paramsJson)
             }
+
+            override fun controls(photoId: ULong) = before(CONTROLS).let { engine.controls(photoId) }
 
             override fun photo(photoId: ULong) = beforePhoto().let { engine.photo(photoId) }
 
@@ -119,7 +123,11 @@ class EditingTest {
     }
 
     private fun EditorViewModel.awaitState(what: String, condition: (EditorState) -> Boolean): EditorState =
-        Screen.awaitThat(what) { state.value.takeIf(condition) }
+        try {
+            Screen.awaitThat(what) { state.value.takeIf(condition) }
+        } catch (e: IllegalStateException) {
+            throw IllegalStateException("$what: ${state.value.copy(controls = emptyMap())}, ${state.value.controls.size} controls", e)
+        }
 
     private fun EditorState.shown(control: String) = controls.getValue(control).value
 
@@ -444,7 +452,7 @@ class EditingTest {
         val (reading, go) = CountDownLatch(1) to CountDownLatch(1)
         before = {
             if (it == "develop.set") throw EditorException.Internal("no")
-            if (it == "develop.controls") {
+            if (it == CONTROLS) {
                 reading.countDown()
                 go.await()
             }
@@ -453,7 +461,7 @@ class EditingTest {
             viewModel.drag(EXPOSURE, 2.0)
             viewModel.endDrag()
         }
-        reading.await()
+        assertTrue(reading.await(8, TimeUnit.SECONDS))
         before = {}
         onUi { viewModel.set(CONTRAST, 20.0) }
         go.countDown()

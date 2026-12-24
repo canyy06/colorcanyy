@@ -27,6 +27,7 @@ import com.mertcan.colorcanyy.data.levelAngle
 import com.mertcan.colorcanyy.data.mirrored
 import com.mertcan.colorcanyy.data.pasteSettings
 import com.mertcan.colorcanyy.data.pickNeutral
+import com.mertcan.colorcanyy.data.redo
 import com.mertcan.colorcanyy.data.resetAll
 import com.mertcan.colorcanyy.data.resetCrop
 import com.mertcan.colorcanyy.data.restoreStep
@@ -38,6 +39,7 @@ import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.data.toBitmap
 import com.mertcan.colorcanyy.data.turned
 import com.mertcan.colorcanyy.data.uncropped
+import com.mertcan.colorcanyy.data.undo
 import com.mertcan.colorcanyy.data.withBrightness
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.EditorInterface
@@ -63,6 +65,9 @@ data class EditorState(
     val gone: Boolean = false,
     /** The adjustments by their id, empty until the photo is there. A drag shows here before the engine has it. */
     val controls: Map<String, Control> = emptyMap(),
+    /** The photo's history has a step before this one, or after it. */
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
     /** An edit went wrong, to be told once. */
     val notice: EditorException? = null,
     /** Something was done that does not show in the photo, to be told once. */
@@ -241,6 +246,11 @@ class EditorViewModel(
 
     fun resetAll() = replace(R.string.reset_all_done) { it.resetAll(photoId) }
 
+    /** What is held is a step first, and that one is undone. */
+    fun undo() = replace(null) { it.undo(photoId) }
+
+    fun redo() = replace(null) { it.redo(photoId) }
+
     /** Goes to a step of [history]. */
     fun restore(step: Int) = replace(null) { it.restoreStep(photoId, step) }
 
@@ -339,14 +349,14 @@ class EditorViewModel(
     private suspend fun settle(reload: Boolean, preview: Boolean = true) {
         if (reload) astray = true
         try {
-            val photo = editor.call { it.photo(photoId) }
+            val (photo, history) = editor.call { it.photo(photoId) to it.history(photoId) }
             // with more edits to come the engine's values are old already; the last of them brings the sliders back
             val controls = if (astray && waiting.get() == 1) editor.call { it.sliders(photoId) } else null
             _state.update {
                 val current = controls?.takeIf { waiting.get() == 1 }
                 astray = astray && current == null
                 val held = it.controls.filterKeys { id -> drag?.engineControls?.contains(id) == true }
-                it.copy(photo = photo, controls = if (current == null) it.controls else (current + held).withBrightness()).withCropAngle()
+                it.copy(photo = photo, canUndo = history.canUndo, canRedo = history.canRedo, controls = if (current == null) it.controls else (current + held).withBrightness()).withCropAngle()
             }
         } catch (_: EditorException) {
             // it was told already, or the preview will
@@ -551,7 +561,7 @@ class EditorViewModel(
         edits.awaitEarlier()
         val photo = editor.call { it.photo(photoId) }
         _state.update { it.copy(photo = photo, image = it.image ?: thumbnails.cached(photo)) }
-        val controls = editor.call { it.sliders(photoId) }
-        _state.update { it.copy(controls = controls) }
+        val (controls, history) = editor.call { it.sliders(photoId) to it.history(photoId) }
+        _state.update { it.copy(controls = controls, canUndo = history.canUndo, canRedo = history.canRedo) }
     }
 }

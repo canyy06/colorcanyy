@@ -103,7 +103,8 @@ Geçiş kuralları:
 
 Dikey tutuş, yukarıdan aşağıya:
 
-1. **Üst çubuk (56dp):** Geri · Geri al · Yinele · Önce/Sonra · ⋮ menü · **Dışa aktar** (vurgu renkli, metinli düğme).
+1. **Üst çubuk (56dp):** Geri · Geri al · Yinele · Önce/Sonra · ⋮ menü · **Dışa aktar** (vurgu renkli, metinli düğme; büyük
+   yazıyla dar ekrana sığmazsa aynı adla ikon düğmesi).
    ⋮ menü: Ayarları kopyala, Ayarları yapıştır, Geçmiş, Tümünü sıfırla, Favori yap/kaldır.
 2. **Tuval:** fotoğraf ekrana sığdırılmış, koyu tuval rengi üzerinde. Kalan alanın tamamı.
 3. **Araç paneli:** sabit yükseklik; içerik sığmazsa panel kendi içinde dikey kayar. Yükseklik Ayarlar'dan:

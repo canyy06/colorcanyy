@@ -5,18 +5,24 @@ import android.graphics.Color
 import android.net.Uri
 import android.view.KeyEvent
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.data.Crop
 import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
+import com.mertcan.colorcanyy.data.Ratio
 import com.mertcan.colorcanyy.data.TEMPERATURE
 import com.mertcan.colorcanyy.data.Thumbnails
+import com.mertcan.colorcanyy.data.crop
 import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.engine.Editor
@@ -82,18 +88,36 @@ class PhotoToolsTest {
         Screen.awaitThat("the photo") { true.takeIf { viewModel.state.value.opened } }
     }
 
-    private fun show() {
+    private fun show(textSize: Float = 1f) {
         val exports = ExportViewModel(id, Exporter(scope, host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) })
         scenario!!.onActivity {
-            it.setContent { ColorCanyyTheme { EditorScreen(viewModel, exports, sections, onSections = { sections = it }, onBack = { left = true }) } }
+            it.setContent {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, textSize)) {
+                    ColorCanyyTheme { EditorScreen(viewModel, exports, sections, onSections = { sections = it }, onBack = { left = true }) }
+                }
+            }
         }
     }
 
     private fun value(control: String) = engine.sliders(id).getValue(control).value
     private fun steps() = (engine.history(id).labels.size - 1).coerceAtLeast(0)
 
+    private fun awaitValue(control: String, value: Double) =
+        Screen.awaitThat("$control at $value, it is at ${value(control)}") { true.takeIf { value(control) == value && viewModel.state.value.controls[control]?.value == value } }
+
+    private fun set(control: String, value: Double) {
+        instrumentation.runOnMainSync { viewModel.set(control, value) }
+        awaitValue(control, value)
+    }
+
+    /** The button named [name] once it can be pressed, or cannot. */
+    private fun awaitButton(name: String, enabled: Boolean = true) =
+        Screen.awaitThat("$name, enabled: $enabled, ${engine.history(id)}") { Screen.find(name)?.control()?.takeIf { it.enabled == enabled } }
+
     /** Where the photo is on the screen: as large as fits, in the middle of what [name] covers. */
     private fun photoIn(name: String): android.graphics.RectF {
+        Screen.await(name)
+        Screen.awaitStill()
         val area = Screen.await(name).bounds
         val image = viewModel.state.value.image!!
         val scale = minOf(area.width().toFloat() / image.width, area.height().toFloat() / image.height)
@@ -162,6 +186,99 @@ class PhotoToolsTest {
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
         Screen.awaitThat("a colder photo") { true.takeIf { value(TEMPERATURE) < -5 } }
         assertEquals(2, steps())
+    }
+
+    @Test
+    fun undoAndRedoGoThroughTheStepsOfThePhoto() {
+        open(Section.Light)
+        awaitButton("Undo", enabled = false)
+        awaitButton("Redo", enabled = false)
+        set("light.exposure", 1.0)
+        set("light.contrast", 20.0)
+        awaitButton("Redo", enabled = false)
+        awaitButton("Undo").click()
+        awaitValue("light.contrast", 0.0)
+        assertTrue(Screen.await("Undone").live)
+        assertEquals(1.0, value("light.exposure"), 0.0)
+        awaitButton("Redo")
+        awaitButton("Undo").click()
+        awaitValue("light.exposure", 0.0)
+        awaitButton("Undo", enabled = false)
+        awaitButton("Redo").click()
+        awaitValue("light.exposure", 1.0)
+        Screen.await("Redone")
+        // the photo is left and opened again: its history is where it was
+        instrumentation.runOnMainSync { viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits) }
+        show()
+        awaitButton("Undo")
+        awaitButton("Redo").click()
+        awaitValue("light.contrast", 20.0)
+        awaitButton("Redo", enabled = false)
+        assertEquals(2, steps())
+        // an edit after going back is a new way on
+        awaitButton("Undo").click()
+        awaitValue("light.contrast", 0.0)
+        awaitButton("Redo")
+        set("light.shadows", 30.0)
+        awaitButton("Redo", enabled = false)
+    }
+
+    /** The whole photo behind the frame is looked at after every step: that must not be a step itself. */
+    @Test
+    fun undoInTheCropToolMovesTheFrameAndKeepsTheRedo() {
+        open(Section.Crop)
+        fun awaitFrame(what: String, condition: (Crop) -> Boolean) = Screen.awaitThat(what) {
+            true.takeIf { viewModel.state.value.crop?.let { it.image != null && !it.outdated && it.crop?.let(condition) == true } == true && !viewModel.state.value.loading }
+        }
+        awaitFrame("the frame") { true }
+        Screen.await("1:1").click()
+        awaitFrame("1:1") { it.ratio == Ratio(1, 1) }
+        awaitButton("Rotate left").click()
+        awaitFrame("the turned frame") { it.turned }
+        awaitButton("Undo").click()
+        awaitFrame("the frame before the turn") { !it.turned && it.ratio == Ratio(1, 1) }
+        awaitButton("Undo").click()
+        awaitFrame("all of the photo") { it == Crop() }
+        awaitButton("Undo", enabled = false)
+        awaitButton("Redo").click()
+        awaitFrame("1:1 again") { it.ratio == Ratio(1, 1) }
+        awaitButton("Redo").click()
+        awaitFrame("turned again") { it.turned }
+        assertEquals(engine.crop(id), viewModel.state.value.crop!!.crop)
+        assertEquals(2, steps())
+    }
+
+    @Test
+    fun undoWhileASliderIsHeldTakesBackWhatItDid() {
+        open(Section.Light)
+        set("light.contrast", 20.0)
+        instrumentation.runOnMainSync {
+            viewModel.drag("light.exposure", 1.0)
+            viewModel.drag("light.exposure", 2.0)
+            viewModel.undo()
+        }
+        awaitButton("Redo")
+        awaitValue("light.exposure", 0.0)
+        assertEquals(20.0, value("light.contrast"), 0.0)
+        assertEquals(2, steps())
+    }
+
+    @Test
+    fun everyButtonInTheTopBarFitsWithLargeText() {
+        open(Section.Light)
+        val metrics = context.resources.displayMetrics
+        // the last is more than Android has: as if the phone was narrower
+        for (size in listOf(1f, 2f, 6f)) {
+            show(size)
+            Screen.awaitThat("buttons side by side with text of $size") {
+                Screen.lookAgain()
+                val buttons = listOf("Back", "Undo", "Redo", "More options", "Export").map { Screen.find(it)?.control()?.bounds ?: return@awaitThat null }
+                true.takeIf {
+                    buttons.zipWithNext().all { (a, b) -> a.right <= b.left + 1 } &&
+                        buttons.all { it.left >= 0 && it.right <= metrics.widthPixels && it.width() >= 40 * metrics.density }
+                }
+            }
+        }
     }
 
     private companion object {

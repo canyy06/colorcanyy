@@ -122,6 +122,10 @@
     <string name="change_sign">Change sign</string>
 
     <string name="menu_more">More options</string>
+    <string name="undo">Undo</string>
+    <string name="redo">Redo</string>
+    <string name="undone">Undone</string>
+    <string name="redone">Redone</string>
     <string name="copy_settings">Copy settings</string>
     <string name="paste_settings">Paste settings</string>
     <string name="history">History</string>

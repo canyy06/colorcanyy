@@ -9,13 +9,15 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.test.platform.app.InstrumentationRegistry
 
 /** What a screen reader finds on the screen, and the presses it can make. */
 object Screen {
     class Node(private val info: AccessibilityNodeInfo) {
         val texts = listOfNotNull(info.text?.toString(), info.contentDescription?.toString(), info.stateDescriptionOrNull())
-        val enabled get() = info.isEnabled
+        /** Asked again: Android's copy of the node can be from before it could be pressed. */
+        val enabled get() = info.refresh() && info.isEnabled
         @Suppress("DEPRECATION") // the new one needs Android 16
         val checked get() = info.isChecked
 
@@ -62,8 +64,8 @@ object Screen {
 
         fun click() = control().info.performAction(AccessibilityNodeInfo.ACTION_CLICK)
 
-        private fun AccessibilityNodeInfo.stateDescriptionOrNull() =
-            if (android.os.Build.VERSION.SDK_INT >= 30) stateDescription?.toString() else null
+        /** Before Android 11 it is where only screen readers that know of it look, as TalkBack does. */
+        private fun AccessibilityNodeInfo.stateDescriptionOrNull() = AccessibilityNodeInfoCompat.wrap(this).stateDescription?.toString()
     }
 
     fun nodes(): List<Node> {
@@ -174,14 +176,16 @@ object Screen {
 
     fun find(text: String): Node? = nodes().firstOrNull { node -> node.texts.any { it == text } }
 
-    /** Once the screen stands still: a sheet that is only just opening can miss it. */
+    /** What is only just opening can miss a touch or a press, and the picture shown while the app starts can take it. */
+    fun awaitStill() = awaitThat("a still screen") {
+        fun places() = nodes().map { it.bounds }
+        val before = places()
+        SystemClock.sleep(100)
+        true.takeIf { topWindow()?.isFocused == true && places() == before }
+    }
+
     fun back(): Boolean {
-        awaitThat("a still screen") {
-            fun places() = nodes().map { it.bounds }
-            val before = places()
-            SystemClock.sleep(100)
-            true.takeIf { topWindow()?.isFocused == true && places() == before }
-        }
+        awaitStill()
         return InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
     }
 
