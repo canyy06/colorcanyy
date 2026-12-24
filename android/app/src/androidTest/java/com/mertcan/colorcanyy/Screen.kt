@@ -78,11 +78,12 @@ object Screen {
     }
 
     /** Android 9 can lose track of the active window when a dialog closes: then the app's topmost one. */
-    private fun root(): AccessibilityNodeInfo? {
+    private fun root() = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow ?: topWindow()?.root
+
+    private fun topWindow(): AccessibilityWindowInfo? {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        automation.rootInActiveWindow?.let { return it }
         automation.serviceInfo = automation.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
-        return automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }?.root
+        return automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
     }
 
     /** A finger on the screen; the touches go the way real ones do. */
@@ -173,7 +174,16 @@ object Screen {
 
     fun find(text: String): Node? = nodes().firstOrNull { node -> node.texts.any { it == text } }
 
-    fun back() = InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+    /** Once the screen stands still: a sheet that is only just opening can miss it. */
+    fun back(): Boolean {
+        awaitThat("a still screen") {
+            fun places() = nodes().map { it.bounds }
+            val before = places()
+            SystemClock.sleep(100)
+            true.takeIf { topWindow()?.isFocused == true && places() == before }
+        }
+        return InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+    }
 
     fun await(text: String): Node = awaitThat("\"$text\"") { find(text) }
 
