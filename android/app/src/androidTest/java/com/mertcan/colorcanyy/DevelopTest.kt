@@ -39,6 +39,12 @@ class DevelopTest {
         for (text in listOf("-1,25", "−1.25", " -1.25 ")) assertEquals(text, -1.25, exposure.parse(text)!!, 1e-9)
         assertEquals(5.0, exposure.parse("80")!!, 0.0)
         assertEquals(0.5, radius.parse("0")!!, 0.0)
+        for (tag in listOf("en", "tr", "ar", "fa", "ar-EG")) {
+            val locale = Locale.forLanguageTag(tag)
+            for (value in listOf(0.35, -1.2)) assertEquals(tag, value, exposure.parse(exposure.format(value, locale)) ?: Double.NaN, 1e-9)
+        }
+        // the digits of an Arabic keyboard
+        assertEquals(1.5, exposure.parse("١٫٥") ?: Double.NaN, 1e-9)
         for (text in listOf("", "-", "1,2,3", "abc", "NaN", "Infinity")) assertNull(text, exposure.parse(text))
     }
 

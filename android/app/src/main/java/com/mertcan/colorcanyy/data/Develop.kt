@@ -37,9 +37,10 @@ data class ControlSpec(
         return sign + digits.replace('.', DecimalFormatSymbols.getInstance(locale).decimalSeparator)
     }
 
-    /** What was typed, brought into the range; null when it is not a number. */
+    /** What was typed, brought into the range, also with Arabic digits; null when it is not a number. */
     fun parse(text: String): Double? =
-        text.trim().replace(',', '.').replace('−', '-').toDoubleOrNull()?.takeIf { it.isFinite() }?.let(::snap)
+        text.trim().replace(',', '.').replace('٫', '.').replace('−', '-').map { if (it.isDigit()) it.digitToInt().digitToChar() else it }.joinToString("")
+            .toDoubleOrNull()?.takeIf { it.isFinite() }?.let(::snap)
 }
 
 /** An adjustment and what a photo has it at. */
