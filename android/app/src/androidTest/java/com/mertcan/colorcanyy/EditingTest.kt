@@ -314,4 +314,23 @@ class EditingTest {
         viewModel.awaitState("the message") { it.notice is EditorException.NotSaved }
         viewModel.awaitState("what the engine has, ${engineHas(id)}") { it.shown(EXPOSURE) == engineHas(id) }
     }
+
+    /** Removing another photo ends the drag in the engine; the rest of it is one more step, not one for each move. */
+    @Test
+    fun aPhotoRemovedDuringADragDoesNotCutItToPieces() {
+        val (other, id) = photo(Color.BLUE) to photo()
+        val viewModel = open(id)
+        val (stepsBefore, previewsBefore) = steps(id) to requests.size
+        fun move(value: Double) {
+            onUi { viewModel.drag(EXPOSURE, value) }
+            Screen.awaitThat("the engine to have $value") { true.takeIf { engineHas(id) == value } }
+        }
+        move(0.1)
+        engine.deletePhotos(listOf(other))
+        for (value in listOf(0.2, 0.3, 0.4, 0.5)) move(value)
+        onUi { viewModel.endDrag() }
+        awaitSettled(previewsBefore)
+        assertEquals(stepsBefore + 2, steps(id))
+        assertNull(viewModel.state.value.notice)
+    }
 }

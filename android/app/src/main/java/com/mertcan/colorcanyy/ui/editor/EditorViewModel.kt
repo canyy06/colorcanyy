@@ -55,7 +55,7 @@ class EditorViewModel(
         val next = AtomicReference<Double?>(null)
 
         // these two are used by the edits only, which run one after the other
-        var begun = false
+        var number: Long? = null
         var failed = false
     }
 
@@ -90,9 +90,17 @@ class EditorViewModel(
         edits.add {
             val newest = drag.next.getAndSet(null) ?: value
             val failure = attempt { editor ->
-                if (!drag.begun) editor.beginDrag(photoId, spec.label)
-                drag.begun = true
-                editor.setControl(photoId, control, newest)
+                fun begin() = editor.beginDrag(photoId, spec.label).also { drag.number = it }
+                val running = drag.number
+                if (running == null) begin()
+                try {
+                    editor.setControl(photoId, control, newest, running)
+                } catch (e: EditorException.InvalidRequest) {
+                    // removing another photo ends the drag; without a new one every move would be a step of its own
+                    if (running == null) throw e
+                    begin()
+                    editor.setControl(photoId, control, newest)
+                }
             }
             if (failure != null) drag.failed = true
             preview(draft = true)
@@ -104,7 +112,7 @@ class EditorViewModel(
         val drag = drag?.takeIf { control == null || it.control == control } ?: return
         this.drag = null
         edits.add {
-            val failure = attempt { if (drag.begun) it.endDrag(photoId) }
+            val failure = attempt { if (drag.number != null) it.endDrag(photoId) }
             settle(reload = drag.failed || failure != null)
         }
     }

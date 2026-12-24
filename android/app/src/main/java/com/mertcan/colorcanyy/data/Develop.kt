@@ -62,17 +62,17 @@ fun EditorInterface.controls(photoId: ULong): Map<String, Control> {
     }
 }
 
-/** From here to [endDrag], changes are one step in the photo's history. */
-fun EditorInterface.beginDrag(photoId: ULong, label: String) {
-    execute(photoId, "develop.beginInteraction", JSONObject().put("label", label).toString())
-}
+/** From here to [endDrag], changes are one step in the photo's history. Returns the number of the drag, for [setControl]. */
+fun EditorInterface.beginDrag(photoId: ULong, label: String): Long =
+    JSONObject(execute(photoId, "develop.beginInteraction", JSONObject().put("label", label).toString())).getLong("interaction")
 
 fun EditorInterface.endDrag(photoId: ULong) {
     execute(photoId, "develop.endInteraction", "{}")
 }
 
-fun EditorInterface.setControl(photoId: ULong, id: String, value: Double) {
-    execute(photoId, "develop.set", JSONObject().put("control", id).put("value", value).toString())
+/** With a [drag] that something else has ended, the engine refuses this as an invalid request. */
+fun EditorInterface.setControl(photoId: ULong, id: String, value: Double, drag: Long? = null) {
+    execute(photoId, "develop.set", JSONObject().put("control", id).put("value", value).putOpt("interaction", drag).toString())
 }
 
 fun EditorInterface.resetControl(photoId: ULong, id: String) {
