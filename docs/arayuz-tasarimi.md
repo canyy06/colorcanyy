@@ -121,7 +121,8 @@ Dikey tutuş, yukarıdan aşağıya:
    | Geniş | %45 | 420dp |
 
    Hangi ayarda olursa olsun panel en az iki slider satırını gösterecek kadar yüksek tutulur ve fotoğraftan fazla yer almaz:
-   sekmelerin üstündeki alanın en çok yarısıdır, yani küçük ekranda Geniş %45'e ulaşmayabilir.
+   sekmelerin üstündeki alanın en çok yarısıdır, yani küçük ekranda Geniş %45'e ulaşmayabilir. Maske aracında maske listesi de
+   panelde olduğu için en az yükseklik 200dp yerine 284dp'dir.
 4. **Araç sekmeleri (64dp):** 8 sekme, ikon + etiket. Telefon dar ise yatay kayar ve seçili sekme görünür tutulur.
    Seçili sekme: vurgu renkli ikon ve etiket, altında kısa bir çizgi; yani renk tek işaret değildir.
 
@@ -340,7 +341,11 @@ slider'ları durur; bunlar hem hassas ayar hem de erişilebilir yoldur. En altta
     Doygunluk; Doku, Netlik, Pus giderme; Keskinlik, Gürültü.
 - **Tuvalde** (yalnızca Şekil bölümünde; Ayarlar'da dokunuşlar yine önce/sonra ve yakınlaştırmadır): Fırça tek parmakla canlı boyar,
   boyanan alanın kenarı çizgiyle görünür. Doğrusal gradyanda üç çizgi (başlangıç, orta, bitiş); radyalde elips, kenar tutamakları,
-  döndürme tutamağı ve yumuşaklık halkası. Kaydırma ve yakınlaştırma iki parmakla yapılır; ikinci parmak gelince yarım çizgi geri alınır.
+  döndürme tutamağı ve yumuşaklık halkası. Elipsin ortasından tutan parmak, tutamaklar yakın olsa da onu taşır. Kaydırma ve yakınlaştırma
+  iki parmakla yapılır; ikinci parmak gelince yarım çizgi ya da sürükleme geri alınır. Bir parmak yalnızca dokunduğu şekli değiştirir:
+  o sırada başka maske seçilir ya da geri alınırsa parmak kalkana kadar bir şey yapmaz.
+- **Klavye ve TalkBack:** ok tuşları şekli ya da fırçanın artı işaretini taşır; kenarda gidecek yer kalmayınca sonraki düğmeye geçer.
+  Durum bilgisi yeri, gradyanın boyutunu ve açısını, fırçada çizgi sayısını söyler.
 - **Gökyüzü / Konu:** motor hemen bulur, bekleme göstergesi yoktur. Fotoğrafta sürüklenecek bir şey olmadığı için yeni maskede doğrudan
   Ayarlar açılır. "Bulunamadı" bilgisi köprüden gelince bilgi mesajı (Bölüm 10) gösterilir.
 - Yeniden adlandırma ve tek bileşen silme köprüyü bekliyor. İlk bileşenden sonraki "Çıkar" ya da "Kesiştir" ise ilk bileşen silinemez:
@@ -359,7 +364,8 @@ slider'ları durur; bunlar hem hassas ayar hem de erişilebilir yoldur. En altta
 - Kırmızı göz: göze dokunmak düzeltme ekler (göz bebeği otomatik bulunur). Seçiliyken Göz bebeği boyutu ve Koyulaştırma slider'ları
   ile Sil düğmesi. Köprüde güncelleme komutu olmadığı için slider düzeltmeyi silip yeniden ekler; bu yine tek geçmiş adımıdır.
 - Klavye ve TalkBack için fotoğrafta bir artı işareti var: ok tuşları ya da "Sola taşı" gibi eylemler taşır, Enter noktayı ekler ya da seçer,
-  Delete siler, "Sonraki noktayı seç" eylemi noktaları sırayla gezer.
+  Delete siler, "Sonraki noktayı seç" eylemi noktaları sırayla gezer ve artı işaretini seçilen noktaya götürür. Kenarda ok tuşu sonraki
+  düğmeye geçer.
 - Yardım satırı (modlar arasındaki fark): EN "Remove: blends the area away. Heal: matches texture and tone. Clone: copies the source
   exactly." / TR "Leke sil: alanı çevresiyle kaynaştırır. İyileştir: doku ve tonu eşler. Klonla: kaynağı olduğu gibi kopyalar."
 
