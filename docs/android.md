@@ -263,13 +263,15 @@ sealed class EditorException(message: String) : Exception(message) {
   alır. **Her sonuçta** (başarı, zaten var, hata) önbellekteki dosyayı Kotlin siler; dosya o anda yoksa sorun değildir.
 - Fotoğrafın adı, verilen yolun son parçasıdır. Kotlin görünen adı temizler (`/`, `\` ve `..` olmaz) ve uzantıyı korur; ad uzantısızsa
   uzantı MIME türünden eklenir. Motor, RAW biçiminin adını uzantıdan alıyor.
-- Aynı içerik kütüphanede varsa yeni kayıt açılmaz: `alreadyInLibrary = true` ve var olan fotoğraf döner.
+- Aynı içerik kütüphanede varsa yeni kayıt açılmaz: `alreadyInLibrary = true` ve var olan fotoğraf döner. Uygulamadaki kopyası kaybolmuş ya
+  da kısalmışsa verilen dosyadan geri konur; düzenlemeler kalır.
 - Desteklenmeyen tür (HEIC dahil) `Unsupported`, okunamayan dosya `Corrupt`, sınırı aşan dosya `TooLarge` verir. İçeriği tanınmayan bir
   dosyanın uzantısı jpg, jpeg, png, webp, tif ya da tiff ise `Corrupt`, değilse `Unsupported` olur. Boyut, pikseller açılmadan önce dosya
-  başlığından okunur. Sınırın değeri düşük bellekli emülatörde ölçülerek seçilecek.
+  başlığından okunur. Piksel verisi bozuk RAW, içindeki küçük JPEG ile açılmaz, `Corrupt` verir. Sınırın değeri düşük bellekli emülatörde ölçülerek seçilecek.
 - Şimdiki sınırlar (geçici, `limits.rs`): dosya en çok RAM/16 (en fazla 512 MiB). Piksel sayısı en çok RAM/5 ÷ biçimin bayt/pikseli
   (6.9'daki tablo) ve en fazla 150 milyon. RAW'da kırpılmış boyuta değil, sensörün tamamına bakılır.
 - Çoklu seçimde Kotlin dosyaları tek tek verir; ilerleme çubuğu ve hata listesi böylece Kotlin'de kalır.
+- Dosya kütüphanenin kilidi dışında okunur: büyük bir fotoğraf eklenirken `photos()` ve diğer çağrılar onu beklemez.
 - Kayıt diske yazılamazsa fotoğraf eklenmez ve `Internal` döner; `importPhoto` hiçbir zaman `NotSaved` vermez.
 - `photos()` fotoğrafları eklenme sırasına göre, yeniden eskiye verir. `width` ve `height`, yönü düzeltilmiş özgün boyuttur;
   uygulamada yapılan döndürme ve kırpmayı yansıtmaz.
@@ -283,6 +285,9 @@ sealed class EditorException(message: String) : Exception(message) {
 - `deletePhotos` kalıcıdır: kayıt silinir, sonra uygulamadaki kopya silinir. Çöp kutusu yoktur ve geri al ile dönmez. Köprü yalnızca
   `library/Originals` altındaki dosyaları siler; başka bir yolu asla silmez. Denetim, `..` ve sembolik bağlar çözülmüş yol üzerinde yapılır.
   Dosyayı kullanan başka bir kayıt varsa dosya kalır. `photo.delete` ve `photo.deletePermanently` izin listesine girmez.
+- Silme `NotSaved` dönerse fotoğraf listeden çıkmıştır, kopyası durur: kayıt diskten silinmeden dosya silinmez, yoksa uygulama kapanınca
+  fotoğraf dosyasız geri gelirdi. Kayıt yazılınca kopya da silinir (sonraki komut, ekleme, silme ya da kapanış). O zamana kadar aynı
+  fotoğrafı eklemek `Internal` verir. Açılışta kayıtsız dosya aranmaz.
 
 **Önizleme**
 
@@ -292,7 +297,7 @@ sealed class EditorException(message: String) : Exception(message) {
 - Sürüklerken `draft = true` ve yaklaşık yarı boyut; parmak kalkınca `draft = false` ve tam boyut. Render, motorun kilidi dışında çalışır;
   bu sırada diğer çağrılar beklemez.
 - Önizleme, kırpılmış fotoğrafın kendi boyutundan büyütülmez. İstenen kutu en çok 4096 px kenarla sınırlanır.
-- `trimMemory` çözülmüş kaynakları ve bellekteki önizlemeleri bırakır. Diskteki küçük resimler kalır. Sonraki önizleme fotoğrafı yeniden
+- `trimMemory` çözülmüş kaynakları ve bellekteki önizlemeleri bırakır; o sırada süren önizleme de belleği yeniden doldurmaz. Diskteki küçük resimler kalır. Sonraki önizleme fotoğrafı yeniden
   çözer, yani yavaş olur. Öneri: `TRIM_MEMORY_UI_HIDDEN` ve üstünde çağrılsın.
 
 - `before = true` fotoğrafı eklendiği hâliyle verir; şimdiki kırpma, döndürme ve çevirme kalır.
@@ -326,6 +331,7 @@ sealed class EditorException(message: String) : Exception(message) {
   açıldığında çağrılır; sığmayan boyutlar baştan kapatılır, özel boyutun üst sınırı da bu değerdir. Render sırasında bellek yine de
   yetmeyebilir.
 - Diskte yer yoksa `StorageFull`.
+- WebP'nin bir kenarı en çok 16384 px olabilir. Daha uzunu başlamadan `TooLarge` verir; JPEG ve PNG'de bu sınır yoktur.
 - Dosya önce `outputDir/.export.part` olarak yazılır. Uygulama tam o sırada kapanırsa bu dosya kalır; açılıştaki önbellek temizliği silmeli.
 - **Köprü testi:** `removeLocation = true` iken JPEG, PNG ve WebP çıktısının ne EXIF'inde ne XMP'sinde konum kalır.
 
@@ -350,7 +356,7 @@ sealed class EditorException(message: String) : Exception(message) {
 - Düzenleme komutları motorda **etkin** fotoğrafta çalışır. Kotlin seçim yapmaz, `photoId` verir; köprü gerekirse o fotoğrafı seçer.
   `library.select` bu yüzden izin listesine girmez. Köprü yalnızca etkin fotoğraf değişecekse seçim yapar: `library.select` açık slider
   hareketini bitirdiği için her çağrıda seçmek sürüklemeyi bölerdi.
-- `NotSaved`, komutun çalıştığını ama diske yazılamadığını söyler; değişiklik bellekte bekler ve sonraki komutta yeniden denenir. Yazılamayan,
+- `NotSaved`, komutun çalıştığını ama diske yazılamadığını söyler; değişiklik bellekte bekler ve sonraki komutta yeniden denenir. Yazılamayan preset için de böyledir. Yazılamayan,
   fotoğraf değişirken biten slider hareketi olsa da istenen komut yine çalışır. Yanıtı gereken bir okuma komutu yeniden çağrılabilir.
 - `develop.paste` yalnızca ayarı değişecek fotoğraflara uygulanır; hiçbiri değişmeyecekse geçmişe adım eklenmez ve `{"changed": 0}` döner.
 - Etkin fotoğraf isteyen bir komut `photoId = null` ile çağrılırsa `InvalidRequest`. `album.create` gibi komutlarda `null` verilir.

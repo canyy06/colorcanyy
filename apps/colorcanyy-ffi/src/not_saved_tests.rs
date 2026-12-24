@@ -1,6 +1,6 @@
 //! What the app is told when the catalog cannot be written: `NotSaved` means the change is there and waits for the disk.
 
-use crate::delete_security_tests::{Flaky, ids, import, originals, png};
+use crate::delete_security_tests::{Flaky, ids, import, originals, png, stored};
 use crate::tests::Scratch;
 use crate::{Editor, EditorError};
 use lightcraft_engine::catalog::{MemStore, PhotoId};
@@ -83,4 +83,56 @@ fn a_refused_command_says_so_even_when_the_drag_it_ended_is_unsaved() {
     let (editor, _store, _a, b) = drag_then_full_disk(&dir);
     let result = exec(&editor, b, "develop.set", json!({"control": "no.such.control", "value": 2.0}));
     assert!(matches!(result, Err(EditorError::InvalidRequest(_))), "{result:?}");
+}
+
+#[test]
+fn the_copy_of_an_unsaved_delete_goes_once_the_disk_takes_it() {
+    let dir = Scratch::new();
+    let (editor, store) = flaky_library(&dir);
+    let a = import(&editor, &dir, "a.png", 1);
+    let b = import(&editor, &dir, "b.png", 2);
+    let copy = stored(&editor, a);
+    store.fail.store(true, Ordering::SeqCst);
+    assert!(matches!(editor.delete_photos(vec![a]), Err(EditorError::NotSaved(_))));
+    // the same photo again, while the old record would still come back at the next start
+    let path = dir.path().join("cache").join("a.png");
+    assert!(matches!(editor.import_photo(path.to_str().unwrap().into()), Err(EditorError::Internal(_))));
+    assert!(copy.exists());
+
+    store.fail.store(false, Ordering::SeqCst);
+    exec(&editor, b, "photo.flag", json!({"flag": "pick"})).unwrap();
+    assert!(!copy.exists() && stored(&editor, b).exists());
+}
+
+#[test]
+fn the_copy_of_an_unsaved_delete_goes_when_closing_the_app_saves_it() {
+    let dir = Scratch::new();
+    let (editor, store) = flaky_library(&dir);
+    let a = import(&editor, &dir, "a.png", 1);
+    let copy = stored(&editor, a);
+    store.fail.store(true, Ordering::SeqCst);
+    assert!(matches!(editor.delete_photos(vec![a]), Err(EditorError::NotSaved(_))));
+    store.fail.store(false, Ordering::SeqCst);
+    drop(editor);
+    assert!(!copy.exists());
+}
+
+#[test]
+fn a_preset_that_cannot_be_written_is_reported_and_kept() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let files = Flaky::default();
+    let stores = LibraryStores { dir: "flaky".into(), catalog: Box::new(MemStore::new()), files: Box::new(files.clone()), on_disk: false };
+    editor.session.lock().unwrap().open_library_in(stores, false).unwrap();
+    let a = import(&editor, &dir, "a.png", 1);
+    files.fail.store(true, Ordering::SeqCst);
+    let result = exec(&editor, a, "preset.create", json!({"name": "Mine"}));
+    assert!(matches!(result, Err(EditorError::NotSaved(_))), "{result:?}");
+    let mine = |editor: &Editor| editor.session.lock().unwrap().presets.iter().filter(|p| p.name == "Mine").count();
+    assert_eq!(mine(&editor), 1);
+
+    files.fail.store(false, Ordering::SeqCst);
+    exec(&editor, a, "history.list", json!({})).unwrap();
+    assert!(editor.session.lock().unwrap().unsaved().is_none());
+    assert_eq!(mine(&editor), 1);
 }
