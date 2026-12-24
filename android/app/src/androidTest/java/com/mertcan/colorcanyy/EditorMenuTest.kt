@@ -213,6 +213,14 @@ class EditorMenuTest {
         menu("Remove from favorites")
     }
 
+    /** Brightness is a slider of Light, and kept in the curve. */
+    @Test
+    fun theCopySheetSaysWhatBrightnessComesWith() {
+        open(photo(Color.GRAY))
+        menu("Copy settings").click()
+        Screen.await("Curve and Brightness")
+    }
+
     @Test
     fun aHistoryThatCannotBeReadIsTold() {
         open(photo(Color.GRAY))

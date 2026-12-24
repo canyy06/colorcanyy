@@ -33,7 +33,8 @@ import com.mertcan.colorcanyy.ui.theme.Spacing
 /** The settings that are copied together; [id] is the engine's name for them. Only those the tools can change are here. */
 enum class CopyGroup(val id: String, @StringRes val label: Int) {
     Light("light", R.string.tool_light),
-    Curve("toneCurve", R.string.section_curve),
+    // Brightness is kept in the curve, so one cannot go without the other
+    Curve("toneCurve", R.string.copy_curve),
     Color("color", R.string.tool_color),
     Mixer("colorMixer", R.string.section_mixer),
     Grading("colorGrading", R.string.section_grading),

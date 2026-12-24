@@ -130,6 +130,7 @@
     <string name="favorite_remove">Remove from favorites</string>
     <string name="copy_title">Choose what to copy</string>
     <string name="copy">Copy</string>
+    <string name="copy_curve">Curve and Brightness</string>
     <string name="copy_done">Settings copied</string>
     <string name="paste_done">Settings pasted</string>
     <string name="reset_all_question">Reset all edits of this photo?</string>

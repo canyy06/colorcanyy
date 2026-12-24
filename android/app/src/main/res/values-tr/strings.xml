@@ -119,6 +119,7 @@
     <string name="favorite_remove">Favorilerden çıkar</string>
     <string name="copy_title">Kopyalanacakları seç</string>
     <string name="copy">Kopyala</string>
+    <string name="copy_curve">Eğri ve Parlaklık</string>
     <string name="copy_done">Ayarlar kopyalandı</string>
     <string name="paste_done">Ayarlar yapıştırıldı</string>
     <string name="reset_all_question">Bu fotoğrafın tüm düzenlemeleri sıfırlansın mı?</string>
