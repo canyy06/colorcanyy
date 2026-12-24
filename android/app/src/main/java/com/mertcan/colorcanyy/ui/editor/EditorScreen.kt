@@ -271,7 +271,10 @@ fun EditorScreen(
         }
     }
 
-    state.masks.all.firstOrNull { it.id == naming }?.let { mask ->
+    val named = state.masks.all.firstOrNull { it.id == naming }
+    // the number of a mask that is gone can be another one's later
+    LaunchedEffect(naming, named == null) { if (named == null) naming = null }
+    named?.let { mask ->
         MaskNameDialog(mask.name ?: stringResource(R.string.mask_name, mask.id), onDone = { viewModel.renameMask(mask.id, it) }, onClose = { naming = null })
     }
     typing?.let { id ->

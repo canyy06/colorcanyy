@@ -59,6 +59,7 @@ import com.mertcan.colorcanyy.ui.settings.LocalSettings
 import com.mertcan.colorcanyy.ui.settings.PanelSize
 import com.mertcan.colorcanyy.ui.settings.Settings
 import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
+import java.util.concurrent.CountDownLatch
 import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlinx.coroutines.CompletableDeferred
@@ -1167,6 +1168,28 @@ class MaskTest : EditorOnScreen() {
         awaitParts(3)
         assertEquals(painted(0.6), masks.shape)
         assertFalse(masks.erasing)
+    }
+
+    @Test
+    fun aNameIsOnlyForTheMaskItWasTypedFor() {
+        open(Section.MaskShape, grey())
+        add("Linear gradient")
+        val goesOn = CountDownLatch(1)
+        beforeCommand = { if (it == "history.previous") goesOn.await() }
+        change { viewModel.undo() }
+        Screen.click("Rename mask")
+        fun field() = Screen.nodes().firstOrNull { it.editable }
+        Screen.awaitThat("the field for the name") { field() }.type("Above")
+        Screen.click("OK")
+        SystemClock.sleep(300)
+        assertNotNull("not taken, and not lost", field())
+        goesOn.countDown()
+        awaitMasks(0)
+        Screen.awaitThat("no mask to name") { true.takeIf { field() == null } }
+        // it gets the number of the one that is gone
+        add("Radial gradient")
+        Screen.awaitStill()
+        assertNull(field())
     }
 
     @Test

@@ -758,9 +758,11 @@ class EditorViewModel(
         edit(R.string.mask_part_deleted, { it.copy(masks = it.masks.withoutPart()) }) { it.deletePart(photoId, id, masks.partIndex) }
     }
 
-    fun renameMask(id: Long, name: String) {
-        if (!masksRead || state.value.masks.all.none { it.id == id }) return
+    /** False while it is not known which mask has this [id]. */
+    fun renameMask(id: Long, name: String): Boolean {
+        if (!masksRead || state.value.masks.all.none { it.id == id }) return false
         edit(R.string.mask_renamed, { it.copy(masks = it.masks.renamed(id, name)) }) { it.renameMask(photoId, id, name) }
+        return true
     }
 
     /** A finger or key changes the shape of the mask. All of it up to [endShape] is one step in the history. */

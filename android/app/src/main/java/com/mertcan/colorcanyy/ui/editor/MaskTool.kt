@@ -246,17 +246,16 @@ fun MaskActions(masks: Masks, viewModel: EditorViewModel, onName: () -> Unit, on
     if (masks.hasParts && !masks.canDeletePart) Column(Modifier.padding(horizontal = Spacing.medium)) { Note(stringResource(R.string.mask_part_kept)) }
 }
 
-/** Asks for another [name] of a mask. */
+/** Asks for another [name] of a mask, and stays open as long as [onDone] cannot take it. */
 @Composable
-fun MaskNameDialog(name: String, onDone: (String) -> Unit, onClose: () -> Unit) {
+fun MaskNameDialog(name: String, onDone: (String) -> Boolean, onClose: () -> Unit) {
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(name, TextRange(0, name.length))) }
     val focus = remember { FocusRequester() }
     val isValid = maskName(field.text) != null
     fun done() {
         // what is typed now: the last key can have come after this was drawn
         val typed = maskName(field.text) ?: return
-        if (typed != name) onDone(typed)
-        onClose()
+        if (typed == name || onDone(typed)) onClose()
     }
 
     LaunchedEffect(Unit) { focus.requestFocus() }
