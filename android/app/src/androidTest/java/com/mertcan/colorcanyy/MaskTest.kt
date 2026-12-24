@@ -634,6 +634,25 @@ class MaskTest : EditorOnScreen() {
         }
     }
 
+    /** The tool can be open again before the masks have been read: an edit in between would be of the old ones. */
+    @Test
+    fun aSliderWaitsUntilTheMasksHaveBeenRead() {
+        open(Section.MaskAdjust, grey())
+        add("Linear gradient")
+        change { sections = listOf(Section.Light) }
+        Screen.awaitThat("the tool is closed") { true.takeIf { !masks.placed && Screen.find("Add mask") == null } }
+        val gate = CompletableDeferred<Unit>()
+        edits.add { gate.await() }
+        change { sections = listOf(Section.MaskAdjust) }
+        Screen.await("Add mask")
+        Screen.awaitStill()
+        change { viewModel.set("mask.exposure", 2.0) }
+        gate.complete(Unit)
+        awaitPlaced()
+        SystemClock.sleep(500)
+        assertEquals(engineMasks().single().adjust["mask.exposure"] ?: 0.0, viewModel.state.value.controls.getValue("mask.exposure").value, 0.0)
+    }
+
     /** It was to zoom, and the first one was only there earlier. */
     @Test
     fun aSecondFingerTakesTheDragOfAShapeBack() {

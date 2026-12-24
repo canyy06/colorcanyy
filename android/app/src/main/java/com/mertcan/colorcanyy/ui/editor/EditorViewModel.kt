@@ -554,7 +554,7 @@ class EditorViewModel(
 
     /** These adjustments cannot be moved now: something changes them all, or they are not there. */
     private fun isHeld(controls: Set<String>) =
-        (if (controls.all(::isLocal)) shuffling else replacing).get() > 0 || controls.any { it !in state.value.controls }
+        (if (controls.all(::isLocal)) shuffling.get() > 0 || !marksRead else replacing.get() > 0) || controls.any { it !in state.value.controls }
 
     /** With nothing selected the sliders of the Retouch tool change nothing in the photo. */
     private fun forNextSpot(values: Map<String, Double>): Boolean {
