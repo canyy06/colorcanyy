@@ -654,6 +654,31 @@ class SlidersTest {
         val picture = instrumentation.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
         return (part.left until part.right).sumOf { x -> (part.top until part.bottom).count { y -> picture.getPixel(x, y) == ACCENT } }
     }
+
+    /** Half of a split screen: there is always room beside the wheel for a finger that scrolls. */
+    @Test
+    fun theWheelLeavesRoomToScroll() {
+        sections = listOf(Section.Grading)
+        open(slider = "Midtones")
+        scenario!!.onActivity {
+            it.setContent {
+                ColorCanyyTheme { Box(Modifier.size(320.dp, 300.dp)) { EditorScreen(viewModel, exports, sections, onSections = { sections = it }, onBack = {}) } }
+            }
+        }
+        SystemClock.sleep(500)
+        val before = steps()
+        val panel = Screen.await("Shadows").control().bounds.left - dp(16)
+        val wheel = wheel().bounds
+        Screen.Finger(panel + dp(14).toFloat(), wheel.exactCenterY()).apply {
+            move(dx = 0f, dy = -dp(110).toFloat())
+            lift()
+        }
+        Screen.awaitThat("the panel to scroll") {
+            Screen.lookAgain()
+            true.takeIf { Screen.find("Color wheel, Shadows")?.bounds?.top.let { it == null || it < wheel.top } }
+        }
+        assertEquals("only scrolled", before, steps())
+    }
 }
 
 private const val PANEL = 0xFF23272C.toInt()

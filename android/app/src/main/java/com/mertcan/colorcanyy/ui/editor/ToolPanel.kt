@@ -120,7 +120,11 @@ fun ToolPanel(
                         val actionsForAll = announcing(resources.getString(R.string.region_reset, region))
                         val all = choice.sliders.map { it.id }.toSet()
                         val name = stringResource(R.string.color_wheel, region)
-                        ColorWheel(name, hue, saturation, all, locale, actionsForAll, Modifier.align(Alignment.CenterHorizontally).padding(vertical = Spacing.small))
+                        BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = Spacing.small), Alignment.Center) {
+                            // a finger on the wheel does not scroll: there is room for one beside it, in half of a split screen too
+                            val size = (maxWidth - 64.dp).coerceIn(96.dp, 160.dp)
+                            ColorWheel(name, hue, saturation, all, locale, actionsForAll, Modifier.size(size))
+                        }
                     }
                 }
                 (listOfNotNull(choice) + section.groups).forEach { group ->

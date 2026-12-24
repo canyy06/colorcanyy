@@ -3,7 +3,6 @@ package com.mertcan.colorcanyy.ui.editor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,7 +61,6 @@ fun ColorWheel(name: String, hue: Control, saturation: Control, all: Set<String>
 
     Canvas(
         modifier
-            .size(160.dp)
             .clearAndSetSemantics {
                 contentDescription = name
                 stateDescription = state
