@@ -157,6 +157,23 @@ class PhotoToolsTest : EditorOnScreen() {
         assertEquals(1, steps())
     }
 
+    @Test
+    fun whatTheEngineRefusesIsNotSaidToBeDone() {
+        open(Section.Color)
+        beforeCommand = { if (it == "develop.wbPick") throw EditorException.Internal("no") }
+        Screen.await("Eyedropper").click()
+        val photo = photoIn(HELP)
+        Screen.tap(photo.centerX().toInt(), photo.centerY().toInt())
+        val end = SystemClock.uptimeMillis() + 2500
+        var told = false
+        while (SystemClock.uptimeMillis() < end) {
+            assertNull(Screen.find("White balance set"))
+            told = told || viewModel.state.value.notice != null
+            SystemClock.sleep(50)
+        }
+        assertTrue("what went wrong is told", told)
+    }
+
     /** The white balance that a point gives is seldom one of the slider's steps. */
     @Test
     fun aNumberThatIsNotChangedChangesNothing() {

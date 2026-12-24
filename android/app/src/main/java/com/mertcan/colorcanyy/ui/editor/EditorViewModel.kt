@@ -94,7 +94,7 @@ data class EditorState(
     val canRedo: Boolean = false,
     /** An edit went wrong, to be told once. */
     val notice: EditorException? = null,
-    /** Something was done that does not show in the photo, to be told once. */
+    /** Something was done, to be told once. */
     val done: Done? = null,
     /** While the Crop tool is open. */
     val crop: CropView? = null,
@@ -124,8 +124,8 @@ class Detail(
     val part: Part, val edit: Int,
 )
 
-/** Not a data class: the same words again are a new message. */
-class Done(@StringRes val text: Int)
+/** Not a data class: the same words again are a new message. A [quiet] one is for screen readers only: the photo shows it. */
+class Done(@StringRes val text: Int, val quiet: Boolean = false)
 
 /** The open photo: its preview and its adjustments. The functions are called on the UI thread. */
 class EditorViewModel(
@@ -394,7 +394,7 @@ class EditorViewModel(
      */
     fun pickNeutral(x: Double, y: Double): Boolean {
         if (replacing.get() > 0 || shownEdit < replacedAt) return false
-        replace(null) { it.pickNeutral(photoId, x, y) }
+        replace(R.string.neutral_picked, quiet = true) { it.pickNeutral(photoId, x, y) }
         return true
     }
 
@@ -407,9 +407,9 @@ class EditorViewModel(
     fun resetAll() = replace(R.string.reset_all_done) { it.resetAll(photoId) }
 
     /** What is held is a step first, and that one is undone. */
-    fun undo() = replace(null) { it.undo(photoId) }
+    fun undo() = replace(R.string.undone, quiet = true) { it.undo(photoId) }
 
-    fun redo() = replace(null) { it.redo(photoId) }
+    fun redo() = replace(R.string.redone, quiet = true) { it.redo(photoId) }
 
     /** Goes to a step of [history]. */
     fun restore(step: Int) = replace(null) { it.restoreStep(photoId, step) }
@@ -442,13 +442,13 @@ class EditorViewModel(
     }
 
     /** Runs a [command] after which any adjustment can be another. */
-    private fun replace(@StringRes done: Int?, command: (EditorInterface) -> Unit) {
+    private fun replace(@StringRes done: Int?, quiet: Boolean = false, command: (EditorInterface) -> Unit) {
         cutDrag()
         endCompare()
         replacing.incrementAndGet()
         waiting.incrementAndGet()
         add {
-            if (attempt(command) == null && done != null) _state.update { it.copy(done = Done(done)) }
+            if (attempt(command) == null && done != null) _state.update { it.copy(done = Done(done, quiet)) }
             forgetCrop()
             settle(reload = true)
             replacedAt = request.value?.edit ?: 0

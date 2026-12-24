@@ -132,7 +132,7 @@ fun EditorScreen(
         val message = stringResource(done.text)
         LaunchedEffect(done) {
             try {
-                snackbars.showSnackbar(message)
+                if (done.quiet) say(message) else snackbars.showSnackbar(message)
             } finally {
                 viewModel.doneShown(done)
             }
@@ -145,15 +145,8 @@ fun EditorScreen(
                 title = {},
                 navigationIcon = { IconAction(R.drawable.ic_arrow_back, R.string.back, onClick = onBack) },
                 actions = {
-                    val (undone, redone) = stringResource(R.string.undone) to stringResource(R.string.redone)
-                    IconAction(R.drawable.ic_undo, R.string.undo, enabled = state.canUndo) {
-                        viewModel.undo()
-                        say(undone)
-                    }
-                    IconAction(R.drawable.ic_redo, R.string.redo, enabled = state.canRedo) {
-                        viewModel.redo()
-                        say(redone)
-                    }
+                    IconAction(R.drawable.ic_undo, R.string.undo, enabled = state.canUndo, onClick = viewModel::undo)
+                    IconAction(R.drawable.ic_redo, R.string.redo, enabled = state.canRedo, onClick = viewModel::redo)
                     IconToggleButton(
                         state.comparing,
                         {
@@ -177,12 +170,9 @@ fun EditorScreen(
         }
         LaunchedEffect(section) { if (section != Section.Color) picking = false }
         BackHandler(picking) { picking = false }
-        val (help, picked) = stringResource(R.string.pick_neutral_help) to stringResource(R.string.neutral_picked)
+        val help = stringResource(R.string.pick_neutral_help)
         val onPick: ((Double, Double) -> Unit)? = if (!picking || section != Section.Color) null else { x, y ->
-            if (viewModel.pickNeutral(x, y)) {
-                picking = false
-                say(picked)
-            }
+            if (viewModel.pickNeutral(x, y)) picking = false
         }
         val onTool = { tool: Tool -> onSections(sections.open(sections.latestOf(tool))) }
         val panel = @Composable { modifier: Modifier ->
