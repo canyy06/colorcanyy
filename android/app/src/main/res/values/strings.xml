@@ -326,6 +326,9 @@
     <string name="mask_added">Mask added</string>
     <string name="mask_part_added">Shape added</string>
     <string name="mask_show">Show mask</string>
+    <string name="mask_part_delete">Delete shape</string>
+    <string name="mask_part_deleted">Shape deleted</string>
+    <string name="mask_part_kept">The first shape can\'t be deleted while the next one subtracts or intersects.</string>
     <string name="mask_rename">Rename mask</string>
     <string name="mask_renamed">Mask renamed</string>
     <string name="mask_name_label">Name of the mask</string>

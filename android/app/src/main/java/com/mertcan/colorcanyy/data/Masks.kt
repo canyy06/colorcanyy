@@ -138,6 +138,9 @@ data class Masks(
     /** The one the engine paints red. */
     val overlay get() = mask?.id?.takeIf { shown }
 
+    /** The engine takes the first part as it is: one that takes away from others would be all of the mask. */
+    val canDeletePart get() = mask?.parts.orEmpty().run { partIndex > 0 || getOrNull(1)?.op.let { it == null || it == MaskOp.Add } }
+
     /** What a finger on the photo changes. */
     val target get() = Triple(mask?.id, partIndex, shape)
 
@@ -181,6 +184,10 @@ data class Masks(
 
     /** With another part of the chosen one. */
     fun plus(part: MaskPart) = changed { it.copy(parts = it.parts + part) }.copy(chosenPart = null, erasing = false)
+
+    /** Without the chosen part. The last one takes the mask along. */
+    fun withoutPart() = (if (mask?.parts.orEmpty().size > 1) changed { it.copy(parts = it.parts.filterIndexed { index, _ -> index != partIndex }) } else withoutMask()).copy(erasing = false)
+    fun withoutMask() = copy(all = all.filter { it !== mask }, erasing = false)
 
     fun renamed(id: Long, name: String) = copy(all = all.map { if (it.id == id) it.copy(name = ownName(id, name)) else it })
 
@@ -273,6 +280,7 @@ private fun MaskShape.json(): JSONObject? = when (this) {
 private const val NEW_PREFIX = "mask new "
 const val MASK_DELETE_LABEL = "mask delete"
 const val MASK_RENAME_LABEL = "mask rename"
+const val MASK_PART_DELETE_LABEL = "mask part delete"
 const val MASK_SHAPE_LABEL = "mask shape"
 const val MASK_PAINT_LABEL = "mask paint"
 const val MASK_ERASE_LABEL = "mask erase"
@@ -305,6 +313,12 @@ fun EditorInterface.setShape(photoId: ULong, mask: Long, part: Int, shape: MaskS
 /** The [name] is one that [maskName] gives. */
 fun EditorInterface.renameMask(photoId: ULong, mask: Long, name: String) = step(photoId, MASK_RENAME_LABEL) {
     execute(photoId, "mask.rename", JSONObject().put("id", mask).put("name", name).toString())
+    Unit
+}
+
+/** With its last [part] the mask is gone too. */
+fun EditorInterface.deletePart(photoId: ULong, mask: Long, part: Int) = step(photoId, MASK_PART_DELETE_LABEL) {
+    execute(photoId, "mask.component", JSONObject().put("id", mask).put("component", part).put("action", "delete").toString())
     Unit
 }
 

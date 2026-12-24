@@ -313,6 +313,9 @@
     <string name="mask_added">Maske eklendi</string>
     <string name="mask_part_added">Şekil eklendi</string>
     <string name="mask_show">Maskeyi göster</string>
+    <string name="mask_part_delete">Şekli sil</string>
+    <string name="mask_part_deleted">Şekil silindi</string>
+    <string name="mask_part_kept">Sonraki şekil çıkarıyor ya da kesiştiriyorken ilk şekil silinemez.</string>
     <string name="mask_rename">Maskeyi yeniden adlandır</string>
     <string name="mask_renamed">Maskenin adı değişti</string>
     <string name="mask_name_label">Maskenin adı</string>

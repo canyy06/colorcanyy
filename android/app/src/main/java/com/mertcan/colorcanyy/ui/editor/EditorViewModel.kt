@@ -41,6 +41,7 @@ import com.mertcan.colorcanyy.data.copySettings
 import com.mertcan.colorcanyy.data.crop
 import com.mertcan.colorcanyy.data.deleteEye
 import com.mertcan.colorcanyy.data.deleteMask
+import com.mertcan.colorcanyy.data.deletePart
 import com.mertcan.colorcanyy.data.renameMask
 import com.mertcan.colorcanyy.data.deleteSpot
 import com.mertcan.colorcanyy.data.editLabel
@@ -747,7 +748,14 @@ class EditorViewModel(
 
     fun deleteMask() {
         val id = state.value.masks.mask?.id?.takeIf { masksRead } ?: return
-        edit(R.string.mask_deleted, { it.copy(masks = it.masks.run { copy(all = all.filter { it.id != id }, erasing = false) }) }) { it.deleteMask(photoId, id) }
+        edit(R.string.mask_deleted, { it.copy(masks = it.masks.withoutMask()) }) { it.deleteMask(photoId, id) }
+    }
+
+    /** The selected one of the shapes the mask is made of. */
+    fun deleteMaskPart() {
+        val masks = state.value.masks
+        val id = masks.mask?.id?.takeIf { masksRead && masks.canDeletePart } ?: return
+        edit(R.string.mask_part_deleted, { it.copy(masks = it.masks.withoutPart()) }) { it.deletePart(photoId, id, masks.partIndex) }
     }
 
     fun renameMask(id: Long, name: String) {

@@ -353,8 +353,9 @@ slider'ları durur; bunlar hem hassas ayar hem de erişilebilir yoldur. En altta
   Ayarlar açılır. "Bulunamadı" bilgisi köprüden gelince bilgi mesajı (Bölüm 10) gösterilir.
 - **Maskeyi yeniden adlandır** (EN "Rename mask", Şekil bölümünün altında): 1–100 karakterlik ad ister; boş ya da daha uzun adda "Tamam"
   pasiftir. Tek geri alma adımıdır. Uzun ad kartta kısaltılır, TalkBack tamamını okur.
-- Tek bileşen silme köprüyü bekliyor. İlk bileşenden sonraki "Çıkar" ya da "Kesiştir" ise ilk bileşen silinemez:
-  maske, seçilmemiş alana dönüşürdü.
+- **Şekli sil** (EN "Delete shape"): birden çok şekilden seçili olanı siler, sıradaki seçilir. Sonraki şekil "Çıkar" ya da "Kesiştir" ise
+  ilk şekilde düğme pasiftir ve altında nedeni yazar: maske, seçilmemiş alana dönüşürdü. Tek şekil kaldıysa düğme görünmez, onu "Maskeyi
+  sil" maskesiyle birlikte siler.
 
 ### 4.8 Rötuş
 

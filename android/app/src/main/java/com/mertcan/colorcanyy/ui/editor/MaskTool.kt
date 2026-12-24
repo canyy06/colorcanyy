@@ -231,15 +231,20 @@ fun MaskShapePanel(masks: Masks, viewModel: EditorViewModel) {
 
 /** Below the sliders: what can be done to the mask. */
 @Composable
-fun MaskActions(viewModel: EditorViewModel, onName: () -> Unit, onAdd: (MaskOp, MaskKind) -> Unit) {
+fun MaskActions(masks: Masks, viewModel: EditorViewModel, onName: () -> Unit, onAdd: (MaskOp, MaskKind) -> Unit) {
     Column(Modifier.padding(horizontal = Spacing.medium)) { Note(stringResource(R.string.mask_combine)) }
     FlowRow(Modifier.padding(horizontal = Spacing.small)) {
         MaskOp.entries.forEach { op ->
             KindMenu({ onAdd(op, it) }) { open -> TextButton(open, Modifier.focusRing()) { Text(stringResource(op.title)) } }
         }
+        // the only one goes with its mask
+        if (masks.mask?.parts.orEmpty().size > 1) {
+            TextButton(viewModel::deleteMaskPart, Modifier.focusRing(), enabled = masks.canDeletePart) { Text(stringResource(R.string.mask_part_delete)) }
+        }
         TextButton(onName, Modifier.focusRing()) { Text(stringResource(R.string.mask_rename)) }
         TextButton(viewModel::deleteMask, Modifier.focusRing()) { Text(stringResource(R.string.mask_delete)) }
     }
+    if (!masks.canDeletePart) Column(Modifier.padding(horizontal = Spacing.medium)) { Note(stringResource(R.string.mask_part_kept)) }
 }
 
 /** Asks for another [name] of a mask. */

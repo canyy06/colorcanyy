@@ -1077,6 +1077,54 @@ class MaskTest : EditorOnScreen() {
         awaitMasks(1)
     }
 
+    /** The engine takes the first shape as it is: "all but this" would become "only this". */
+    @Test
+    fun oneShapeCanBeDeletedButNotWhatTheNextTakesAwayFrom() {
+        open(Section.MaskShape, grey())
+        add("Radial gradient")
+        assertNull("with one shape there is the mask to delete", Screen.find("Delete shape"))
+        combine("Subtract", "Linear gradient")
+        combine("Add", "Brush")
+        val (ellipse, lines, brush) = engineMasks().single().parts
+        fun parts() = awaitMasks(1).single().parts
+        val kept = context.getString(R.string.mask_part_kept)
+        /** Down to the end of the panel, below the sliders. */
+        fun awaitDelete(enabled: Boolean) = Screen.awaitThat("the button, enabled: $enabled") {
+            if (Screen.scroll(forward = true)) Screen.lookAgain()
+            Screen.find("Delete shape")?.control()?.takeIf { it.enabled == enabled }
+        }
+
+        change { viewModel.selectMaskPart(0) }
+        awaitDelete(enabled = false)
+        Screen.await(kept)
+        change { viewModel.deleteMaskPart() }
+        assertEquals("nothing on its way", listOf(ellipse, lines, brush), masks.mask!!.parts)
+
+        change { viewModel.selectMaskPart(1) }
+        awaitDelete(enabled = true).click()
+        awaitSteps(4)
+        assertEquals(listOf(ellipse, brush), parts())
+        assertEquals("the one after it is chosen", brush.shape, masks.shape)
+        Screen.awaitGone(kept)
+        awaitButton("Undo").click()
+        Screen.awaitThat("all three") { true.takeIf { masks.mask?.parts == listOf(ellipse, lines, brush) } }
+        awaitButton("Redo").click()
+        Screen.awaitThat("two") { true.takeIf { masks.mask?.parts?.size == 2 } }
+        awaitPlaced()
+
+        // what comes next only adds: now the first one can go
+        change { viewModel.selectMaskPart(0) }
+        awaitDelete(enabled = true).click()
+        Screen.awaitThat("the brush alone") { true.takeIf { engineMasks().single().parts == listOf(brush) && masks.mask?.parts == listOf(brush) } }
+        Screen.awaitThat("no button for the last one") { true.takeIf { Screen.find("Delete shape") == null } }
+        change { viewModel.deleteMaskPart() }
+        awaitMasks(0)
+        Screen.click("More options")
+        Screen.click("History")
+        Screen.await("Delete shape")
+        assertFalse("each step has a name: ${engine.history(id).labels}", Screen.nodes().any { "Edit" in it.texts })
+    }
+
     @Test
     fun aMaskCanBeGivenAName() {
         open(Section.MaskShape, grey()) { repeat(2) { engine.addMask(id, MaskKind.Sky, OtherShape(MaskKind.Sky)) } }
