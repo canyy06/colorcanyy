@@ -1,9 +1,11 @@
 package com.mertcan.colorcanyy
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import androidx.test.platform.app.InstrumentationRegistry
 
 /** What a screen reader finds on the screen, and the presses it can make. */
@@ -43,8 +45,16 @@ object Screen {
             found += Node(info)
             repeat(info.childCount) { visit(info.getChild(it)) }
         }
-        visit(InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow)
+        visit(root())
         return found
+    }
+
+    /** Android 9 can lose track of the active window when a dialog closes: then the app's topmost one. */
+    private fun root(): AccessibilityNodeInfo? {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        automation.rootInActiveWindow?.let { return it }
+        automation.serviceInfo = automation.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
+        return automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }?.root
     }
 
     fun find(text: String): Node? = nodes().firstOrNull { node -> node.texts.any { it == text } }
