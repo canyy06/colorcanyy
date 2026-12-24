@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.engine.Editor
+import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.ExportFormat
 import com.mertcan.colorcanyy.engine.ExportListener
 import com.mertcan.colorcanyy.engine.ExportMetadata
@@ -69,7 +70,12 @@ class MemoryBenchmark {
         val library = File(dir, "library-${photo.name}")
         val out = File(dir, "out").apply { mkdirs() }
         Editor.open(library.apply { mkdirs() }.path, memory.totalMem.toULong()).use { editor ->
-            val id = peak("$name import") { editor.importPhoto(photo.path) }.photo.id
+            val id = try {
+                peak("$name import") { editor.importPhoto(photo.path) }.photo.id
+            } catch (e: EditorException.TooLarge) {
+                Log.i(TAG, "$name skipped, this device refuses it: ${e.message}")
+                return@use
+            }
             for ((label, width, height, draft) in listOf(Preview("full", 1080u, 2400u, false), Preview("draft", 540u, 1200u, true))) {
                 // a new exposure each time, as when a slider is dragged; the time includes handing the pixels to Kotlin
                 val millis = peak("$name $label preview") {
