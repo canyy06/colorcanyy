@@ -653,6 +653,25 @@ class MaskTest : EditorOnScreen() {
         assertEquals(engineMasks().single().adjust["mask.exposure"] ?: 0.0, viewModel.state.value.controls.getValue("mask.exposure").value, 0.0)
     }
 
+    /** Above the buttons for its sections the tool has the list of the masks. */
+    @Test
+    fun theLowestPanelHasRoomForTwoSliders() {
+        open(Section.MaskAdjust, grey())
+        add("Linear gradient")
+        val exports = ExportViewModel(id, exporter)
+        scenario!!.onActivity {
+            it.setContent {
+                CompositionLocalProvider(LocalSettings provides Settings(panel = PanelSize.Compact)) {
+                    ColorCanyyTheme { EditorScreen(viewModel, exports, listOf(Section.MaskAdjust), onSections = {}, onBack = {}) }
+                }
+            }
+        }
+        Screen.awaitStill()
+        val (first, second) = listOf("Exposure, Light", "Contrast, Light").map { Screen.await(it).bounds }
+        // on a low screen the photo keeps its half
+        assertTrue("$first, $second", second.height() >= first.height() / 2)
+    }
+
     /** As on the photo without a tool. */
     @Test
     fun anArrowGoesOnToTheNextButtonAtTheEdge() {

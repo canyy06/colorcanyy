@@ -255,8 +255,9 @@ fun EditorScreen(
                 val screen = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
                 Column {
                     BoxWithConstraints(Modifier.weight(1f)) {
-                        // two sliders under the section buttons at least
-                        val height = (screen * size.heightShare).coerceAtLeast(200.dp).coerceAtMost(maxHeight / 2)
+                        // two sliders under the section buttons at least; the Mask tool has its list and a heading there too
+                        val least = if (section.tool == Tool.Mask) 284.dp else 200.dp
+                        val height = (screen * size.heightShare).coerceAtLeast(least).coerceAtMost(maxHeight / 2)
                         Column {
                             Photo(state, snackbars, viewModel, guides, zoom, onPick, tools, Modifier.weight(1f).fillMaxWidth())
                             panel(Modifier.height(height).fillMaxWidth())
