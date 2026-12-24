@@ -158,12 +158,13 @@ fun PointPicker(image: Bitmap, zoom: PhotoZoom, onPick: (x: Double, y: Double) -
                 }
                 .pointerInput(Unit) {
                     awaitEachGesture {
+                        val finger = awaitFirstDown()
+                        // where it is by now: it can have moved since the last finger, and is nowhere until it is open
                         val photo = currentZoom.run { area?.place(now) } ?: return@awaitEachGesture
                         fun look(position: Offset) {
                             touched = photo.contains(position)
                             if (touched) at = Offset((position.x - photo.left) / photo.width, (position.y - photo.top) / photo.height)
                         }
-                        val finger = awaitFirstDown()
                         look(finger.position)
                         try {
                             while (true) {

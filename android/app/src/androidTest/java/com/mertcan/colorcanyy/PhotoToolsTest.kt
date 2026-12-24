@@ -58,6 +58,42 @@ class PhotoToolsTest : EditorOnScreen() {
         Screen.await("Color · Basic")
     }
 
+    /** Until the photo is there its thumbnail is shown, and nobody knows yet how large it is. */
+    @Test
+    fun anImpatientTapWithTheEyedropperDoesNotStopTheApp() {
+        val go = CountDownLatch(1)
+        beforePreview = { go.await() }
+        open(Section.Color, thumbnail = true)
+        Screen.awaitThat("the thumbnail") { true.takeIf { viewModel.state.value.image != null && viewModel.state.value.controls.isNotEmpty() } }
+        Screen.awaitStill()
+        val photo = photoIn("photo.png")
+        Screen.await("Eyedropper").click()
+        SystemClock.sleep(300)
+        Screen.tap(photo.centerX().toInt(), photo.centerY().toInt())
+        go.countDown()
+        Screen.awaitThat("the photo") { true.takeIf { viewModel.state.value.opened } }
+        val heard = CountDownLatch(1)
+        android.os.Handler(android.os.Looper.getMainLooper()).post { heard.countDown() }
+        assertTrue("the app still answers", heard.await(5, TimeUnit.SECONDS))
+        assertEquals(0, steps())
+    }
+
+    @Test
+    fun theEyedropperKnowsWhereThePhotoIsAfterAnUndo() {
+        open(Section.Color) { engine.setCrop(id, Crop(CropRect(0.0, 0.0, 0.3, 1.0)), CropEdit.Frame) }
+        Screen.await("Eyedropper").click()
+        val narrow = photoIn(HELP)
+        // beside the photo, so it goes on
+        Screen.tap((narrow.left - 30).toInt(), narrow.centerY().toInt())
+        awaitButton("Undo").click()
+        Screen.awaitThat("all of the photo") { true.takeIf { viewModel.state.value.run { !loading && full?.width == 300 } } }
+        val photo = photoIn(HELP)
+        assertTrue(photo.right > narrow.right + 50)
+        Screen.tap((photo.right - 20).toInt(), photo.centerY().toInt())
+        // it is cold there
+        Screen.awaitThat("a warmer photo") { true.takeIf { value(TEMPERATURE) > 5 } }
+    }
+
     @Test
     fun backPutsTheEyedropperAway() {
         open(Section.Color)

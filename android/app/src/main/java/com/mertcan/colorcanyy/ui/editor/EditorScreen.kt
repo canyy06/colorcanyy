@@ -195,7 +195,7 @@ fun EditorScreen(
                         Box(Modifier.padding(horizontal = Spacing.medium)) {
                             SwitchRow(R.string.black_and_white, state.blackAndWhite, enabled = state.opened, onChange = viewModel::setBlackAndWhite)
                         }
-                        WhiteBalanceHeader(picking, enabled = state.image != null, onPicking = {
+                        WhiteBalanceHeader(picking, enabled = state.full != null, onPicking = {
                             picking = it
                             if (it) say(help)
                         })
