@@ -70,10 +70,11 @@ fn a_mask_that_is_gone_or_empty_shows_the_photo_as_it_is() {
     let dir = Scratch::new();
     let (editor, photo, mask) = masked(&dir);
     let empty = exec(&editor, photo, "mask.add", json!({"kind": "brush"})).unwrap()["activeMask"].as_u64().unwrap() as u32;
+    // it would be `mask` if its upper half were dropped
+    assert!(preview(&editor, photo, false, Some((1 << 16) + mask)) == preview(&editor, photo, false, None));
     exec(&editor, photo, "mask.delete", json!({"id": mask})).unwrap();
     let without = preview(&editor, photo, false, None);
-    // the last one would be `empty` if its upper half were dropped
-    for id in [empty, mask, u32::MAX, (1 << 16) + mask] {
+    for id in [empty, mask, u32::MAX] {
         assert!(preview(&editor, photo, false, Some(id)) == without, "mask {id}");
     }
 }

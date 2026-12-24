@@ -126,24 +126,43 @@ fn unknown_photo_id_is_invalid_request() {
 
 /// A raw photo whose camera read `neutral` as neutral.
 pub(crate) fn dng(w: usize, h: usize, neutral: [f64; 3]) -> Vec<u8> {
-    dng_as(w, h, neutral, DngCompression::Uncompressed, vec![])
+    written(&raw_image(w, h, neutral), DngCompression::Uncompressed, None)
 }
 
 /// [`dng`] with its pixels in one compressed tile.
 pub(crate) fn dng_packed(w: usize, h: usize, neutral: [f64; 3]) -> Vec<u8> {
-    dng_as(w, h, neutral, DngCompression::Lj92 { tile: 256 }, vec![])
+    written(&raw_image(w, h, neutral), DngCompression::Lj92 { tile: 256 }, None)
 }
 
 /// [`dng`] whose lens bends straight lines: a point `r` from the middle (1 in the corners) was recorded at
 /// `r * (1 + bend * r * r)`.
 pub(crate) fn dng_with_lens(w: usize, h: usize, neutral: [f64; 3], bend: f64) -> Vec<u8> {
-    let warp = Opcode::WarpRectilinear { planes: vec![[1.0, bend, 0.0, 0.0, 0.0, 0.0]], center: [0.5, 0.5] };
-    dng_as(w, h, neutral, DngCompression::Uncompressed, vec![warp])
+    written(&bent(raw_image(w, h, neutral), bend), DngCompression::Uncompressed, None)
 }
 
-fn dng_as(w: usize, h: usize, neutral: [f64; 3], compression: DngCompression, corrections: Vec<Opcode>) -> Vec<u8> {
+/// [`dng_with_lens`] that another program has edited: `edits` are its `crs:` attributes, `parts` its `crs:` elements.
+/// `light` is how bright each pixel is.
+pub(crate) fn dng_edited(w: usize, h: usize, bend: f64, edits: &str, parts: &str, light: impl Fn(usize, usize) -> u16) -> Vec<u8> {
+    let mut raw = bent(raw_image(w, h, [0.5, 1.0, 0.7]), bend);
+    raw.data = RawData::U16((0..w * h).map(|i| light(i % w, i / w)).collect());
+    let xmp = format!(
+        r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" {edits}>{parts}</rdf:Description></rdf:RDF></x:xmpmeta>"#
+    );
+    written(&raw, DngCompression::Uncompressed, Some(xmp))
+}
+
+fn bent(mut raw: RawImage, bend: f64) -> RawImage {
+    raw.opcodes.list3.push(Opcode::WarpRectilinear { planes: vec![[1.0, bend, 0.0, 0.0, 0.0, 0.0]], center: [0.5, 0.5] });
+    raw
+}
+
+fn written(raw: &RawImage, compression: DngCompression, xmp: Option<String>) -> Vec<u8> {
+    write_dng(raw, &DngWriteOptions { compression, xmp, ..Default::default() }).unwrap()
+}
+
+fn raw_image(w: usize, h: usize, neutral: [f64; 3]) -> RawImage {
     let data: Vec<u16> = (0..w * h).map(|i| (64 + (i * 31) % 3000) as u16).collect();
-    let raw = RawImage {
+    RawImage {
         format: RawFormat::Dng,
         width: w,
         height: h,
@@ -165,11 +184,10 @@ fn dng_as(w: usize, h: usize, neutral: [f64; 3], compression: DngCompression, co
         wb_multipliers: None,
         linearized: false,
         pixel_aspect: 1.0,
-        opcodes: OpcodeLists { list3: corrections, ..Default::default() },
+        opcodes: OpcodeLists::default(),
         metadata: Default::default(),
         lens_metadata: Default::default(),
-    };
-    write_dng(&raw, &DngWriteOptions { compression, ..Default::default() }).unwrap()
+    }
 }
 
 #[test]

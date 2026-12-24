@@ -375,11 +375,17 @@ sealed class EditorException(message: String) : Exception(message) {
   noktayı (sol üst 0,0; sağ alt 1,1) komuta verilecek noktaya çevirir, `toScreen` geri çevirir. Kırpma, düzleştirme, döndürme, çevirme ve RAW'ın lens
   düzeltmesi hesaba katılır. Lens düzeltmesi varsa `MASK` ve `RETOUCH` farklı nokta verir.
 - İkisi de noktaları 0..1'e **kırpmaz**: fotoğrafın dışındaki nokta dışarıda kalır, kırpılan alandaki maske noktası `toScreen`den 0..1 dışında gelir.
-  `null` yalnızca lens düzeltmesinin yer vermediği, fotoğraftan çok uzak noktada gelir. Sayı olmayan nokta `InvalidRequest` verir.
+  `null`, lens ya da distorsiyon düzeltmesinin yer vermediği noktada gelir: genelde fotoğraftan çok uzakta, güçlü bir düzeltmede fotoğrafın kendi
+  köşesinde de. Arayüz `null`ı her noktada karşılar. Sayı olmayan nokta `InvalidRequest` verir.
 - İkisi de süren render'ı, içe ya da dışa aktarmayı beklemez ve fotoğraf seçmez. Liste alırlar: bir fırça yolu tek çağrıda çevrilir.
-- Fırça boyutu ve radyalin yarıçapları, kırpılmamış fotoğrafın uzun kenarının oranıdır.
+- `toPhoto` yalnızca noktaları çevirir. `spot.add` içindeki `source` ile `spot.update` içindeki `source`, `move` ve `moveSource` nokta değil
+  **farktır** (`[dx, dy]`): iki ucu da `RETOUCH` ile çevir, farkı gönder (`source` için kaynak eksi hedef).
+- Bilinen sınır: motor kırmızı gözü lens düzeltmesinden önceki fotoğrafta arar. Lens düzeltmeli RAW'da kenara yakın bir gözde düzeltme gözün
+  yanına düşebilir; hangi `PointSpace` verilirse verilsin değişmez.
+- Fırçanın `size` değeri çapı değil **yarıçapıdır**. O da radyalin `rx` ve `ry` değerleri de kırpılmamış fotoğrafın uzun kenarının oranıdır.
 - Bir fırça çizgisi: `develop.beginInteraction`, ilk noktayla `mask.brushStroke`, sonra çizginin bütün noktalarıyla `"continue": true`, en sonda
-  `develop.endInteraction`. Böyle tek adım olur.
+  `develop.endInteraction`. Böyle tek adım olur. `continue` son çizginin yerine yenisini koyar: her çağrı aynı `id`yi ve bütün fırça ayarlarını
+  (`size`, `feather`, `flow`, `density`, `erase`, `autoMask`) yeniden verir, verilmeyen ayar varsayılana döner. `id` verilmezse son etkin maske boyanır.
 - `develop.get` içindeki maske noktaları `{"x": …, "y": …}`, `mask.brushStroke` ve `mask.add` ise `[x, y]` alır. `mask.update`, `develop.get`teki
   `shape` biçimini ister.
 - `mask.adjust` aralıkları: `exposure` -4..4; `contrast`, `highlights`, `shadows`, `whites`, `blacks`, `temp`, `tint`, `saturation`, `texture`,

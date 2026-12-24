@@ -20,7 +20,8 @@ pub struct ImagePoint {
 pub enum PointSpace {
     /// `mask.*` and `develop.wbPick`: the photo before its lens correction.
     Mask,
-    /// `spot.*` and `redeye.*`: the photo after it.
+    /// `spot.*` and `redeye.*`: the photo after it. The engine looks for a red eye before the correction, so away from
+    /// the middle of a corrected raw photo it can miss the eye with either space.
     Retouch,
 }
 
