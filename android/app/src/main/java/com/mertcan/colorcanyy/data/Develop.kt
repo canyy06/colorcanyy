@@ -50,7 +50,7 @@ data class Track(val kind: String, val band: Int = 0)
 /** An adjustment and what a photo has it at. */
 data class Control(val spec: ControlSpec, val value: Double)
 
-/** Every adjustment of the engine by its id. */
+/** Every adjustment of the engine by its id, and the [BRIGHTNESS]. */
 fun EditorInterface.controls(photoId: ULong): Map<String, Control> {
     val list = JSONArray(execute(photoId, "develop.controls", "{}"))
     return (0 until list.length()).map(list::getJSONObject).associate {
@@ -65,7 +65,7 @@ fun EditorInterface.controls(photoId: ULong): Map<String, Control> {
             track = it.getJSONObject("track").let { track -> Track(track.getString("kind"), track.optInt("band")) },
         )
         spec.id to Control(spec, it.optDouble("value", spec.default))
-    }
+    }.withBrightness()
 }
 
 /** From here to [endDrag], changes are one step in the photo's history. Returns the number of the drag, for [setControl]. */

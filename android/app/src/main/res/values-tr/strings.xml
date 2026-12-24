@@ -142,6 +142,7 @@
     <string name="control_blending">Karışım</string>
     <string name="control_balance">Denge</string>
     <string name="control_exposure">Pozlama</string>
+    <string name="control_brightness">Parlaklık</string>
     <string name="control_contrast">Kontrast</string>
     <string name="control_highlights">Açık tonlar</string>
     <string name="control_shadows">Gölgeler</string>

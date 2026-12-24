@@ -3,8 +3,9 @@ package com.mertcan.colorcanyy.ui.editor
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.mertcan.colorcanyy.R
+import com.mertcan.colorcanyy.data.BRIGHTNESS
 
-/** A slider for the engine's adjustment [id]. */
+/** A slider for the engine's adjustment [id], or for the [BRIGHTNESS]. */
 data class SliderEntry(val id: String, @StringRes val name: Int)
 
 /** Sliders under one heading, which tells apart those of the same name. */
@@ -32,6 +33,7 @@ enum class Section(@StringRes val label: Int, vararg val groups: SliderGroup, va
         SliderGroup(
             null,
             SliderEntry("light.exposure", R.string.control_exposure),
+            SliderEntry(BRIGHTNESS, R.string.control_brightness),
             SliderEntry("light.contrast", R.string.control_contrast),
             SliderEntry("light.highlights", R.string.control_highlights),
             SliderEntry("light.shadows", R.string.control_shadows),

@@ -251,7 +251,7 @@ class SlidersTest {
     fun aTabOpensWhereItWasLeft() {
         open()
         assertTrue(Screen.await("Light").control().selected)
-        for (notReady in listOf("Presets", "Crop", "Masks", "Retouch", "Brightness")) assertNull(Screen.find(notReady))
+        for (notReady in listOf("Presets", "Crop", "Masks", "Retouch")) assertNull(Screen.find(notReady))
         Screen.await("Effects").click()
         Screen.await("Dehaze")
         Screen.await("Grain").click()
@@ -268,6 +268,7 @@ class SlidersTest {
         open("tr", slider = "Pozlama")
         instrumentation.runOnMainSync { viewModel.set("light.exposure", -0.35) }
         Screen.await("−0,35")
+        Screen.await("Parlaklık")
         Screen.await("Pozlama").act("Sıfırla")
         Screen.await("Pozlama sıfırlandı: 0,00")
         Screen.await("Pozlama").act("Değer yaz")

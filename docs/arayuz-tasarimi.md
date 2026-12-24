@@ -247,7 +247,7 @@ Arayüzde sabit sayı yazılmaz.
 | EN | TR | Motor |
 |---|---|---|
 | Exposure | Pozlama | `light.exposure` |
-| Brightness | Parlaklık | Motorda yok; ton eğrisinin orta tonlarına eşlenen kolaylık kontrolü (Bölüm 12) |
+| Brightness | Parlaklık | Motorda ayrı ayar yok: `curve.lights` ve `curve.darks` birlikte kayar (Bölüm 12) |
 | Contrast | Kontrast | `light.contrast` |
 | Highlights | Açık tonlar | `light.highlights` |
 | Shadows | Gölgeler | `light.shadows` |
@@ -552,7 +552,7 @@ Sayılar ve çoğullar `plurals` kaynağıyla yazılır.
 
 | Konu | Ne gerekiyor | Kim / ne zaman |
 |---|---|---|
-| Parlaklık eşlemesi | Slider'ın ton eğrisine nasıl eşleneceği (ör. `curve.lights` ve `curve.darks` birlikte) ve değerinin nerede saklanacağı. Motorda ayrı alan olmadığı için Eğri'deki slider'larla çakışma çözülmeli | Faz 3, Mert ve Enes |
+| Parlaklık eşlemesi | **Karar verildi.** Parlaklık, Eğri'deki Açıklar ile Koyular'ın ortalamasıdır ve ikisini aynı miktarda kaydırır; ayrıca saklanmaz. **Çakışma:** aralarındaki fark Eğri'de yapıldığı gibi kalır; Eğri'de biri oynayınca Parlaklık da değişir. Uca gelen değer orada bekler, diğeri devam eder; aynı sürüklemede geri dönünce fark geri gelir, parmak kalktıktan sonra gelmez. Sıfırlama ortalamayı sıfıra getirir, farkı silmez. Bir sürükleme tek geri alma adımıdır | Mert ve Enes, 2026-12-24 |
 | Preset Miktarı | `preset.apply` o anki ayarların üstüne uygular. Miktar değişince preset, uygulanmadan önceki ayarlara yeniden uygulanmalı ve tek geri alma adımı olmalı | Faz 5, köprü (Enes) |
 | Uygulama içi dil seçimi | Android 13 altında `androidx.appcompat` (Apache-2.0) gerekir; onaylı kütüphane listesinde yok | Faz 8 öncesi, ekip kararı |
 | Geçmiş kayıt adları | `history.list` yalnızca İngilizce etiket veriyor, komut ya da kontrol kimliği vermiyor. `strings.xml` tablosu İngilizce etiket metninden yapılacak; tabloda olmayan etiket "Düzenleme / Edit" yazar (Mert, 2026-12-24) | Faz 3 |

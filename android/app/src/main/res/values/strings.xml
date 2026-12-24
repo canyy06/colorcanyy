@@ -153,6 +153,7 @@
     <string name="control_blending">Blending</string>
     <string name="control_balance">Balance</string>
     <string name="control_exposure">Exposure</string>
+    <string name="control_brightness">Brightness</string>
     <string name="control_contrast">Contrast</string>
     <string name="control_highlights">Highlights</string>
     <string name="control_shadows">Shadows</string>

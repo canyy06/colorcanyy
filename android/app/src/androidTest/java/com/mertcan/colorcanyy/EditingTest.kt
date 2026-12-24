@@ -5,6 +5,7 @@ import android.graphics.Color
 import androidx.lifecycle.ViewModelStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.data.BRIGHTNESS
 import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.PhotoImporter
@@ -438,5 +439,65 @@ class EditingTest {
         onUi { viewModel.reset(setOf(HUE, SATURATION)) }
         Screen.awaitThat("the reset") { true.takeIf { engineHas(id, HUE) == 0.0 && engineHas(id, SATURATION) == 0.0 } }
         assertEquals(before + 2, steps(id))
+    }
+
+    private fun curve(id: ULong) = engineHas(id, "curve.lights") to engineHas(id, "curve.darks")
+
+    /** It has no place of its own in the engine: the Curve section's lights and darks are what it moves. */
+    @Test
+    fun brightnessMovesLightsAndDarksTogetherInOneStep() {
+        val id = photo()
+        engine.setControl(id, "curve.lights", 30.0)
+        engine.setControl(id, "curve.darks", -10.0)
+        val viewModel = open(id)
+        val (before, previews) = steps(id) to requests.size
+        assertEquals("their average", 10.0, viewModel.state.value.shown(BRIGHTNESS), 0.0)
+
+        for (value in 11..100) onUi { viewModel.drag(BRIGHTNESS, value.toDouble()) }
+        assertEquals("both reach the end", 100.0 to 100.0, viewModel.state.value.run { shown("curve.lights") to shown("curve.darks") })
+        for (value in 99 downTo 40) onUi { viewModel.drag(BRIGHTNESS, value.toDouble()) }
+        onUi { viewModel.endDrag(BRIGHTNESS) }
+        awaitSettled(previews)
+        assertEquals("they are as far apart as before", 60.0 to 20.0, curve(id))
+        assertEquals(40.0, viewModel.state.value.shown(BRIGHTNESS), 0.0)
+        assertEquals(before + 1, steps(id))
+
+        // back to zero is no brightness, not a loss of what the curve was given
+        onUi { viewModel.reset(BRIGHTNESS) }
+        Screen.awaitThat("the reset") { true.takeIf { curve(id) == 20.0 to -20.0 } }
+        assertEquals(before + 2, steps(id))
+    }
+
+    @Test
+    fun theCurveSlidersMoveTheBrightness() {
+        val id = photo()
+        val viewModel = open(id)
+        onUi { viewModel.drag("curve.lights", 50.0) }
+        assertEquals(25.0, viewModel.state.value.shown(BRIGHTNESS), 0.0)
+        onUi { viewModel.endDrag("curve.lights") }
+        // no even number of steps lies between them: every value can be typed all the same
+        onUi { viewModel.set("curve.darks", 1.0) }
+        for (value in listOf(-100, -99, -3, 0, 1, 26, 99, 100)) {
+            onUi { viewModel.set(BRIGHTNESS, value.toDouble()) }
+            assertEquals(value.toDouble(), viewModel.state.value.shown(BRIGHTNESS), 0.0)
+        }
+        Screen.awaitThat("the engine") { true.takeIf { curve(id) == 100.0 to 100.0 } }
+        assertEquals(100.0, engineHas(id, BRIGHTNESS), 0.0)
+    }
+
+    @Test
+    fun brightnessMakesTheMiddleTonesBrighterAndKeepsBlackAndWhite() {
+        fun level(color: Int, brightness: Double): Int {
+            val id = photo(color)
+            val viewModel = open(id)
+            onUi { viewModel.set(BRIGHTNESS, brightness) }
+            runBlocking { edits.awaitEarlier() }
+            val image = engine.renderPreview(PreviewRequest(id, 60u, 40u, false))
+            return image.rgba[(20 * image.width.toInt() + 30) * 4].toInt() and 0xFF
+        }
+        val middle = level(Color.GRAY, 0.0)
+        assertTrue(level(Color.GRAY, 60.0) > middle + 10)
+        assertTrue(level(Color.GRAY, -60.0) < middle - 10)
+        for (color in listOf(Color.BLACK, Color.WHITE)) assertEquals(level(color, 0.0).toDouble(), level(color, 60.0).toDouble(), 3.0)
     }
 }
