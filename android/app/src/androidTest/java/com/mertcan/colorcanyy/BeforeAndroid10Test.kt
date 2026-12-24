@@ -62,10 +62,13 @@ class BeforeAndroid10Test {
         files().forEach { File(folder, it).delete() }
     }
 
+    /** What "Allow" does: Android grants both together, and opens the storage only to an app that has both. */
     private fun allowStorage() {
-        val command = "pm grant ${context.packageName} android.permission.WRITE_EXTERNAL_STORAGE"
-        val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
-        ParcelFileDescriptor.AutoCloseInputStream(output).use { while (it.read() >= 0) { /* until the command is done */ } }
+        for (permission in listOf("READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE")) {
+            val command = "pm grant ${context.packageName} android.permission.$permission"
+            val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+            ParcelFileDescriptor.AutoCloseInputStream(output).use { while (it.read() >= 0) { /* until the command is done */ } }
+        }
     }
 
     private fun photo() = File(dir, "photo.jpg").apply {
