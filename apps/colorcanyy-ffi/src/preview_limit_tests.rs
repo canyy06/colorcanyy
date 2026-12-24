@@ -69,9 +69,9 @@ fn trim_memory_drops_what_was_decoded_and_previews_still_work() {
     assert!(sources > 0 && rendered > 0, "nothing was cached, so this shows nothing: {sources} {rendered}");
     editor.trim_memory();
     assert_eq!(held(&editor), (0, 0));
-    // not compared with `before`: that one was developed from the source the import's thumbnail had decoded
+    // the engine may answer from its JPEG on the disk, written by a thread of its own: the same picture, not the same bytes
     let again = preview(&editor, id, 100, 100).unwrap();
     assert_eq!((again.width, again.height), (before.width, before.height));
-    editor.trim_memory();
-    assert_eq!(preview(&editor, id, 100, 100).unwrap().rgba, again.rgba);
+    let furthest = before.rgba.iter().zip(&again.rgba).map(|(a, b)| a.abs_diff(*b)).max();
+    assert!(furthest <= Some(12), "{furthest:?}");
 }
