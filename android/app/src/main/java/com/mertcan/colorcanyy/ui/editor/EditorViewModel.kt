@@ -172,12 +172,15 @@ class EditorViewModel(
     private suspend fun render(request: Request) {
         if (!request.draft) _state.update { it.copy(loading = true, error = null) }
         try {
-            if (state.value.controls.isEmpty() && !load()) return
+            if (state.value.controls.isEmpty()) load()
             // half the size is enough for what moves
             val scale = if (request.draft) 2 else 1
             val size = PreviewRequest(photoId, request.width.dividedBy(scale), request.height.dividedBy(scale), request.draft)
             val image = editor.call { it.renderPreview(size).toBitmap() }
             _state.update { it.copy(image = image, opened = true, loading = false, error = null) }
+        } catch (_: EditorException.InvalidRequest) {
+            // the size is never what is wrong, see fit()
+            _state.update { it.copy(loading = false, gone = true) }
         } catch (e: EditorException) {
             _state.update { it.copy(loading = false, error = e) }
         }
@@ -185,17 +188,10 @@ class EditorViewModel(
 
     private fun Int.dividedBy(scale: Int) = ((this + scale - 1) / scale).toUInt()
 
-    /** False when the photo is gone. */
-    private suspend fun load(): Boolean {
-        val photo = try {
-            editor.call { it.photo(photoId) }
-        } catch (_: EditorException.InvalidRequest) {
-            _state.update { it.copy(loading = false, gone = true) }
-            return false
-        }
+    private suspend fun load() {
+        val photo = editor.call { it.photo(photoId) }
         _state.update { it.copy(photo = photo, image = it.image ?: thumbnails.cached(photo)) }
         val controls = editor.call { it.controls(photoId) }
         _state.update { it.copy(controls = controls) }
-        return true
     }
 }

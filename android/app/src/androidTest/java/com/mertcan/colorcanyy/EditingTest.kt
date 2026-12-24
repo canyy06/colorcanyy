@@ -333,4 +333,13 @@ class EditingTest {
         assertEquals(stepsBefore + 2, steps(id))
         assertNull(viewModel.state.value.notice)
     }
+
+    @Test
+    fun aPhotoRemovedWhileItIsOpenIsLeft() {
+        val id = photo()
+        val viewModel = open(id)
+        engine.deletePhotos(listOf(id))
+        onUi { viewModel.retry() }
+        viewModel.awaitState("to be told that it is gone") { it.gone }
+    }
 }
