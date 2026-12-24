@@ -81,6 +81,13 @@ fun EditorInterface.sliders(photoId: ULong): Map<String, Control> = controls(pho
     it.id to Control(ControlSpec(it.id, it.min, it.max, it.defaultValue, it.step, it.decimals.toInt(), Track(it.trackKind, it.trackBand.toInt())), it.value)
 }.withBrightness()
 
+/** Then the engine mixes the greys from the photo's colors, and leaves out the color mixer. */
+fun EditorInterface.isBlackAndWhite(photoId: ULong) = JSONObject(execute(photoId, "develop.get", "{}")).getString("treatment") == "bw"
+
+fun EditorInterface.setBlackAndWhite(photoId: ULong, on: Boolean) {
+    execute(photoId, "develop.treatment", JSONObject().put("bw", on).toString())
+}
+
 /** From here to [endDrag], changes are one step in the photo's history. Returns the number of the drag, for [setControl]. */
 fun EditorInterface.beginDrag(photoId: ULong, label: String): Long =
     JSONObject(execute(photoId, "develop.beginInteraction", JSONObject().put("label", label).toString())).getLong("interaction")

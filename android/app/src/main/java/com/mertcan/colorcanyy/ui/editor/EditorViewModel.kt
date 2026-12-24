@@ -23,6 +23,7 @@ import com.mertcan.colorcanyy.data.engineControls
 import com.mertcan.colorcanyy.data.engineValues
 import com.mertcan.colorcanyy.data.flip
 import com.mertcan.colorcanyy.data.history
+import com.mertcan.colorcanyy.data.isBlackAndWhite
 import com.mertcan.colorcanyy.data.levelAngle
 import com.mertcan.colorcanyy.data.mirrored
 import com.mertcan.colorcanyy.data.pasteSettings
@@ -32,6 +33,7 @@ import com.mertcan.colorcanyy.data.resetAll
 import com.mertcan.colorcanyy.data.resetCrop
 import com.mertcan.colorcanyy.data.restoreStep
 import com.mertcan.colorcanyy.data.rotate
+import com.mertcan.colorcanyy.data.setBlackAndWhite
 import com.mertcan.colorcanyy.data.setControls
 import com.mertcan.colorcanyy.data.setCrop
 import com.mertcan.colorcanyy.data.setFavorite
@@ -70,6 +72,7 @@ data class EditorState(
     val gone: Boolean = false,
     /** The adjustments by their id, empty until the photo is there. A drag shows here before the engine has it. */
     val controls: Map<String, Control> = emptyMap(),
+    val blackAndWhite: Boolean = false,
     /** The photo's history has a step before this one, or after it. */
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
@@ -298,6 +301,12 @@ class EditorViewModel(
     /** What shows at [x], [y] of the photo is meant to be grey; both from 0 to 1. */
     fun pickNeutral(x: Double, y: Double) = replace(null) { it.pickNeutral(photoId, x, y) }
 
+    /** Shows on the switch at once. */
+    fun setBlackAndWhite(on: Boolean) {
+        _state.update { it.copy(blackAndWhite = on) }
+        replace(null) { it.setBlackAndWhite(photoId, on) }
+    }
+
     fun resetAll() = replace(R.string.reset_all_done) { it.resetAll(photoId) }
 
     /** What is held is a step first, and that one is undone. */
@@ -407,12 +416,16 @@ class EditorViewModel(
         try {
             val (photo, history) = editor.call { it.photo(photoId) to it.history(photoId) }
             // with more edits to come the engine's values are old already; the last of them brings the sliders back
-            val controls = if (astray && waiting.get() == 1) editor.call { it.sliders(photoId) } else null
+            val (controls, blackAndWhite) = if (astray && waiting.get() == 1) editor.call { it.sliders(photoId) to it.isBlackAndWhite(photoId) } else null to false
             _state.update {
                 val current = controls?.takeIf { waiting.get() == 1 }
                 astray = astray && current == null
                 val held = it.controls.filterKeys { id -> drag?.engineControls?.contains(id) == true }
-                it.copy(photo = photo, canUndo = history.canUndo, canRedo = history.canRedo, controls = if (current == null) it.controls else (current + held).withBrightness()).withCropAngle()
+                it.copy(
+                    photo = photo, canUndo = history.canUndo, canRedo = history.canRedo,
+                    controls = if (current == null) it.controls else (current + held).withBrightness(),
+                    blackAndWhite = if (current == null) it.blackAndWhite else blackAndWhite,
+                ).withCropAngle()
             }
         } catch (_: EditorException) {
             // it was told already, or the preview will
@@ -625,7 +638,7 @@ class EditorViewModel(
         edits.awaitEarlier()
         val photo = editor.call { it.photo(photoId) }
         _state.update { it.copy(photo = photo, image = it.image ?: thumbnails.cached(photo)) }
-        val (controls, history) = editor.call { it.sliders(photoId) to it.history(photoId) }
-        _state.update { it.copy(controls = controls, canUndo = history.canUndo, canRedo = history.canRedo) }
+        val (controls, history, blackAndWhite) = editor.call { Triple(it.sliders(photoId), it.history(photoId), it.isBlackAndWhite(photoId)) }
+        _state.update { it.copy(controls = controls, blackAndWhite = blackAndWhite, canUndo = history.canUndo, canRedo = history.canRedo) }
     }
 }

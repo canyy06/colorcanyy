@@ -14,6 +14,7 @@ const val IMPORT_LABEL = "Import"
 const val PASTE_LABEL = "Paste Settings"
 const val RESET_ALL_LABEL = "Reset"
 const val PICK_NEUTRAL_LABEL = "White Balance"
+const val TREATMENT_LABEL = "Treatment"
 
 private const val RESET_PREFIX = "reset "
 

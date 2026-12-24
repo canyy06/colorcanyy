@@ -36,6 +36,7 @@ enum class CopyGroup(val id: String, @StringRes val label: Int) {
     Light("light", R.string.tool_light),
     // Brightness is kept in the curve, so one cannot go without the other
     Curve("toneCurve", R.string.copy_curve),
+    BlackAndWhite("treatment", R.string.black_and_white),
     WhiteBalance("whiteBalance", R.string.white_balance),
     Color("color", R.string.tool_color),
     Mixer("colorMixer", R.string.section_mixer),

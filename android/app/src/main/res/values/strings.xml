@@ -189,6 +189,8 @@
     <string name="control_vibrance">Vibrance</string>
     <string name="control_saturation">Saturation</string>
     <string name="white_balance">White balance</string>
+    <string name="black_and_white">Black and white</string>
+    <string name="group_greys">Grey mixer</string>
     <string name="control_temperature">Temperature</string>
     <string name="control_tint">Tint</string>
     <string name="pick_neutral">Eyedropper</string>

@@ -33,6 +33,7 @@ import com.mertcan.colorcanyy.data.PICK_NEUTRAL_LABEL
 import com.mertcan.colorcanyy.data.RESET_ALL_LABEL
 import com.mertcan.colorcanyy.data.RESET_CROP_LABEL
 import com.mertcan.colorcanyy.data.ROTATE_LABEL
+import com.mertcan.colorcanyy.data.TREATMENT_LABEL
 import com.mertcan.colorcanyy.data.readCropLabel
 import com.mertcan.colorcanyy.data.readEditLabel
 import com.mertcan.colorcanyy.ui.Sheet
@@ -92,7 +93,9 @@ private fun stepName(label: String): Pair<String, String?> {
         RESET_ALL_LABEL -> return stringResource(R.string.reset_all_done) to null
         RESET_CROP_LABEL -> return stringResource(R.string.region_reset, stringResource(R.string.tool_crop)) to null
         ROTATE_LABEL -> return stringResource(R.string.history_rotate) to stringResource(R.string.tool_crop)
-        PICK_NEUTRAL_LABEL -> return stringResource(R.string.white_balance) to "${stringResource(R.string.tool_color)} · ${stringResource(R.string.section_basic)}"
+        PICK_NEUTRAL_LABEL, TREATMENT_LABEL ->
+            return stringResource(if (label == TREATMENT_LABEL) R.string.black_and_white else R.string.white_balance) to
+                "${stringResource(R.string.tool_color)} · ${stringResource(R.string.section_basic)}"
         FLIP_LABEL -> return stringResource(R.string.history_flip) to stringResource(R.string.tool_crop)
     }
     readCropLabel(label)?.let { (edit) ->
@@ -105,7 +108,7 @@ private fun stepName(label: String): Pair<String, String?> {
     }
     val (controls, reset) = readEditLabel(label)
     for (section in Section.entries) {
-        for (group in section.choices + section.groups) {
+        for (group in section.allGroups) {
             if (!group.sliders.map { it.id }.containsAll(controls)) continue
             val title = group.title
             // a color wheel moves more than one, and is called by its region

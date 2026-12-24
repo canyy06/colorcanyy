@@ -279,8 +279,8 @@ Arayüzde sabit sayı yazılmaz.
 
 **Temel:**
 
-- Siyah-beyaz anahtarı (`develop.treatment`), en üstte. Köprü o anki durumu henüz okutmuyor (2026-12-24); gelene kadar anahtar ve gri
-  tonu karıştırıcısı görünmez.
+- Siyah-beyaz anahtarı (`develop.treatment`), en üstte; o anki durum `develop.get`'ten okunur. Canlılık ve Doygunluk siyah-beyazda da
+  durur: tek başlarına bir şey değiştirmezler ama gri tonu karıştırıcısının ne kadar etkili olduğunu belirlerler.
 - Beyaz dengesi: Sıcaklık, Renk tonu ve damlalık düğmesi. RAW'da sıcaklık Kelvin'dir (2000–50000 K); JPEG ve PNG'de motorun göreli
   ölçeği kullanılır. Bu fark arayüzde birimle görünür ("5500 K" ya da "+12"). Kelvin rayı eşit aralıklı değildir: en çok kullanılan
   2000–7000 K rayın yarısıdır (motorun masaüstü uygulamasıyla aynı).
@@ -291,7 +291,8 @@ Arayüzde sabit sayı yazılmaz.
 
 **Karıştırıcı:** 8 bant seçici: Kırmızı, Turuncu, Sarı, Yeşil, Su yeşili, Mavi, Mor, Macenta. Her bant renkli bir daire ve altında tam
 adıdır (kısaltma yok; dar ekranda ve büyük yazıda sıra yatay kayar); seçili olanın etrafında halka vardır. Seçili bandın üç slider'ı: Ton, Doygunluk, Parlaklık (`mixer.<bant>.hue|sat|lum`).
-Siyah-beyaz açıksa bu bölüm aynı bantlarla gri tonu karıştırıcısına döner (`bw.<bant>`), başlık "Gri tonu karıştırıcı" olur.
+Siyah-beyaz açıksa bu bölümde bant seçici yerine her bant için bir slider durur (`bw.<bant>`), başlık "Gri tonu karıştırıcı / Grey mixer"
+olur. İki karıştırıcının değerleri ayrı saklanır; siyah-beyaz kapanınca renkler eskisi gibidir.
 
 **Derecelendirme:** bölge çipleri: Gölgeler / Orta tonlar / Açık tonlar. Seçili bölge için renk tekerleği: açı tonu, merkeze uzaklık
 doygunluğu belirler. Puck, slider'lar gibi göreli sürüklenir: dokunmak onu atlatmaz. Bir sürükleme ton ve doygunluğu tek geri alma

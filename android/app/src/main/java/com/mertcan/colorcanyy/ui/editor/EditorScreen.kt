@@ -66,6 +66,7 @@ import com.mertcan.colorcanyy.data.CROP_ANGLE
 import com.mertcan.colorcanyy.data.CropEdit
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.ui.IconAction
+import com.mertcan.colorcanyy.ui.SwitchRow
 import com.mertcan.colorcanyy.ui.export.ExportHost
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
 import com.mertcan.colorcanyy.ui.settings.LocalSettings
@@ -191,13 +192,18 @@ fun EditorScreen(
         val panel = @Composable { modifier: Modifier ->
             ToolPanel(
                 section, state.controls, actions, onSection = { onSections(sections.open(it)) }, modifier,
-                chosen = chosen[section] ?: 0, onChosen = { chosen = chosen + (section to it) },
+                state.blackAndWhite, chosen = chosen[section] ?: 0, onChosen = { chosen = chosen + (section to it) },
                 above = {
                     if (section == Section.Crop) CropRatios(state.crop, viewModel, say)
-                    if (section == Section.Color) WhiteBalanceHeader(picking, enabled = state.image != null, onPicking = {
-                        picking = it
-                        if (it) say(help)
-                    })
+                    if (section == Section.Color) {
+                        Box(Modifier.padding(horizontal = Spacing.medium)) {
+                            SwitchRow(R.string.black_and_white, state.blackAndWhite, enabled = state.opened, onChange = viewModel::setBlackAndWhite)
+                        }
+                        WhiteBalanceHeader(picking, enabled = state.image != null, onPicking = {
+                            picking = it
+                            if (it) say(help)
+                        })
+                    }
                 },
                 below = { if (section == Section.Crop) CropButtons(state.crop, viewModel, say, guides, onGuides = { guides = it }) },
                 said = said,

@@ -29,8 +29,11 @@ private fun region(@StringRes name: Int, id: String) = SliderGroup(
     SliderEntry("grading.$id.lum", R.string.control_luminance),
 )
 
-/** What the panel shows at a time: one of the [choices], which all have a title, and below it all of the [groups]. */
-enum class Section(@StringRes val label: Int, vararg val groups: SliderGroup, val choices: List<SliderGroup> = emptyList()) {
+/**
+ * What the panel shows at a time: one of the [choices], which all have a title, and below it all of the [groups]. In a black and
+ * white photo the [greys] take the place of the choices.
+ */
+enum class Section(@StringRes val label: Int, vararg val groups: SliderGroup, val choices: List<SliderGroup> = emptyList(), val greys: SliderGroup? = null) {
     Crop(R.string.tool_crop, SliderGroup(null, SliderEntry(CROP_ANGLE, R.string.control_straighten))),
     Light(
         R.string.section_adjust,
@@ -76,6 +79,17 @@ enum class Section(@StringRes val label: Int, vararg val groups: SliderGroup, va
             band(R.string.band_blue, "blue"),
             band(R.string.band_purple, "purple"),
             band(R.string.band_magenta, "magenta"),
+        ),
+        greys = SliderGroup(
+            R.string.group_greys,
+            SliderEntry("bw.red", R.string.band_red),
+            SliderEntry("bw.orange", R.string.band_orange),
+            SliderEntry("bw.yellow", R.string.band_yellow),
+            SliderEntry("bw.green", R.string.band_green),
+            SliderEntry("bw.aqua", R.string.band_aqua),
+            SliderEntry("bw.blue", R.string.band_blue),
+            SliderEntry("bw.purple", R.string.band_purple),
+            SliderEntry("bw.magenta", R.string.band_magenta),
         ),
     ),
     Grading(
@@ -143,7 +157,9 @@ enum class Section(@StringRes val label: Int, vararg val groups: SliderGroup, va
             SliderEntry("detail.nrColorDetail", R.string.control_detail),
             SliderEntry("detail.nrColorSmoothness", R.string.control_smoothness),
         ),
-    ),
+    );
+
+    val allGroups get() = choices + listOfNotNull(greys) + groups
 }
 
 /** The tabs under the photo. Only the ones that work are here. */

@@ -14,6 +14,7 @@ import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.PhotoImporter
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.data.history
+import com.mertcan.colorcanyy.data.isBlackAndWhite
 import com.mertcan.colorcanyy.data.setControl
 import com.mertcan.colorcanyy.data.setCrop
 import com.mertcan.colorcanyy.data.sliders
@@ -469,6 +470,24 @@ class EditingTest {
         Thread.sleep(300)
         assertEquals(20.0, viewModel.state.value.shown(CONTRAST), 0.0)
         assertEquals(0.0, viewModel.state.value.shown(EXPOSURE), 0.0)
+    }
+
+    @Test
+    fun aRefusedSwitchToBlackAndWhiteGoesBack() {
+        val id = photo()
+        val viewModel = open(id)
+        before = { if (it == "develop.treatment") throw EditorException.Internal("no") }
+        onUi { viewModel.setBlackAndWhite(true) }
+        assertTrue("shown at once", viewModel.state.value.blackAndWhite || viewModel.state.value.notice != null)
+        viewModel.awaitState("the switch to go back") { it.notice != null && !it.blackAndWhite }
+        before = {}
+        onUi { viewModel.setBlackAndWhite(true) }
+        viewModel.awaitState("a grey photo") { it.blackAndWhite && it.canUndo }
+        // turned on and off faster than the engine does it
+        onUi { listOf(false, true, false).forEach(viewModel::setBlackAndWhite) }
+        Thread.sleep(500)
+        assertTrue(!viewModel.state.value.blackAndWhite)
+        assertTrue(!engine.isBlackAndWhite(id))
     }
 
     @Test

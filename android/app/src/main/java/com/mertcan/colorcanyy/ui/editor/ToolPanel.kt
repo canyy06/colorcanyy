@@ -64,6 +64,7 @@ fun ToolPanel(
     actions: SliderActions,
     onSection: (Section) -> Unit,
     modifier: Modifier = Modifier,
+    blackAndWhite: Boolean = false,
     /** Which of the section's choices is open. */
     chosen: Int = 0,
     onChosen: (Int) -> Unit = {},
@@ -118,7 +119,8 @@ fun ToolPanel(
         key(section) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = Spacing.small)) {
                 above()
-                val choice = section.choices.getOrNull(chosen)
+                val greys = section.greys?.takeIf { blackAndWhite }
+                val choice = section.choices.getOrNull(chosen)?.takeIf { greys == null }
                 if (choice != null) {
                     GroupPicker(section.choices, BandColors.takeIf { section == Section.Mixer }, chosen, onChosen)
                     val region = stringResource(checkNotNull(choice.title))
@@ -134,7 +136,7 @@ fun ToolPanel(
                         }
                     }
                 }
-                (listOfNotNull(choice) + section.groups).forEach { group ->
+                (listOfNotNull(greys, choice) + section.groups).forEach { group ->
                     val title = group.title?.takeIf { group !== choice }?.let { stringResource(it) }
                     if (title != null) {
                         Text(
@@ -196,7 +198,7 @@ fun NumberDialog(control: Control, onDone: (Double) -> Unit, onClose: () -> Unit
             OutlinedTextField(
                 value = field,
                 label = {
-                    Section.entries.flatMap { it.choices + it.groups }.forEach { group ->
+                    Section.entries.flatMap { it.allGroups }.forEach { group ->
                         group.sliders.firstOrNull { it.id == spec.id }?.let { Text(fullName(it, group)) }
                     }
                 },

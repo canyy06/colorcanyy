@@ -178,6 +178,8 @@
     <string name="control_vibrance">Canlılık</string>
     <string name="control_saturation">Doygunluk</string>
     <string name="white_balance">Beyaz dengesi</string>
+    <string name="black_and_white">Siyah-beyaz</string>
+    <string name="group_greys">Gri tonu karıştırıcı</string>
     <string name="control_temperature">Sıcaklık</string>
     <string name="control_tint">Renk tonu</string>
     <string name="pick_neutral">Damlalık</string>

@@ -30,6 +30,7 @@ import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.setCrop
 import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.engine.Editor
+import com.mertcan.colorcanyy.ui.editor.CopyGroup
 import com.mertcan.colorcanyy.ui.editor.EditorScreen
 import com.mertcan.colorcanyy.ui.editor.EditorViewModel
 import com.mertcan.colorcanyy.ui.editor.Section
@@ -176,8 +177,9 @@ class PhotoToolsTest {
     fun aScreenReaderAndAKeyboardFindThePoint() {
         open(Section.Color)
         Screen.await("Eyedropper").click()
-        val picker = Screen.await(HELP)
-        assertTrue(picker.texts.toString(), "50% from the left, 50% from the top" in picker.texts)
+        // the same words are also said from the panel
+        val picker = Screen.await("50% from the left, 50% from the top")
+        assertTrue(picker.texts.toString(), HELP in picker.texts)
         repeat(4) { Screen.await(HELP).act("Move right") }
         Screen.await("70% from the left, 50% from the top")
         Screen.await(HELP).click()
@@ -347,6 +349,49 @@ class PhotoToolsTest {
         Screen.await("1:1").click()
         Screen.awaitGone("Before")
         assertEquals(3, steps())
+    }
+
+    private fun isGrey(color: Int) = maxOf(Color.red(color), Color.green(color), Color.blue(color)) - minOf(Color.red(color), Color.green(color), Color.blue(color)) <= 2
+    private fun awaitGrey(grey: Boolean) =
+        Screen.awaitThat("the photo, grey: $grey") { viewModel.state.value.image?.middle()?.takeIf { isGrey(it) == grey && viewModel.state.value.blackAndWhite == grey } }
+
+    @Test
+    fun blackAndWhiteHasAMixerOfGreys() {
+        open(Section.Color)
+        awaitGrey(false)
+        Screen.await("Black and white").click()
+        val plain = awaitGrey(true)
+        Screen.await("Mixer").click()
+        Screen.await("Grey mixer")
+        assertNull("the bands have one slider each", Screen.find("Hue, Red"))
+        // the left half is orange
+        set("bw.orange", 100.0)
+        Screen.awaitThat("a lighter grey") { true.takeIf { Color.red(viewModel.state.value.image!!.middle()) > Color.red(plain) + 10 } }
+        // both are steps with a name, and undone one by one
+        Screen.await("More options").click()
+        Screen.await("History").click()
+        Screen.await("Orange, Grey mixer")
+        Screen.await("Black and white").click()
+        awaitValue("bw.orange", 0.0)
+        awaitGrey(true)
+        awaitButton("Undo").click()
+        awaitGrey(false)
+        Screen.await("Hue, Red")
+        assertNull(Screen.find("Grey mixer"))
+        // copied and pasted
+        instrumentation.runOnMainSync {
+            viewModel.redo()
+            viewModel.copy(setOf(CopyGroup.BlackAndWhite))
+            viewModel.resetAll()
+        }
+        awaitGrey(false)
+        instrumentation.runOnMainSync { viewModel.paste() }
+        awaitGrey(true)
+        // and it is read when the photo is opened
+        instrumentation.runOnMainSync { viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits) }
+        show()
+        awaitGrey(true)
+        Screen.await("Grey mixer")
     }
 
     @Test
