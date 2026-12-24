@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.activity.compose.setContent
+import androidx.compose.ui.graphics.toArgb
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
@@ -21,7 +22,9 @@ import com.mertcan.colorcanyy.engine.PreviewRequest
 import com.mertcan.colorcanyy.ui.editor.EditorScreen
 import com.mertcan.colorcanyy.ui.editor.EditorViewModel
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
+import com.mertcan.colorcanyy.ui.theme.Accent
 import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
+import com.mertcan.colorcanyy.ui.theme.colorScheme
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -32,7 +35,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -58,10 +63,14 @@ class EditorScreenTest {
         dir.deleteRecursively()
     }
 
-    private fun open(wrap: (EditorInterface) -> EditorInterface = { it }): EditorViewModel {
+    private fun open(raw: Boolean = false, opens: Boolean = true, wrap: (EditorInterface) -> EditorInterface = { it }): EditorViewModel {
         val host = EditorHost { wrap(Editor.open(dir.path, (4L shl 30).toULong())) }
-        val source = File(dir, "$tag.png")
-        source.outputStream().use { Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val source = File(dir, if (raw) "$tag.dng" else "$tag.png")
+        if (raw) {
+            source.writeBytes(dng(64, 48))
+        } else {
+            source.outputStream().use { Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
         val id = runBlocking { host.call { it.importPhoto(source.path) } }.photo.id
         val edits = EditQueue(CoroutineScope(SupervisorJob()))
         val exporter = Exporter(CoroutineScope(SupervisorJob()), host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) }
@@ -70,8 +79,29 @@ class EditorScreenTest {
         scenario = ActivityScenario.launch(MainActivity::class.java).onActivity {
             it.setContent { ColorCanyyTheme { EditorScreen(viewModel, exports, sections = emptyList(), onSections = {}, onBack = {}) } }
         }
-        Screen.await("$tag.png")
+        if (opens) Screen.await(source.name)
         return viewModel
+    }
+
+    /** Holds the previews back from the [first] one on, until it is counted down. */
+    private fun held(first: Int, until: CountDownLatch, renders: AtomicInteger = AtomicInteger()): (EditorInterface) -> EditorInterface = {
+        object : EditorInterface by it {
+            override fun renderPreview(request: PreviewRequest): PixelImage {
+                if (renders.incrementAndGet() >= first) until.await()
+                return it.renderPreview(request)
+            }
+        }
+    }
+
+    /** A line in the accent color, as long as nothing else on this screen is in it. */
+    private fun hasLine(): Boolean {
+        val screen = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()).copy(Bitmap.Config.ARGB_8888, false)
+        val accents = listOf(true, false).map { colorScheme(it, Accent.Amber).primary.toArgb() }
+        val row = IntArray(screen.width)
+        return (0 until screen.height).any { y ->
+            screen.getPixels(row, 0, screen.width, 0, y, screen.width, 1)
+            row.count { it in accents } > screen.width / 8
+        }
     }
 
     private fun saveToGallery() {
@@ -108,19 +138,55 @@ class EditorScreenTest {
         Screen.await("Something went wrong. Please try again.")
     }
 
+    @Test
+    fun aRawFileThatTakesLongSaysSo() {
+        val ready = CountDownLatch(1)
+        try {
+            open(raw = true, opens = false, wrap = held(1, ready))
+            Screen.await("Opening photo…")
+            // after a second
+            assertTrue("announced", Screen.await("Opening RAW file…").live)
+        } finally {
+            ready.countDown()
+        }
+        Screen.awaitGone("Opening RAW file…")
+        assertNull(Screen.find("Opening photo…"))
+    }
+
+    @Test
+    fun anotherFileOnlyShowsThatItOpens() {
+        val ready = CountDownLatch(1)
+        try {
+            open(opens = false, wrap = held(1, ready))
+            Screen.await("Opening photo…")
+            Thread.sleep(1500) // time for a wrong text to appear
+            assertNull(Screen.find("Opening RAW file…"))
+        } finally {
+            ready.countDown()
+        }
+    }
+
+    @Test
+    fun aPreviewThatTakesLongHasALine() {
+        val second = CountDownLatch(1)
+        try {
+            val viewModel = open(wrap = held(2, second))
+            Screen.awaitGone("Opening photo…")
+            assertFalse("while nothing is made", hasLine())
+            viewModel.fit(300, 200)
+            Screen.awaitThat("the line") { true.takeIf { hasLine() } }
+        } finally {
+            second.countDown()
+        }
+        Screen.awaitThat("the photo without it") { true.takeIf { !hasLine() } }
+    }
+
     /** What turning the phone does: the photo is on the screen already and only gets sharper. */
     @Test
     fun aPhotoThatIsOpenIsNotOpenedAgainForAnotherSize() {
         val renders = AtomicInteger()
         val second = CountDownLatch(1)
-        val viewModel = open {
-            object : EditorInterface by it {
-                override fun renderPreview(request: PreviewRequest): PixelImage {
-                    if (renders.incrementAndGet() > 1) second.await()
-                    return it.renderPreview(request)
-                }
-            }
-        }
+        val viewModel = open(wrap = held(2, second, renders))
         Screen.awaitGone("Opening photo…")
         viewModel.fit(300, 200)
         Screen.awaitThat("the second preview") { if (renders.get() > 1) true else null }

@@ -536,6 +536,7 @@ Yükleme:
 - Fotoğraf açılırken küçük resim hemen bulanık bir yer tutucu olarak görünür; tam önizleme gelene kadar ortada belirsiz ilerleme
   göstergesi. RAW 1 saniyeden uzun sürerse altında EN "Opening RAW file…" / TR "RAW dosyası açılıyor…".
 - Önizleme yenilenmesi 300ms'den uzun sürerse tuvalin üstünde ince bir ilerleme çizgisi çıkar; daha kısa işlerde gösterge yoktur.
+  Slider sürüklenirken çizgi çıkmaz: her taslakta yanıp sönerdi. Parmak kalkınca istenen tam önizlemede çıkar.
 - Preset küçük resimleri: nötr yer tutucu ve hafif nabız.
 - Dışa aktarma: sayfada aşama adı ve İptal; yüzde gösterilmez (Bölüm 5).
 - Uzun işlerde (içe aktarma, dışa aktarma, gökyüzü/konu) TalkBack'e canlı bölge ile başlangıç ve bitiş duyurulur.
