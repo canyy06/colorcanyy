@@ -29,6 +29,8 @@ import com.mertcan.colorcanyy.data.FLIP_LABEL
 import com.mertcan.colorcanyy.data.History
 import com.mertcan.colorcanyy.data.IMPORT_LABEL
 import com.mertcan.colorcanyy.data.MASK_DELETE_LABEL
+import com.mertcan.colorcanyy.data.MASK_ERASE_LABEL
+import com.mertcan.colorcanyy.data.MASK_PAINT_LABEL
 import com.mertcan.colorcanyy.data.MASK_SHAPE_LABEL
 import com.mertcan.colorcanyy.data.PASTE_LABEL
 import com.mertcan.colorcanyy.data.PICK_NEUTRAL_LABEL
@@ -107,8 +109,10 @@ private fun stepName(label: String): Pair<String, String?> {
                 "${stringResource(R.string.tool_color)} · ${stringResource(R.string.section_basic)}"
         RETOUCH_DELETE_LABEL -> return stringResource(R.string.history_spot_deleted) to stringResource(R.string.tool_retouch)
         RETOUCH_SOURCE_LABEL, editLabel(setOf(SOURCE_X, SOURCE_Y)) -> return stringResource(R.string.history_source) to stringResource(R.string.tool_retouch)
-        MASK_DELETE_LABEL, MASK_SHAPE_LABEL ->
-            return stringResource(if (label == MASK_DELETE_LABEL) R.string.mask_delete else R.string.section_shape) to stringResource(R.string.tool_masks)
+        MASK_DELETE_LABEL -> return stringResource(R.string.mask_delete) to stringResource(R.string.tool_masks)
+        MASK_SHAPE_LABEL -> return stringResource(R.string.section_shape) to stringResource(R.string.tool_masks)
+        MASK_PAINT_LABEL -> return stringResource(R.string.mask_stroke) to stringResource(R.string.tool_masks)
+        MASK_ERASE_LABEL -> return stringResource(R.string.mask_eraser) to stringResource(R.string.tool_masks)
         FLIP_LABEL -> return stringResource(R.string.history_flip) to stringResource(R.string.tool_crop)
     }
     readCropLabel(label)?.let { (edit) ->

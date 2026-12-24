@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import com.mertcan.colorcanyy.data.LinearGradient
 import com.mertcan.colorcanyy.data.MaskShape
 import com.mertcan.colorcanyy.data.OtherShape
+import com.mertcan.colorcanyy.data.Painted
 import com.mertcan.colorcanyy.data.PhotoPoint
 import com.mertcan.colorcanyy.data.PhotoSize
 import com.mertcan.colorcanyy.data.RadialGradient
@@ -73,7 +74,7 @@ fun MaskShape.handles(size: PhotoSize, turnedBy: Offset? = null): List<MaskHandl
             },
         )
     }
-    is OtherShape -> emptyList()
+    is Painted, is OtherShape -> emptyList()
 }
 
 /** Beside the [side] of its edge, counted like those of its [handles]. */
@@ -96,7 +97,7 @@ private fun LinearGradient.around(size: PhotoSize, move: (Offset) -> Offset): Ma
 fun MaskShape.middle(size: PhotoSize): Offset = when (this) {
     is LinearGradient -> (size.measure(start) + size.measure(end)) / 2f
     is RadialGradient -> size.measure(center)
-    is OtherShape -> Offset.Zero
+    is Painted, is OtherShape -> Offset.Zero
 }
 
 /** All of it moves, as far as its middle stays on the photo. */
@@ -110,7 +111,7 @@ fun MaskShape.shifted(by: Offset, size: PhotoSize): MaskShape {
     return when (this) {
         is LinearGradient -> LinearGradient(start.shifted(), end.shifted())
         is RadialGradient -> copy(center = center.shifted())
-        is OtherShape -> this
+        is Painted, is OtherShape -> this
     }
 }
 
@@ -118,14 +119,14 @@ fun MaskShape.shifted(by: Offset, size: PhotoSize): MaskShape {
 fun MaskShape.resized(by: Float, size: PhotoSize): MaskShape? = when (this) {
     is LinearGradient -> around(size) { it * by }
     is RadialGradient -> copy(rx = rx * by, ry = ry * by).takeIf { it.rx.toFloat() in SHORTEST..LONGEST && it.ry.toFloat() in SHORTEST..LONGEST }
-    is OtherShape -> null
+    is Painted, is OtherShape -> null
 }
 
 /** Clockwise on a photo that is not mirrored. */
 fun MaskShape.turned(degrees: Float, size: PhotoSize): MaskShape? = when (this) {
     is LinearGradient -> around(size) { it.turned(degrees) }
     is RadialGradient -> copy(angle = (angle + degrees).withinHalfTurn())
-    is OtherShape -> null
+    is Painted, is OtherShape -> null
 }
 
 private fun Offset.turned(degrees: Float): Offset {

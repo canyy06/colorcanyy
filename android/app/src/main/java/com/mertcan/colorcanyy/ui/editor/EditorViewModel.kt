@@ -15,6 +15,8 @@ import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.History
 import com.mertcan.colorcanyy.data.LocalEdit
+import com.mertcan.colorcanyy.data.MASK_ERASE_LABEL
+import com.mertcan.colorcanyy.data.MASK_PAINT_LABEL
 import com.mertcan.colorcanyy.data.MASK_SHAPE
 import com.mertcan.colorcanyy.data.MASK_SHAPE_LABEL
 import com.mertcan.colorcanyy.data.Mask
@@ -22,6 +24,7 @@ import com.mertcan.colorcanyy.data.MaskKind
 import com.mertcan.colorcanyy.data.MaskPart
 import com.mertcan.colorcanyy.data.MaskShape
 import com.mertcan.colorcanyy.data.Masks
+import com.mertcan.colorcanyy.data.Painted
 import com.mertcan.colorcanyy.data.PhotoPoint
 import com.mertcan.colorcanyy.data.Ratio
 import com.mertcan.colorcanyy.data.RedEye
@@ -696,7 +699,7 @@ class EditorViewModel(
         val masks = state.value.masks
         if (!masksRead) return
         val shape = newShape(kind, masks.crop, size(masks.crop), seen)
-        edit(R.string.mask_added, { it.copy(masks = it.masks.run { copy(all = all + Mask(nextId, null, listOf(MaskPart(shape))), chosen = nextId) }) }) {
+        edit(R.string.mask_added, { it.copy(masks = it.masks.run { copy(all = all + Mask(nextId, null, listOf(MaskPart(shape))), chosen = nextId, erasing = false) }) }) {
             it.addMask(photoId, kind, shape)
         }
     }
@@ -705,7 +708,7 @@ class EditorViewModel(
         if (id == state.value.masks.mask?.id) return
         // a finger that still holds something would go on with that of the other mask
         cutDrag()
-        _state.update { it.copy(masks = it.masks.copy(chosen = id)).withLocal() }
+        _state.update { it.copy(masks = it.masks.copy(chosen = id, erasing = false)).withLocal() }
     }
 
     fun deleteMask() {
@@ -715,16 +718,20 @@ class EditorViewModel(
 
     /** A finger or key changes the shape of the mask. All of it up to [endShape] is one step in the history. */
     fun moveShape(shape: MaskShape): Boolean {
-        val mask = state.value.masks.mask
-        if (cut == Shape || mask == null || !state.value.masks.placed || !areMarksPlaced(state.value)) return false
+        val masks = state.value.masks
+        val mask = masks.mask
+        if (cut == Shape || mask == null || !masks.placed || !areMarksPlaced(state.value)) return false
         val drag = hold(Shape) ?: return false
-        move(drag, MASK_SHAPE_LABEL, { _state.update { it.copy(masks = it.masks.with(shape)) } }) { editor, number ->
+        val label = if (shape !is Painted) MASK_SHAPE_LABEL else if (masks.erases) MASK_ERASE_LABEL else MASK_PAINT_LABEL
+        move(drag, label, { _state.update { it.copy(masks = it.masks.with(shape)) } }) { editor, number ->
             editor.setShape(photoId, mask.id, mask.parts.lastIndex, shape, number)
         }
         return true
     }
 
     fun endShape() = endDrag(Shape)
+
+    fun setErasing(erasing: Boolean) = _state.update { it.copy(masks = it.masks.copy(erasing = erasing)) }
 
     fun setRetouchMode(mode: RetouchMode) {
         val (retouch, selected) = state.value.retouch.let { it to it.selected }

@@ -2,7 +2,6 @@ package com.mertcan.colorcanyy.ui.editor
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,29 +24,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.PhotoPoint
@@ -63,7 +48,6 @@ import com.mertcan.colorcanyy.ui.SwitchRow
 import com.mertcan.colorcanyy.ui.focusRing
 import com.mertcan.colorcanyy.ui.theme.Spacing
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 @get:StringRes
 val RetouchMode.title: Int
@@ -120,36 +104,13 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
         }
     }
 
-    // the cross, on the shown photo from 0 to 1
-    var cross by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
-    var focused by remember { mutableStateOf(false) }
-    val byKeyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
-    /** On the part of the photo that is on the screen. Keys can come faster than this is composed: they ask each time. */
-    fun Offset.onScreen() = (currentZoom.run { area?.visible(now) } ?: Rect(0f, 0f, 1f, 1f)).let { Offset(x.coerceIn(it.left, it.right), y.coerceIn(it.top, it.bottom)) }
-    val shownCross = cross.onScreen()
-    fun move(x: Int, y: Int, by: Float) {
-        val step = by / currentZoom.now.scale
-        cross = (cross.onScreen() + Offset(x * step, y * step)).onScreen()
-    }
-    fun crossOnScreen() = currentPlace?.place?.run { cross.onScreen().let { Offset(left + it.x * width, top + it.y * height) } }
+    val cross = rememberCross(zoom, place)
+    val isCrossSeen = cross.isSeen()
     val count = if (isEye) retouch.eyes.size else retouch.spots.size
     fun selectNext() = now().run { if (mode == RetouchMode.RedEye) eyes.size else spots.size }.let { if (it > 0) viewModel.select(((now().selected ?: -1) + 1).mod(it)) }
     val help = stringResource(if (isEye) R.string.retouch_tap_eye else R.string.retouch_tap)
-    val state = listOfNotNull(
-        stringResource(R.string.point_state, (shownCross.x * 100).roundToInt(), (shownCross.y * 100).roundToInt()),
-        retouch.selected?.let { stringResource(R.string.retouch_selected, it + 1, count) },
-    ).joinToString(". ")
-    val here = stringResource(R.string.retouch_here)
-    val actions = buildList {
-        val step = 0.05f
-        add(R.string.crop_move_left to { move(-1, 0, step) })
-        add(R.string.crop_move_right to { move(1, 0, step) })
-        add(R.string.crop_move_up to { move(0, -1, step) })
-        add(R.string.crop_move_down to { move(0, 1, step) })
-        if (count > 0) add(R.string.retouch_next to { selectNext() })
-        add(R.string.zoom_in to { zoom.change(1.5f) })
-        if (zoom.isClose) add(R.string.zoom_out to { zoom.change(1 / 1.5f) })
-    }.map { (name, action) -> CustomAccessibilityAction(stringResource(name)) { action().let { true } } }
+    val state = retouch.selected?.let { stringResource(R.string.retouch_selected, it + 1, count) }
+    val next: List<Pair<Int, () -> Unit>> = if (count > 0) listOf(R.string.retouch_next to { selectNext() }) else emptyList()
 
     val spots = remember(retouch.spots, size) { retouch.spots.map { outline(it.points, it.size, size) } }
     val eyes = remember(retouch.eyes, size) { retouch.eyes.map { ring(it, size) } }
@@ -157,37 +118,7 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
         modifier
             .clipToBounds()
             .systemGestureExclusion()
-            .focusRing()
-            .onFocusChanged { focused = it.isFocused }
-            .onKeyEvent { event ->
-                val action: () -> Unit = when (event.key) {
-                    Key.DirectionLeft -> ({ move(-1, 0, 0.01f) })
-                    Key.DirectionRight -> ({ move(1, 0, 0.01f) })
-                    Key.DirectionUp -> ({ move(0, -1, 0.01f) })
-                    Key.DirectionDown -> ({ move(0, 1, 0.01f) })
-                    Key.Plus, Key.Equals, Key.NumPadAdd -> ({ zoom.change(1.5f) })
-                    Key.Minus, Key.NumPadSubtract -> ({ zoom.change(1 / 1.5f) })
-                    Key.Delete, Key.Backspace -> viewModel::deleteSelected
-                    Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> {
-                        // once for a key that is held
-                        if (event.type == KeyEventType.KeyUp) crossOnScreen()?.let(::work)
-                        return@onKeyEvent true
-                    }
-                    else -> return@onKeyEvent false
-                }
-                if (event.type == KeyEventType.KeyDown) action()
-                true
-            }
-            .focusable()
-            .semantics {
-                contentDescription = help
-                stateDescription = state
-                onClick(here) {
-                    crossOnScreen()?.let(::work)
-                    true
-                }
-                customActions = actions
-            }
+            .worksAt(cross, zoom, help, stringResource(R.string.retouch_here), ::work, state, viewModel::deleteSelected, next)
             .pointerInput(Unit) {
                 toolGestures({ currentZoom }, {
                     object : ToolTouch {
@@ -247,7 +178,7 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
             }
             seen(place.onScreen(outline(spot.points, spot.size, size)), strong = true)
         }
-        val at = stroke.ifEmpty { if (focused && byKeyboard) crossOnScreen()?.let { listOf(place.toPhoto(it)) }.orEmpty() else emptyList() }
+        val at = stroke.ifEmpty { if (isCrossSeen) cross.onScreen()?.let { listOf(place.toPhoto(it)) }.orEmpty() else emptyList() }
         if (at.isNotEmpty()) {
             if (isEye) seen(place.onScreen(ring(eyeAt(at[0], place), size))) else {
                 val under = place.onScreen(outline(at, retouch.brush.size, size))
@@ -255,23 +186,11 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
                 seen(under)
             }
         }
-        if (stroke.isEmpty() && focused && byKeyboard) crossOnScreen()?.let { cross(it) }
+        if (stroke.isEmpty() && isCrossSeen) cross.onScreen()?.let { cross(it) }
     }
 }
 
 private fun ring(eye: RedEye, size: PhotoSize) = ellipse(eye.center, eye.rx, eye.ry, 0.0, size)
-
-private fun DrawScope.cross(at: Offset) {
-    val arm = 8.dp.toPx()
-    seen(
-        Path().apply {
-            moveTo(at.x - arm, at.y)
-            lineTo(at.x + arm, at.y)
-            moveTo(at.x, at.y - arm)
-            lineTo(at.x, at.y + arm)
-        },
-    )
-}
 
 /** From one ring to the other, where there is room between them. */
 private fun DrawScope.arrow(from: Offset, to: Offset, radius: Float) {

@@ -1,0 +1,164 @@
+package com.mertcan.colorcanyy.ui.editor
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.mertcan.colorcanyy.R
+import com.mertcan.colorcanyy.data.BrushStroke
+import com.mertcan.colorcanyy.data.Masks
+import com.mertcan.colorcanyy.data.Painted
+import com.mertcan.colorcanyy.data.PhotoPoint
+import com.mertcan.colorcanyy.data.PhotoSize
+import java.util.IdentityHashMap
+import kotlin.math.roundToLong
+
+/** What was painted for a mask. One finger paints on it or erases; for a keyboard and a screen reader there is a cross that does. */
+@Composable
+fun BrushCanvas(masks: Masks, painted: Painted, size: PhotoSize, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier = Modifier) {
+    val area = zoom.area
+    val place = remember(area, zoom.now, masks.crop, size) { area?.let { PhotoPlace(it.place(zoom.now), masks.crop, size) } }
+    fun now() = viewModel.state.value.masks
+    val currentPlace by rememberUpdatedState(place)
+    val currentZoom by rememberUpdatedState(zoom)
+    val cross = rememberCross(zoom, place)
+    val isCrossSeen = cross.isSeen()
+
+    /** The shape before the next stroke, and that stroke from [at] on. */
+    fun begin(at: Offset): Pair<Painted, BrushStroke>? {
+        val place = currentPlace ?: return null
+        val shape = now().shape as? Painted ?: return null
+        if (!now().placed || !place.place.contains(at)) return null
+        return shape to now().stroke(place.point(at))
+    }
+
+    fun Painted.plus(stroke: BrushStroke) = viewModel.moveShape(Painted(strokes + stroke))
+
+    fun dab(at: Offset) {
+        val (before, stroke) = begin(at) ?: return
+        before.plus(stroke)
+        viewModel.endShape()
+    }
+
+    // a stroke is made of many points and stays the same: only the one that a finger is on has to be made again
+    val lines = remember { IdentityHashMap<BrushStroke, Path>() }
+    val paths = remember(painted, size) {
+        val known = IdentityHashMap(lines)
+        lines.clear()
+        painted.strokes.map { stroke -> stroke to (known[stroke] ?: line(stroke.points, size)).also { lines[stroke] = it } }
+    }
+    val erases = masks.erases
+    Canvas(
+        modifier
+            .clipToBounds()
+            .systemGestureExclusion()
+            .worksAt(cross, zoom, stringResource(R.string.mask_brush_help), stringResource(if (erases) R.string.mask_erase_here else R.string.mask_paint_here), ::dab)
+            .pointerInput(Unit) {
+                toolGestures({ currentZoom }, {
+                    object : ToolTouch {
+                        private val place = currentPlace
+                        private var begun: Pair<Painted, BrushStroke>? = null
+                        private var last = Offset.Unspecified
+
+                        override fun down(at: Offset) {
+                            begun = begin(at)
+                            last = at
+                        }
+
+                        override fun tap(at: Offset) {
+                            val (before, stroke) = begun ?: return
+                            before.plus(stroke)
+                        }
+
+                        override fun move(from: Offset, to: Offset) {
+                            val (before, stroke) = begun ?: return
+                            // closer together they would only make everything slower
+                            val least = maxOf(stroke.size.toFloat() * place!!.scale / 4, viewConfiguration.touchSlop / 4)
+                            if (stroke.points.size > 1 && (to - last).getDistance() < least) return
+                            last = to
+                            val longer = stroke.copy(points = stroke.points + place.point(to))
+                            begun = before to longer
+                            before.plus(longer)
+                        }
+
+                        override fun end(finished: Boolean) {
+                            val (before, stroke) = begun ?: return
+                            // a second finger came: it was to move the photo
+                            if (!finished && stroke.points.size > 1) viewModel.moveShape(before)
+                            viewModel.endShape()
+                        }
+                    }
+                })
+            },
+    ) {
+        if (place == null || !masks.placed) return@Canvas
+        clipRect(place.place.left, place.place.top, place.place.right, place.place.bottom) {
+            outline(paths.map { (stroke, path) -> Line(place.onScreen(path), stroke.points.size == 1, stroke.size.toFloat() * place.scale, stroke.erase) })
+        }
+        if (isCrossSeen) {
+            cross.onScreen()?.let {
+                val radius = masks.brush.size.toFloat() * place.scale
+                seen(Path().apply { addOval(Rect(it, radius)) }, dashed = erases)
+                cross(it)
+            }
+        }
+    }
+}
+
+/** Finer than a pixel of any photo, and short to write: the engine gets all strokes each time. */
+private fun PhotoPlace.point(at: Offset) = beside(at).run { PhotoPoint((x * 1e5).roundToLong() / 1e5, (y * 1e5).roundToLong() / 1e5) }
+
+/** The middle of a stroke on the screen. */
+private class Line(val path: Path, val isDab: Boolean, val radius: Float, val erases: Boolean)
+
+/** The edge of what the [lines] cover together, each on top of those before it. */
+private fun DrawScope.outline(lines: List<Line>) {
+    if (lines.isEmpty()) return
+    val (width, dark) = 1.5.dp.toPx() to 1.dp.toPx()
+    edge(lines, Color.Black.copy(alpha = 0.55f), outside = dark, inside = width + dark)
+    edge(lines, Color.White, outside = 0f, inside = width)
+}
+
+/** What the lines cover when they are thicker by [outside], without what they cover when they are thinner by [inside]. */
+private fun DrawScope.edge(lines: List<Line>, color: Color, outside: Float, inside: Float) {
+    val all = Rect(0f, 0f, size.width, size.height)
+    fun cover(more: Float) = lines.forEach { line ->
+        val radius = line.radius + if (line.erases) -more else more
+        val blend = if (line.erases) BlendMode.Clear else BlendMode.SrcOver
+        when {
+            radius <= 0 -> Unit
+            // a line without a length is not drawn everywhere
+            line.isDab -> drawCircle(Color.Black, radius, line.path.getBounds().center, blendMode = blend)
+            else -> drawPath(line.path, Color.Black, style = Stroke(2 * radius, cap = StrokeCap.Round, join = StrokeJoin.Round), blendMode = blend)
+        }
+    }
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(all, Paint().apply { alpha = color.alpha })
+        cover(outside)
+        canvas.saveLayer(all, Paint().apply { blendMode = BlendMode.DstOut })
+        cover(-inside)
+        canvas.restore()
+        // only the edge is left, black: now in its color
+        drawRect(color.copy(alpha = 1f), blendMode = BlendMode.SrcIn)
+        canvas.restore()
+    }
+}

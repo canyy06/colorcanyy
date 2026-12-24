@@ -230,6 +230,7 @@ fun EditorScreen(
                 below = {
                     if (section == Section.Crop) CropButtons(state.crop, viewModel, say, guides, onGuides = { guides = it })
                     if (section == Section.Retouch) RetouchFooter(marksHidden, onHidden = { marksHidden = it })
+                    if (section == Section.MaskShape && state.masks.mask != null) MaskActions(viewModel)
                 },
                 said = said,
             )

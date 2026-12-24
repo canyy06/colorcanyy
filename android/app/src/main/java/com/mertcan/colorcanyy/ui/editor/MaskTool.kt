@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -61,15 +62,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.mertcan.colorcanyy.R
+import com.mertcan.colorcanyy.data.LinearGradient
 import com.mertcan.colorcanyy.data.Mask
 import com.mertcan.colorcanyy.data.MaskKind
 import com.mertcan.colorcanyy.data.MaskShape
 import com.mertcan.colorcanyy.data.Masks
+import com.mertcan.colorcanyy.data.OtherShape
+import com.mertcan.colorcanyy.data.Painted
 import com.mertcan.colorcanyy.data.PhotoSize
 import com.mertcan.colorcanyy.data.RadialGradient
 import com.mertcan.colorcanyy.ui.ChoiceChip
 import com.mertcan.colorcanyy.ui.IconAction
 import com.mertcan.colorcanyy.ui.Note
+import com.mertcan.colorcanyy.ui.SwitchRow
 import com.mertcan.colorcanyy.ui.focusRing
 import com.mertcan.colorcanyy.ui.theme.Spacing
 import kotlin.math.abs
@@ -78,6 +83,7 @@ import kotlin.math.roundToInt
 @get:StringRes
 val MaskKind?.title: Int
     get() = when (this) {
+        MaskKind.Brush -> R.string.mask_brush
         MaskKind.Linear -> R.string.mask_linear
         MaskKind.Radial -> R.string.mask_radial
         null -> R.string.mask_other
@@ -86,6 +92,7 @@ val MaskKind?.title: Int
 @get:DrawableRes
 private val MaskKind?.icon: Int
     get() = when (this) {
+        MaskKind.Brush -> R.drawable.ic_brush
         MaskKind.Linear -> R.drawable.ic_gradient
         MaskKind.Radial -> R.drawable.ic_vignette
         null -> R.drawable.ic_ink_highlighter
@@ -95,12 +102,13 @@ private val MaskKind?.icon: Int
 @get:StringRes
 private val MaskKind.help: Int
     get() = when (this) {
+        MaskKind.Brush -> R.string.mask_brush_help
         MaskKind.Linear -> R.string.mask_linear_help
         MaskKind.Radial -> R.string.mask_radial_help
     }
 
 /** Its shape is changed on the photo. */
-val MaskKind?.isDrawn get() = this == MaskKind.Linear || this == MaskKind.Radial
+val MaskKind?.isDrawn get() = this == MaskKind.Brush || this == MaskKind.Linear || this == MaskKind.Radial
 
 /** The photo's masks and, always there, the button that adds one. */
 @Composable
@@ -155,7 +163,16 @@ private fun KindMenu(onChoose: (MaskKind) -> Unit, button: @Composable (open: ()
 @Composable
 fun MaskShapePanel(masks: Masks, viewModel: EditorViewModel) {
     val shape = masks.shape ?: return
-    Column(Modifier.padding(horizontal = Spacing.medium)) { shape.kind?.let { Note(stringResource(it.help)) } }
+    Column(Modifier.padding(horizontal = Spacing.medium)) {
+        // in the place of the words when these have been followed: the sliders stay where they are
+        if (shape is Painted && shape.strokes.isNotEmpty()) SwitchRow(R.string.mask_eraser, masks.erasing, onChange = viewModel::setErasing)
+        else shape.kind?.let { Box(Modifier.heightIn(min = 48.dp), Alignment.CenterStart) { Note(stringResource(it.help)) } }
+    }
+}
+
+/** Below the sliders: what can be done to the mask. */
+@Composable
+fun MaskActions(viewModel: EditorViewModel) {
     FlowRow(Modifier.padding(horizontal = Spacing.small)) {
         TextButton(viewModel::deleteMask, Modifier.focusRing()) { Text(stringResource(R.string.mask_delete)) }
     }
@@ -171,9 +188,18 @@ private val Beside = 40.dp
 private fun RadialGradient.turnSide(place: PhotoPlace, distance: Float, size: PhotoSize, screen: Rect) =
     (0..3).firstOrNull { screen.contains(place.onScreen(turnHandle(it, distance, size))) } ?: 0
 
-/** The shape of the selected mask on the photo. One finger moves it or what it holds of it; for a keyboard and a screen reader there are steps. */
+/** The shape of the selected mask on the photo, to be changed there. */
 @Composable
-fun MaskCanvas(masks: Masks, size: PhotoSize, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier = Modifier) {
+fun MaskCanvas(masks: Masks, size: PhotoSize, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier = Modifier) =
+    when (val shape = masks.shape) {
+        is Painted -> BrushCanvas(masks, shape, size, zoom, viewModel, modifier)
+        is LinearGradient, is RadialGradient -> HandleCanvas(masks, shape, size, zoom, viewModel, modifier)
+        is OtherShape, null -> Unit
+    }
+
+/** One finger moves it or what it holds of it; for a keyboard and a screen reader there are steps. */
+@Composable
+private fun HandleCanvas(masks: Masks, shape: MaskShape, size: PhotoSize, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier) {
     val area = zoom.area
     val place = remember(area, zoom.now, masks.crop, size) { area?.let { PhotoPlace(it.place(zoom.now), masks.crop, size) } }
     /** For a finger or a key, which can be faster than what it did is shown. */
@@ -203,7 +229,6 @@ fun MaskCanvas(masks: Masks, size: PhotoSize, zoom: PhotoZoom, viewModel: Editor
     fun resize(by: Float) = change { it.resized(by, currentSize) }
     fun turn(degrees: Float) = change { it.turned(if (now().crop.mirrored) -degrees else degrees, currentSize) }
 
-    val shape = masks.shape ?: return
     val help = shape.kind?.let { stringResource(it.help) }.orEmpty()
     val middle = masks.crop.run { size.point(shape.middle(size)).let { onShown(it.x, it.y, size) } }
     val state = stringResource(R.string.point_state, (middle.first * 100).roundToInt(), (middle.second * 100).roundToInt())

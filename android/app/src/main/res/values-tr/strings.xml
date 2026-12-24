@@ -208,6 +208,7 @@
     <string name="control_midpoint">Orta nokta</string>
     <string name="control_roundness">Yuvarlaklık</string>
     <string name="control_feather">Yumuşaklık</string>
+    <string name="control_flow">Akış</string>
     <string name="control_size">Boyut</string>
     <string name="control_roughness">Pürüzlülük</string>
     <string name="control_radius">Yarıçap</string>
@@ -312,11 +313,17 @@
     <string name="mask_added">Maske eklendi</string>
     <string name="mask_delete">Maskeyi sil</string>
     <string name="mask_deleted">Maske silindi</string>
+    <string name="mask_brush">Fırça</string>
     <string name="mask_linear">Doğrusal gradyan</string>
     <string name="mask_radial">Radyal gradyan</string>
     <string name="mask_other">Diğer</string>
     <string name="mask_linear_help">Çizgileri fotoğrafta sürükle. Etki kalın çizgiye kadar tamdır, kesik çizgiden sonra yoktur.</string>
     <string name="mask_radial_help">Elipsi fotoğrafta sürükle. Kenarındaki noktalar boyutunu değiştirir, dışındaki nokta onu döndürür, içindeki nokta kenarını yumuşatır.</string>
+    <string name="mask_brush_help">Fotoğrafı tek parmakla boya. İki parmak onu kaydırır ve yakınlaştırır.</string>
+    <string name="mask_eraser">Silgi</string>
+    <string name="mask_stroke">Fırça darbesi</string>
+    <string name="mask_paint_here">Burayı boya</string>
+    <string name="mask_erase_here">Burayı sil</string>
     <string name="mask_turn_left">Sola döndür</string>
     <string name="mask_turn_right">Sağa döndür</string>
 </resources>

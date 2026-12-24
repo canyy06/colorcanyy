@@ -4,6 +4,9 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.BRIGHTNESS
+import com.mertcan.colorcanyy.data.BRUSH_FEATHER
+import com.mertcan.colorcanyy.data.BRUSH_FLOW
+import com.mertcan.colorcanyy.data.BRUSH_SIZE
 import com.mertcan.colorcanyy.data.CROP_ANGLE
 import com.mertcan.colorcanyy.data.EYE_DARKEN
 import com.mertcan.colorcanyy.data.EYE_PUPIL
@@ -175,7 +178,16 @@ enum class Section(@StringRes val label: Int, vararg val groups: SliderGroup, va
             SliderEntry(EYE_DARKEN, R.string.control_darken),
         ),
     ),
-    MaskShape(R.string.section_shape, SliderGroup(null, SliderEntry(MASK_FEATHER, R.string.control_feather))),
+    MaskShape(
+        R.string.section_shape,
+        SliderGroup(
+            null,
+            SliderEntry(BRUSH_SIZE, R.string.control_size),
+            SliderEntry(BRUSH_FEATHER, R.string.control_feather),
+            SliderEntry(BRUSH_FLOW, R.string.control_flow),
+            SliderEntry(MASK_FEATHER, R.string.control_feather),
+        ),
+    ),
     MaskAdjust(
         R.string.section_adjust,
         SliderGroup(

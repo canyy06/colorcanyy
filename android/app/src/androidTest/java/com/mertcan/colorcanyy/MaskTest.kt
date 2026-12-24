@@ -8,6 +8,10 @@ import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mertcan.colorcanyy.data.BRUSH_FEATHER
+import com.mertcan.colorcanyy.data.BRUSH_FLOW
+import com.mertcan.colorcanyy.data.BRUSH_SIZE
+import com.mertcan.colorcanyy.data.BrushStroke
 import com.mertcan.colorcanyy.data.Crop
 import com.mertcan.colorcanyy.data.CropEdit
 import com.mertcan.colorcanyy.data.CropRect
@@ -15,6 +19,7 @@ import com.mertcan.colorcanyy.data.LinearGradient
 import com.mertcan.colorcanyy.data.MASK_FEATHER
 import com.mertcan.colorcanyy.data.MaskKind
 import com.mertcan.colorcanyy.data.MaskShape
+import com.mertcan.colorcanyy.data.Painted
 import com.mertcan.colorcanyy.data.PhotoPoint
 import com.mertcan.colorcanyy.data.PhotoSize
 import com.mertcan.colorcanyy.data.RadialGradient
@@ -85,8 +90,6 @@ class MaskTest : EditorOnScreen() {
 
     private fun act(help: String, action: String) = Screen.awaitThat(action) { Screen.find(help)?.act(action)?.takeIf { it } }
 
-    private fun awaitSteps(count: Int) = Screen.awaitThat("$count steps") { true.takeIf { steps() == count } }.also { awaitMasks(1) }
-
     /** On the screen, where this point of the whole photo shows. */
     private fun onScreen(point: PhotoPoint, help: String): PointF {
         val photo = photoIn(help)
@@ -98,11 +101,17 @@ class MaskTest : EditorOnScreen() {
 
     private val linearHelp = context.getString(R.string.mask_linear_help)
     private val radialHelp = context.getString(R.string.mask_radial_help)
+    private val brushHelp = context.getString(R.string.mask_brush_help)
 
     @Test
     fun theEngineKeepsAShapeAsItWasMade() {
         open(Section.MaskShape, grey())
-        for (shape in listOf(LinearGradient(PhotoPoint(0.2, 0.3), PhotoPoint(1.2, 0.7)), RadialGradient(PhotoPoint(0.3, 0.6), 0.2, 0.1, 33.0, 70.0, invert = true))) {
+        // the last stroke has what only another app could have given it
+        val strokes = listOf(
+            BrushStroke(listOf(PhotoPoint(0.2, 0.3), PhotoPoint(-0.1, 0.4)), 0.05, 40.0, 80.0),
+            BrushStroke(listOf(PhotoPoint(0.5, 0.5)), 0.1, 0.0, 100.0, erase = true, density = 70.0, autoMask = true, pressure = listOf(0.5)),
+        )
+        for (shape in listOf(LinearGradient(PhotoPoint(0.2, 0.3), PhotoPoint(1.2, 0.7)), RadialGradient(PhotoPoint(0.3, 0.6), 0.2, 0.1, 33.0, 70.0, invert = true), Painted(strokes))) {
             engine.addMask(id, shape.kind!!, shape)
             assertEquals(shape, engineMasks().last().parts.single().shape)
             assertNull("the engine's own name", engineMasks().last().name)
@@ -307,6 +316,118 @@ class MaskTest : EditorOnScreen() {
         Screen.awaitThat("as it came") { true.takeIf { engineMasks().single().parts.single().shape == before } }
         add("Linear gradient")
         Screen.awaitThat("no slider for lines") { true.takeIf { Screen.find("Feather") == null } }
+    }
+
+    private fun strokes() = shape<Painted>().strokes
+
+    private fun awaitSteps(count: Int) = Screen.awaitThat("$count steps") { true.takeIf { steps() == count } }.also { awaitMasks(1) }
+
+    @Test
+    fun aBrushPaintsUnderTheFingerAndErases() {
+        open(Section.MaskShape, grey()) {
+            engine.rotate(id, left = true)
+            engine.setCrop(id, Crop(CropRect(0.1, 0.15, 0.95, 0.9), angle = 12.0, turned = true), CropEdit.Frame)
+            engine.flip(id, horizontally = false)
+        }
+        val start = steps()
+        add("Brush")
+        val before = awaitImage("the photo") { true }.light(0.5, 0.5)
+        change { viewModel.set("mask.exposure", 2.0) }
+        awaitSteps(start + 2)
+        val photo = photoIn(brushHelp)
+        fun at(x: Float, y: Float) = PointF(photo.left + photo.width() * x, photo.top + photo.height() * y)
+        assertNull("nothing to erase yet", Screen.find("Eraser"))
+        // from the upper left down
+        drag(at(0.3f, 0.2f), 0f, photo.height() * 0.5f)
+        awaitSteps(start + 3)
+        assertEquals(1, strokes().size)
+        val same = before - 3..before + 3
+        awaitImage("it is light where the finger was, and nowhere else") { image ->
+            listOf(0.2, 0.45, 0.7).all { image.light(0.3, it) > before + 40 } && listOf(0.7 to 0.2, 0.7 to 0.45, 0.3 to 0.93, 0.03 to 0.45).all { (x, y) -> image.light(x, y) in same }
+        }
+        // a tap is a dab
+        at(0.75f, 0.75f).let { Screen.tap(it.x.toInt(), it.y.toInt()) }
+        awaitSteps(start + 4)
+        awaitImage("a dab") { it.light(0.75, 0.75) > before + 40 && it.light(0.3, 0.45) > before + 40 }
+        Screen.click("Eraser")
+        Screen.awaitThat("the eraser") { true.takeIf { masks.erases } }
+        drag(at(0.1f, 0.45f), photo.width() * 0.4f, 0f)
+        awaitSteps(start + 5)
+        assertEquals(listOf(false, false, true), strokes().map { it.erase })
+        awaitImage("only the middle is gone") { it.light(0.3, 0.45) in same && it.light(0.3, 0.2) > before + 40 && it.light(0.75, 0.75) > before + 40 }
+        Screen.click("More options")
+        Screen.click("History")
+        for (name in listOf("Brush", "Brush stroke", "Eraser")) Screen.await(name)
+    }
+
+    @Test
+    fun aSecondFingerZoomsAndPaintsNothing() {
+        open(Section.MaskShape, grey())
+        add("Brush")
+        val photo = photoIn(brushHelp)
+        val at = PointF(photo.left + photo.width() * 0.3f, photo.centerY())
+        // the first one had begun to paint already
+        change { assertTrue(viewModel.moveShape(Painted(listOf(masks.stroke(PhotoPoint(0.5, 0.5)))))) }
+        change { viewModel.moveShape(Painted()) }
+        change { viewModel.endShape() }
+        SystemClock.sleep(300)
+        assertEquals("a stroke that was taken back is no step", 1, steps())
+        // around this place: it stays where it is
+        Screen.TwoFingers(at.x - 40 to at.y, at.x + 40 to at.y).run {
+            move(-200f, 200f)
+            liftFirst()
+            liftSecond()
+        }
+        Screen.awaitStill()
+        assertEquals(emptyList<BrushStroke>(), strokes())
+        assertEquals(1, steps())
+        Screen.tap(at.x.toInt(), at.y.toInt())
+        awaitSteps(2)
+        strokes().single().points.single().let {
+            assertEquals(0.3, it.x, 0.005)
+            assertEquals(0.5, it.y, 0.005)
+        }
+    }
+
+    @Test
+    fun theBrushSlidersAreForTheNextStroke() {
+        open(Section.MaskShape, grey())
+        add("Brush")
+        val photo = photoIn(brushHelp)
+        fun dab(x: Float) = Screen.tap((photo.left + photo.width() * x).toInt(), photo.centerY().toInt())
+        dab(0.3f)
+        awaitSteps(2)
+        for (name in listOf("Size", "Feather", "Flow")) Screen.awaitThat(name) { Screen.find(name) ?: null.also { Screen.scroll(forward = true); Screen.lookAgain() } }
+        change { for (value in 50..90) viewModel.drag(BRUSH_SIZE, value.toDouble()) }
+        change { viewModel.endDrag(BRUSH_SIZE) }
+        change { viewModel.set(BRUSH_FEATHER, 10.0) }
+        change { viewModel.set(BRUSH_FLOW, 60.0) }
+        SystemClock.sleep(300)
+        assertEquals("they change nothing that was painted", 2, steps())
+        dab(0.7f)
+        awaitSteps(3)
+        val (first, second) = strokes()
+        assertTrue("${first.size}, ${second.size}", second.size > 2 * first.size)
+        assertEquals(10.0 to 60.0, second.feather to second.flow)
+        assertEquals(50.0 to 100.0, first.feather to first.flow)
+    }
+
+    @Test
+    fun theKeyboardAndAScreenReaderPaintAtTheCross() {
+        open(Section.MaskShape, grey())
+        add("Brush")
+        act(brushHelp, "Move left")
+        Screen.awaitThat("the action") { Screen.nodes().firstOrNull { it.clickLabel == "Paint here" } }.click()
+        awaitSteps(2)
+        assertEquals(0.45, strokes().single().points.single().x, 0.001)
+        instrumentation.setInTouchMode(false)
+        Screen.awaitThat("the photo has the focus") {
+            true.takeIf { canvas(brushHelp).focused } ?: null.also { instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB) }
+        }
+        repeat(10) { instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN) }
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        awaitSteps(3)
+        assertEquals(0.6, strokes()[1].points.single().y, 0.001)
     }
 
     @Test

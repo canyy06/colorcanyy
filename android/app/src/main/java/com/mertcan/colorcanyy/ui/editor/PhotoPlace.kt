@@ -39,7 +39,8 @@ class PhotoPlace(val place: Rect, private val crop: Crop, private val size: Phot
         return Offset(place.left + x.toFloat() * place.width, place.top + y.toFloat() * place.height)
     }
 
-    private fun beside(at: Offset): PhotoPoint {
+    /** Not only on the photo. */
+    fun beside(at: Offset): PhotoPoint {
         val (x, y) = crop.onPhoto((at.x - place.left).toDouble() / place.width, (at.y - place.top).toDouble() / place.height, size)
         return PhotoPoint(x, y)
     }
@@ -58,6 +59,15 @@ class PhotoPlace(val place: Rect, private val crop: Crop, private val size: Phot
     }
 
     fun onScreen(path: Path): Path = android.graphics.Path().also { path.asAndroidPath().transform(matrix, it) }.asComposePath()
+}
+
+/** Through the [points], for [PhotoPlace.onScreen]. */
+fun line(points: List<PhotoPoint>, size: PhotoSize): Path = Path().apply {
+    points.forEachIndexed { index, point ->
+        val (x, y) = size.measure(point) * UNITS.toFloat()
+        if (index == 0) moveTo(x, y)
+        if (index > 0 || points.size == 1) lineTo(x, y)
+    }
 }
 
 /** What is within [radius] of a line through the [points], for [PhotoPlace.onScreen]. */

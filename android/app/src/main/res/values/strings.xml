@@ -219,6 +219,7 @@
     <string name="control_midpoint">Midpoint</string>
     <string name="control_roundness">Roundness</string>
     <string name="control_feather">Feather</string>
+    <string name="control_flow">Flow</string>
     <string name="control_size">Size</string>
     <string name="control_roughness">Roughness</string>
     <string name="control_radius">Radius</string>
@@ -325,11 +326,17 @@
     <string name="mask_added">Mask added</string>
     <string name="mask_delete">Delete mask</string>
     <string name="mask_deleted">Mask deleted</string>
+    <string name="mask_brush">Brush</string>
     <string name="mask_linear">Linear gradient</string>
     <string name="mask_radial">Radial gradient</string>
     <string name="mask_other">Other</string>
     <string name="mask_linear_help">Drag the lines on the photo. Up to the thick line the effect is full, from the dashed one on there is none.</string>
     <string name="mask_radial_help">Drag the ellipse on the photo. The points on its edge make it larger or smaller, the one outside turns it, the one inside makes the edge softer.</string>
+    <string name="mask_brush_help">Paint on the photo with one finger. Two fingers move and zoom it.</string>
+    <string name="mask_eraser">Eraser</string>
+    <string name="mask_stroke">Brush stroke</string>
+    <string name="mask_paint_here">Paint here</string>
+    <string name="mask_erase_here">Erase here</string>
     <string name="mask_turn_left">Turn left</string>
     <string name="mask_turn_right">Turn right</string>
 </resources>
