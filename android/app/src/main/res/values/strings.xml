@@ -108,6 +108,7 @@
     <string name="export_permission_reason">To save photos to your gallery, this Android version asks for storage access. ColorCanyy uses it only for that.</string>
     <string name="export_nothing_fits">This phone doesn\'t have enough memory to export this photo.</string>
     <string name="error_export_out_of_memory">Not enough memory to export at this size. Choose a smaller size.</string>
+    <string name="error_export_too_large">The photo is too large for this file type. Choose a smaller size or JPEG.</string>
     <string name="error_export_storage_full">Not enough storage to save the photo.</string>
     <string name="error_export_permission">ColorCanyy needs storage access to save to your gallery. You can still share the photo.</string>
     <string name="error_export">The photo couldn\'t be exported.</string>

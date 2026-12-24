@@ -98,6 +98,7 @@
     <string name="export_permission_reason">Bu Android sürümü, fotoğrafları galeriye kaydetmek için depolama izni istiyor. ColorCanyy bu izni yalnızca bunun için kullanır.</string>
     <string name="export_nothing_fits">Bu telefonun belleği bu fotoğrafı dışa aktarmaya yetmiyor.</string>
     <string name="error_export_out_of_memory">Bu boyutta dışa aktarmak için bellek yetmedi. Daha küçük bir boyut seç.</string>
+    <string name="error_export_too_large">Fotoğraf bu dosya türü için çok büyük. Daha küçük bir boyut ya da JPEG seç.</string>
     <string name="error_export_storage_full">Fotoğrafı kaydetmek için yeterli yer yok.</string>
     <string name="error_export_permission">Galeriye kaydetmek için depolama izni gerekiyor. Fotoğrafı yine de paylaşabilirsin.</string>
     <string name="error_export">Fotoğraf dışa aktarılamadı.</string>

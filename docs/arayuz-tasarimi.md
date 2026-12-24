@@ -560,6 +560,7 @@ seçer (`docs/android.md` Bölüm 6). Açmayı engelleyen hatalar pencereyle, ge
 | Çoklu ekleme: üçü birlikte | "3 photos added, 2 were already in your library, 1 couldn't be added." | "3 fotoğraf eklendi, 2 fotoğraf zaten kütüphanendeydi, 1 fotoğraf eklenemedi." | Snackbar, "Ayrıntılar" |
 | Çoklu ekleme: hiçbiri yeni değil, bir kısmı eklenemedi | "No new photos added, 2 were already in your library, 1 couldn't be added." | "Yeni fotoğraf eklenmedi, 2 fotoğraf zaten kütüphanendeydi, 1 fotoğraf eklenemedi." | Snackbar, "Ayrıntılar"; zaten olan yoksa o parça düşer |
 | Dışa aktarma: `OutOfMemory` | "Not enough memory to export at this size. Choose a smaller size." | "Bu boyutta dışa aktarmak için bellek yetmedi. Daha küçük bir boyut seç." | Sayfada satır içi; boyut seçimine odaklanır |
+| Dışa aktarma: `TooLarge` (WebP'nin kenarı en çok 16383 piksel) | "The photo is too large for this file type. Choose a smaller size or JPEG." | "Fotoğraf bu dosya türü için çok büyük. Daha küçük bir boyut ya da JPEG seç." | Sayfada satır içi; boyut seçimine odaklanır |
 | `NotSaved` | "Your last change couldn't be saved." | "Son değişikliğin kaydedilemedi." | Snackbar, "Tekrar dene" |
 | `InvalidRequest`, `Internal` | "Something went wrong. Please try again." | "Bir şeyler ters gitti. Lütfen tekrar dene." | Snackbar |
 | Dışa aktarma: yer yok (`StorageFull`) | "Not enough storage to save the photo." | "Fotoğrafı kaydetmek için yeterli yer yok." | Sayfada satır içi |

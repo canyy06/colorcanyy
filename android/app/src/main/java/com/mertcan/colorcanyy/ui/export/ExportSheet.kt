@@ -97,7 +97,8 @@ fun ExportSheet(photo: PhotoInfo, limit: SizeLimit, exports: ExportState, viewMo
     }
     val save = rememberSaveToGallery(onAllowed = { export(ExportTarget.Gallery) }, onDenied = { denied = true })
 
-    if (failure == ExportResult.Reason.OutOfMemory) LaunchedEffect(Unit) { sizeHeading.requestFocus() }
+    // both ask for a smaller size
+    if (failure == ExportResult.Reason.OutOfMemory || failure == ExportResult.Reason.TooLarge) LaunchedEffect(Unit) { sizeHeading.requestFocus() }
 
     ModalBottomSheet(
         // the back button also comes here while an export runs, and then means cancel
@@ -122,6 +123,7 @@ fun ExportSheet(photo: PhotoInfo, limit: SizeLimit, exports: ExportState, viewMo
                 running != null -> null
                 denied -> R.string.error_export_permission
                 failure == ExportResult.Reason.OutOfMemory -> R.string.error_export_out_of_memory
+                failure == ExportResult.Reason.TooLarge -> R.string.error_export_too_large
                 failure == ExportResult.Reason.StorageFull -> R.string.error_export_storage_full
                 failure == ExportResult.Reason.Other || limit == SizeLimit.Unknown -> R.string.error_export
                 limit is SizeLimit.Known && sizes.selected(choice) == null -> R.string.export_nothing_fits

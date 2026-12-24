@@ -171,6 +171,23 @@ class ExportSheetTest {
         assertTrue("the sheet can be used again", Screen.await("Galeriye kaydet").control().enabled)
     }
 
+    /** The engine calls a photo that is too large to add the same, but this one is open. */
+    @Test
+    fun aPhotoTooLargeForTheFileTypeGetsAnotherOneSuggested() {
+        for ((language, share, message) in listOf(
+            Triple("en", "Share", "The photo is too large for this file type. Choose a smaller size or JPEG."),
+            Triple("tr", "Paylaş", "Fotoğraf bu dosya türü için çok büyük. Daha küçük bir boyut ya da JPEG seç."),
+        )) {
+            scenario?.close()
+            open = true
+            show(language, wrap = failing(EditorException.TooLarge("a WebP has at most 16383 pixels a side")))
+            Screen.await("WebP").click()
+            pressWhenReady(share)
+            Screen.await(message)
+            assertTrue("another file type can be chosen", Screen.await("JPEG").control().enabled)
+        }
+    }
+
     /** Cancel closes the sheet at once; opened again, it waits for the engine and then becomes usable by itself. */
     @Test
     fun aCancelledExportHoldsTheButtonsUntilItEnds() {
