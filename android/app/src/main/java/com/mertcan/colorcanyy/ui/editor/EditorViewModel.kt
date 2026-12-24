@@ -211,6 +211,8 @@ class EditorViewModel(
     private fun Int.dividedBy(scale: Int) = ((this + scale - 1) / scale).toUInt()
 
     private suspend fun load() {
+        // the last edit from before this photo was left can still be on its way
+        edits.awaitEarlier()
         val photo = editor.call { it.photo(photoId) }
         _state.update { it.copy(photo = photo, image = it.image ?: thumbnails.cached(photo)) }
         val controls = editor.call { it.controls(photoId) }

@@ -369,4 +369,36 @@ class EditingTest {
         assertEquals(20.0, viewModel.state.value.shown(CONTRAST), 0.0)
         assertEquals(0.0, viewModel.state.value.shown(EXPOSURE), 0.0)
     }
+
+    @Test
+    fun aPhotoOpenedAgainHasTheEditThatWasStillOnItsWay() {
+        val id = photo()
+        val first = open(id)
+        val go = CountDownLatch(1)
+        before = { if (it == "develop.set") go.await() }
+        onUi { first.set(EXPOSURE, 1.0) }
+        leave(first)
+        val again = onUi { EditorViewModel(id, host, Thumbnails(host), edits).also { it.fit(60, 40) } }
+        Thread.sleep(300)
+        go.countDown()
+        assertEquals(1.0, again.awaitState("the photo") { it.opened }.shown(EXPOSURE), 0.0)
+    }
+
+    @Test
+    fun theLibraryShowsTheEditThatWasStillOnItsWay() {
+        val id = photo()
+        val viewModel = open(id)
+        val old = engine.photo(id).revision
+        val go = CountDownLatch(1)
+        before = { if (it == "develop.set") go.await() }
+        onUi { viewModel.set(EXPOSURE, 1.0) }
+        leave(viewModel)
+        val library = onUi {
+            LibraryViewModel(host, PhotoImporter(instrumentation.targetContext.contentResolver, File(dir, "cache"), host), edits).also { it.refresh() }
+        }
+        Thread.sleep(300)
+        go.countDown()
+        val photos = Screen.awaitThat("the photos") { library.state.value.photos }
+        assertNotEquals(old, photos.single().revision)
+    }
 }

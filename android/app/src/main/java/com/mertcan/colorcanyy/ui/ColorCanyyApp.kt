@@ -38,7 +38,7 @@ fun ColorCanyyApp() {
     NavHost(navController, startDestination = LIBRARY) {
         composable(LIBRARY) {
             LibraryScreen(
-                viewModel = viewModel { LibraryViewModel(app.editor, app.importer) },
+                viewModel = viewModel { LibraryViewModel(app.editor, app.importer, app.edits) },
                 thumbnails = app.thumbnails,
                 onOpenPhoto = { id -> navController.navigate("editor/$id") { launchSingleTop = true } },
                 onOpenSettings = { navController.navigate(SETTINGS) { launchSingleTop = true } },
