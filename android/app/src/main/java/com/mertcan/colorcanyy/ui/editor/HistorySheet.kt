@@ -30,6 +30,7 @@ import com.mertcan.colorcanyy.data.PASTE_LABEL
 import com.mertcan.colorcanyy.data.RESET_ALL_LABEL
 import com.mertcan.colorcanyy.data.readEditLabel
 import com.mertcan.colorcanyy.ui.Sheet
+import com.mertcan.colorcanyy.ui.focusRing
 import com.mertcan.colorcanyy.ui.theme.Spacing
 
 /** The photo's steps, the latest first; a tap goes back to one. */
@@ -55,6 +56,7 @@ fun HistorySheet(viewModel: EditorViewModel, onClose: () -> Unit) {
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
+                        .focusRing()
                         .selectable(current, role = Role.RadioButton) {
                             if (!current) viewModel.restore(index)
                             onClose()

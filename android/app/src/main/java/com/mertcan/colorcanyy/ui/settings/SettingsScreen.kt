@@ -54,6 +54,7 @@ import com.mertcan.colorcanyy.ui.SwitchRow
 import com.mertcan.colorcanyy.ui.export.SizeOption
 import com.mertcan.colorcanyy.ui.export.label
 import com.mertcan.colorcanyy.ui.theme.Accent
+import com.mertcan.colorcanyy.ui.focusRing
 import com.mertcan.colorcanyy.ui.theme.Spacing
 import com.mertcan.colorcanyy.ui.theme.hasDynamicColor
 import com.mertcan.colorcanyy.ui.theme.isDark
@@ -177,6 +178,7 @@ private fun About(snackbars: SnackbarHostState) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
+            .focusRing()
             .clickable(role = Role.Button) {
                 try {
                     uris.openUri(address)

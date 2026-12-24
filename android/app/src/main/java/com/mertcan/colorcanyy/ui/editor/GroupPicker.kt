@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.dp
 import com.mertcan.colorcanyy.ui.ChoiceChip
+import com.mertcan.colorcanyy.ui.focusRing
 import com.mertcan.colorcanyy.ui.theme.Spacing
 
 /** Chooses which of a section's groups the sliders are for: the mixer's by their color, the others by name. */
@@ -64,11 +65,11 @@ fun GroupPicker(groups: List<SliderGroup>, colors: List<Color>?, selected: Int, 
         ) {
             groups.forEachIndexed { index, group ->
                 val name = stringResource(checkNotNull(group.title))
-                val modifier = Modifier.onSizeChanged { widths[index] = it.width }.focusRing()
+                val modifier = Modifier.onSizeChanged { widths[index] = it.width }
                 if (colors == null) {
                     ChoiceChip(name, index == selected, { onSelect(index) }, modifier)
                 } else {
-                    Band(name, colors[index], index == selected, { onSelect(index) }, modifier.widthIn(min = maxOf(width, 48.dp)))
+                    Band(name, colors[index], index == selected, { onSelect(index) }, modifier.focusRing().widthIn(min = maxOf(width, 48.dp)))
                 }
             }
         }

@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.ui.Sheet
+import com.mertcan.colorcanyy.ui.focusRing
 import com.mertcan.colorcanyy.ui.theme.Spacing
 
 /** The settings that are copied together; [id] is the engine's name for them. Only those the tools can change are here. */
@@ -60,6 +61,7 @@ fun CopySheet(onCopy: (Set<CopyGroup>) -> Unit, onClose: () -> Unit) {
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
+                        .focusRing()
                         .toggleable(checked, role = Role.Checkbox) { chosen = if (it) chosen + group else chosen - group }
                         .padding(horizontal = Spacing.medium),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.medium),

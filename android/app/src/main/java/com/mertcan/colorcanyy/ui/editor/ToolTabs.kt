@@ -33,6 +33,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.mertcan.colorcanyy.ui.focusRing
 
 /** The tools next to each other, as wide as the screen; with large text they scroll. */
 @Composable

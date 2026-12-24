@@ -59,7 +59,7 @@ fun Quality(quality: Int, enabled: Boolean = true, onChange: (Int) -> Unit) {
 @Composable
 fun SwitchRow(@StringRes name: Int, checked: Boolean, enabled: Boolean = true, @StringRes note: Int? = null, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing().toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
         horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
         verticalAlignment = Alignment.CenterVertically,
     ) {

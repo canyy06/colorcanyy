@@ -25,7 +25,7 @@ fun ChoiceChip(
     val edge = MaterialTheme.colorScheme.outline
     FilterChip(
         selected, onSelect, { Text(name, maxLines = 1) },
-        modifier.semantics { role = Role.RadioButton },
+        modifier.focusRing().semantics { role = Role.RadioButton },
         enabled = enabled,
         leadingIcon = icon,
         border = FilterChipDefaults.filterChipBorder(enabled, selected, borderColor = edge, selectedBorderColor = edge, selectedBorderWidth = 1.dp),

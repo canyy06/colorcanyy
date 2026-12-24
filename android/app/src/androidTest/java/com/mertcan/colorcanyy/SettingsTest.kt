@@ -1,6 +1,7 @@
 package com.mertcan.colorcanyy
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -193,6 +194,29 @@ class SettingsTest {
             // the button beside the title
             if (focused.bounds.right <= title.left) return
             assertTrue("${focused.texts} at ${focused.bounds}, the title at $title", focused.bounds.top >= title.bottom)
+        }
+    }
+
+    /** Material's own mark of where the keyboard is can hardly be seen. */
+    @Test
+    fun theKeyboardIsMarkedWithTheAccent() {
+        open()
+        fun accents(name: String): Int {
+            val picture = instrumentation.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+            val part = Screen.await(name).control().bounds
+            val accent = Accent.Amber.color(true).toArgb()
+            return (part.left until part.right).sumOf { x -> (part.top until part.bottom).count { y -> picture.getPixel(x, y) == accent } }
+        }
+        for (name in listOf(R.string.theme_light, R.string.haptics).map(::text)) {
+            val before = accents(name)
+            Screen.awaitThat("the keyboard on $name") {
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+                Thread.sleep(200)
+                true.takeIf { Screen.find(name)?.control()?.focused == true }
+            }
+            Thread.sleep(300)
+            val after = accents(name)
+            assertTrue("$name: $before accent pixels, with the keyboard $after", after > before + 100)
         }
     }
 

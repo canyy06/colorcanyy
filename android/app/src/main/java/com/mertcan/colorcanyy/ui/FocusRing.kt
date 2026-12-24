@@ -1,4 +1,4 @@
-package com.mertcan.colorcanyy.ui.editor
+package com.mertcan.colorcanyy.ui
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 
-/** Shows where the keyboard is, as on the sliders: Material's own tint is too faint to see on the panel. */
+/** Shows where the keyboard is, as on the sliders: Material's own tint is too faint to see. */
 @Composable
 fun Modifier.focusRing(): Modifier {
     var focused by remember { mutableStateOf(false) }
