@@ -1,3 +1,4 @@
+// Modified in the ColorCanyy fork: exported files name ColorCanyy as their software.
 use super::options::{ExportFormat, MetadataPolicy, SharpenAmount, SharpenFor};
 use super::watermark::{Watermark, draw_watermark, draw_watermark_deep};
 use super::{
@@ -334,7 +335,7 @@ pub fn export_metadata(photo: &lightcraft_catalog::Photo, catalog: &lightcraft_c
         usage_terms: text(&m.usage_terms),
         copyright_url: text(&m.copyright_url),
         artist: text(&m.creator),
-        software: Some("LightCraft".into()),
+        software: Some("ColorCanyy".into()),
         ..Default::default()
     };
     if let Some(r) = &o.rights {

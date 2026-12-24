@@ -124,6 +124,18 @@ fn the_camera_is_left_out_when_asked() {
 }
 
 #[test]
+fn an_export_names_this_app_as_its_software() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let id = import(&editor, &dir, 32, 24);
+    for format in FORMATS {
+        let file = export(&editor, &dir, id, settings(format)).unwrap();
+        let bytes = std::fs::read(&file.path).unwrap();
+        assert_eq!(extract(&bytes).software.as_deref(), Some("ColorCanyy"), "{format:?}");
+    }
+}
+
+#[test]
 fn a_cancelled_or_failing_export_leaves_no_file() {
     let dir = Scratch::new();
     let editor = dir.open();
