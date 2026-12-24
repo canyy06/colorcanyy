@@ -12,6 +12,7 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | NDK | 28.2.13676358, iki bilgisayarda da bu sürüm kurulu olmalı (Enes: kurulu, Mert: kurulu). Gradle'da `ndkVersion` ile sabit |
 | Faz 2 köprüsü (Enes) | Sözleşme Bölüm 6'da (Mert onayladı, 2026-12-22). Kod yazıldı ve telefonda denendi (2026-12-23), ölçümler 6.8'de. RAW ve 4 GB cihaz ölçülmedi; dışa aktarma ve paylaşma arayüzü Mert'te |
 | Faz 2 arayüzü (Mert) | Birinci parça `mert/faz2-kutuphane` dalında: gezinme, Photo Picker ile ekleme, ızgara, silme, tam ekran fotoğraf. İkinci parça `mert/faz2-disa-aktar` dalında: dışa aktarma sayfası, galeriye kaydetme, paylaşma. İkisi de sahte motorla yazıldı; `mert/faz2-kopru` dalında sahte motor silindi, uygulama gerçek köprüyle çalışıyor. Emülatörde Android 9 ve 15'te test edildi; Android 8, gerçek telefon ve RAW dosyalar henüz denenmedi |
+| Faz 3 arayüzü (Mert) | Birinci parça yerel `mert/faz3-ayarlar` dalında (2026-12-24): ortak slider, araç paneli ve sekmeler, Işık, Canlılık, Doygunluk, Efektler ve Detay slider'ları gerçek motorla. Geri al, önce/sonra, Eğri, Karıştırıcı, Derecelendirme, beyaz dengesi, yakınlaştırma ve Parlaklık (Enes'in onayını bekliyor) henüz yok |
 
 **Enes'in bilgisayarı:** Rust 1.100.1, Android hedefleri, NDK 28.2.13676358, `cargo-ndk`, `cargo-deny` ve `cargo-about` kurulu; `ANDROID_HOME` ve `ANDROID_NDK_HOME` ayarlı.
 SDK platformu `android-37.1`, build-tools 37.0.0 ve `platform-tools` 37.0.4 de kurulu. Gradle, Eclipse Temurin JDK 21 ile komut satırından

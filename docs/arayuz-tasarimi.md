@@ -120,7 +120,8 @@ Dikey tutuş, yukarıdan aşağıya:
 
 Yatay tutuş ve tablet: tuval solda; panel sağda (genişliği yukarıdaki tablodan); sekmeler en sağda dikey bir şerit (navigation rail).
 
-Düzenle açıldığında son kullanılan sekme seçilidir; ilk kullanımda Presetler.
+Düzenle açıldığında son kullanılan sekme seçilidir; ilk kullanımda Presetler. Hazır olmayan sekme hiç gösterilmez: her biri kendi
+fazında gelir. Presetler gelene kadar ilk kullanımda Işık açılır (Mert, 2026-12-24).
 
 ### 3.2 Araç sekmeleri
 
@@ -134,6 +135,9 @@ Düzenle açıldığında son kullanılan sekme seçilidir; ilk kullanımda Pres
 | Detail / Detay | `details` | Keskinlik \| Gürültü |
 | Masks / Maske | `ink_highlighter` | Maske listesi; Şekil \| Ayarlar |
 | Retouch / Rötuş | `healing` | Leke sil, İyileştir, Klonla, Kırmızı göz |
+
+Motorda olup bu belgede olmayan kontroller (ör. Vinyet "Açık tonlar") v1'de gösterilmez. Bunları kullanan bir preset yine doğru
+görünür, yalnızca ayrı slider'ı olmaz (Mert, 2026-12-24).
 
 Birden fazla alt bölümü olan panellerin üstünde Material 3 segmentli düğme durur. Böylece panel kısa kalır ve uzun kaydırma gerekmez.
 İngilizce etiketler motorun kendi bölüm adlarıyla aynıdır (`crates/develop/src/controls.rs`: Light, Tone Curve, Color, Color Mixer,
@@ -153,7 +157,7 @@ Arayüzde sabit sayı yazılmaz.
   Parmak inince `develop.beginInteraction`, sürüklerken `develop.set` ("son istek kazanır", taslak kalitede önizleme), parmak kalkınca
   `develop.endInteraction` ve tam kalitede önizleme. Bir sürükleme tek bir geri alma adımıdır.
 - **Çift dokunma = sıfırla:** varsayılana döner (`develop.resetControl`), hafif titreşim; TalkBack duyurusu
-  EN "Exposure reset to 0" / TR "Pozlama 0'a sıfırlandı".
+  EN "Exposure reset to 0.00" / TR "Pozlama sıfırlandı: 0,00" (değer değişken olduğu için Türkçe ek almayan bir cümle).
 - **Değere dokunma = sayı girişi:** değer metnine dokununca küçük bir sayı alanı açılır; aralık dışı değer motorun sınırına çekilir.
 - **Titreşim:** sürüklerken varsayılan değerden geçerken ve uçlara gelince tek kısa tık. Ayarlar'dan kapatılabilir.
 - **Erişilebilirlik:** rolü slider, adı etiketiyle başlar, durum metni biçimli değerdir; TalkBack ile yukarı/aşağı kaydırma motorun
@@ -165,7 +169,8 @@ Arayüzde sabit sayı yazılmaz.
   "Önce / Before" etiketi çıkar; bırakınca geri döner. Kırp, Maske ve Rötuş sekmelerinde tuvaldeki dokunuşlar düzenleme yaptığı için
   uzun basma orada kapalıdır; üst çubuktaki düğme her sekmede çalışır.
 - **Üst çubuktaki Önce/Sonra düğmesi:** dokununca karşılaştırma açılıp kapanır (TalkBack kullanıcıları için de erişilebilir yol).
-  Açıkken herhangi bir düzenleme yapılırsa kendiliğinden kapanır.
+  Açıkken herhangi bir düzenleme yapılırsa kendiliğinden kapanır. Önce görüntüsü kırpmayı geri almaz, iki görüntü üst üste oturur
+  (Mert, 2026-12-24).
 - **Yakınlaştırma:** iki parmakla 1×–8×. Çift dokunma: sığdır ↔ dokunulan noktada %100 (`region_job` ile tam ayrıntı).
   Yakınlaşmışken tek parmak kaydırır. Fırça ve rötuş araçlarında tek parmak boyadığı için kaydırma iki parmakla yapılır.
 - **Geri al / yinele:** üst çubukta; yapılacak bir şey yoksa pasiftir. Her fotoğrafın kendi geçmişi vardır: geri al, yinele ve Geçmiş
@@ -542,7 +547,7 @@ Sayılar ve çoğullar `plurals` kaynağıyla yazılır.
 | Parlaklık eşlemesi | Slider'ın ton eğrisine nasıl eşleneceği (ör. `curve.lights` ve `curve.darks` birlikte) ve değerinin nerede saklanacağı. Motorda ayrı alan olmadığı için Eğri'deki slider'larla çakışma çözülmeli | Faz 3, Mert ve Enes |
 | Preset Miktarı | `preset.apply` o anki ayarların üstüne uygular. Miktar değişince preset, uygulanmadan önceki ayarlara yeniden uygulanmalı ve tek geri alma adımı olmalı | Faz 5, köprü (Enes) |
 | Uygulama içi dil seçimi | Android 13 altında `androidx.appcompat` (Apache-2.0) gerekir; onaylı kütüphane listesinde yok | Faz 8 öncesi, ekip kararı |
-| Geçmiş kayıt adları | `history.list` yalnızca İngilizce etiket veriyor, komut ya da kontrol kimliği vermiyor. `strings.xml` tablosu İngilizce etiket metninden yapılacak; tabloda olmayan etiket İngilizce gösterilir | Faz 3 |
+| Geçmiş kayıt adları | `history.list` yalnızca İngilizce etiket veriyor, komut ya da kontrol kimliği vermiyor. `strings.xml` tablosu İngilizce etiket metninden yapılacak; tabloda olmayan etiket "Düzenleme / Edit" yazar (Mert, 2026-12-24) | Faz 3 |
 | Gökyüzü / Konu maskesi | Gömülü maske (DNG matte) yoksa motor basit bir sezgisele düşüyor: Konu kabaca ortadaki oval, Gökyüzü üstteki parlak alan. "Bulunamadı" sonucu vermediği için Bölüm 10'daki o mesaj çıkmaz. Gerçek fotoğraflarla denenip v1'de kalıp kalmayacağına karar verilecek | Faz 6, Mert ve Enes |
 | İkinci preset | `preset.apply` o anki ayarların üstüne uyguladığı için ikinci preset ilkinin üstüne ekleniyor. İlkinin yerine mi geçmeli? | Faz 5, Mert ve Enes |
 | Gezinme iskeleti | Faz 1 iskeletindeki üç hedefli gezinme bu belgedeki yapıya (Kütüphane ana ekran) çevrilecek | Faz 1 sonrası, Mert; Enes'e haber verilir |
