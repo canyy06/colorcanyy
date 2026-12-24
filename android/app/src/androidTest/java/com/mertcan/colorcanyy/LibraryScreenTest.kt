@@ -84,4 +84,24 @@ class LibraryScreenTest {
         Thread.sleep(500) // time for a wrong question to appear
         assertNull(Screen.nodes().flatMap { it.texts }.firstOrNull { it.startsWith("Remove ") })
     }
+
+    /** Or TalkBack reads out every photo of a long import. */
+    @Test
+    fun theProgressIsAnnouncedOnce() {
+        val finish = CountDownLatch(1)
+        show {
+            object : EditorInterface by it {
+                override fun importPhoto(path: String): ImportResult {
+                    if (!path.endsWith("one.png")) finish.await()
+                    return it.importPhoto(path)
+                }
+            }
+        }
+        scenario.onActivity { viewModel?.import(listOf(android.net.Uri.fromFile(picture("two.png", 30)))) }
+        val bar = Screen.awaitThat("the progress bar") { Screen.nodes().firstOrNull { it.progress != null } }
+        val adding = Screen.await("Adding photos")
+        finish.countDown()
+        assertFalse("the changing value is announced", bar.live)
+        assertEquals("the start is not announced", true, adding.live)
+    }
 }

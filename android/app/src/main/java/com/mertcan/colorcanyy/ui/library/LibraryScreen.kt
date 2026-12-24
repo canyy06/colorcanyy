@@ -110,13 +110,15 @@ fun LibraryScreen(viewModel: LibraryViewModel, thumbnails: Thumbnails, onOpenPho
             }
             state.importing?.let { done ->
                 val adding = stringResource(R.string.library_adding)
-                LinearProgressIndicator(
-                    progress = { done },
-                    modifier = Modifier.padding(top = padding.calculateTopPadding()).fillMaxWidth().semantics {
+                // announced when it appears; the bar inside is not, or every photo would be
+                Box(
+                    Modifier.padding(top = padding.calculateTopPadding()).fillMaxWidth().semantics {
                         contentDescription = adding
                         liveRegion = LiveRegionMode.Polite
                     },
-                )
+                ) {
+                    LinearProgressIndicator(progress = { done }, modifier = Modifier.fillMaxWidth())
+                }
             }
         }
     }
