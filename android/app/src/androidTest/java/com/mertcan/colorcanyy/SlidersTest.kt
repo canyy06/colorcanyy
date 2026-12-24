@@ -679,6 +679,18 @@ class SlidersTest {
         }
         assertEquals("only scrolled", before, steps())
     }
+
+    @Test
+    fun thePanelStaysWhereItIsWhenThePhoneTurns() {
+        sections = listOf(Section.Grading)
+        open(slider = "Midtones")
+        scrollTo("Balance, All regions")
+        scenario!!.recreate()
+        show()
+        Screen.await("Grading")
+        SystemClock.sleep(1000)
+        assertTrue("the slider that was in use is still there", Screen.find("Balance, All regions") != null)
+    }
 }
 
 private const val PANEL = 0xFF23272C.toInt()

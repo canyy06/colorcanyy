@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -25,11 +23,14 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -42,15 +43,31 @@ import com.mertcan.colorcanyy.ui.theme.Spacing
 fun GroupPicker(groups: List<SliderGroup>, colors: List<Color>?, selected: Int, onSelect: (Int) -> Unit) {
     BoxWithConstraints {
         val width = (maxWidth - Spacing.small * 2) / groups.size
+        val scroll = rememberScrollState()
+        val (edge, gap) = if (colors == null) Spacing.medium to Spacing.small else Spacing.small to 0.dp
+        val widths = remember { mutableStateListOf(*Array(groups.size) { 0 }) }
+        val density = LocalDensity.current
+        // only this row: BringIntoViewRequester would scroll the whole panel up to it when the phone turns
+        LaunchedEffect(selected, widths.toList(), scroll.viewportSize) {
+            if (scroll.viewportSize == 0 || 0 in widths) return@LaunchedEffect
+            with(density) {
+                val start = edge.roundToPx() + widths.take(selected).sum() + gap.roundToPx() * selected
+                val end = start + widths[selected]
+                val beside = 24.dp.roundToPx() // shows that there is more
+                if (start - beside < scroll.value) {
+                    scroll.animateScrollTo(start - beside)
+                } else if (end + beside > scroll.value + scroll.viewportSize) {
+                    scroll.animateScrollTo(end + beside - scroll.viewportSize)
+                }
+            }
+        }
         Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = if (colors == null) Spacing.medium else Spacing.small).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(if (colors == null) Spacing.small else 0.dp),
+            Modifier.horizontalScroll(scroll).padding(horizontal = edge).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(gap),
         ) {
             groups.forEachIndexed { index, group ->
-                val view = remember { BringIntoViewRequester() }
-                if (index == selected) LaunchedEffect(Unit) { view.bringIntoView() }
                 val name = stringResource(checkNotNull(group.title))
-                val modifier = Modifier.bringIntoViewRequester(view).focusRing()
+                val modifier = Modifier.onSizeChanged { widths[index] = it.width }.focusRing()
                 if (colors == null) {
                     val edge = MaterialTheme.colorScheme.outline
                     FilterChip(
