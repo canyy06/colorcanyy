@@ -11,6 +11,7 @@ import androidx.navigation.navArgument
 import com.mertcan.colorcanyy.ColorCanyyApplication
 import com.mertcan.colorcanyy.ui.editor.EditorScreen
 import com.mertcan.colorcanyy.ui.editor.EditorViewModel
+import com.mertcan.colorcanyy.ui.export.ExportViewModel
 import com.mertcan.colorcanyy.ui.library.LibraryScreen
 import com.mertcan.colorcanyy.ui.library.LibraryViewModel
 import com.mertcan.colorcanyy.ui.settings.SettingsScreen
@@ -37,7 +38,11 @@ fun ColorCanyyApp() {
         }
         composable("editor/{$PHOTO_ID}", listOf(navArgument(PHOTO_ID) { type = NavType.LongType })) { entry ->
             val id = checkNotNull(entry.arguments).getLong(PHOTO_ID).toULong()
-            EditorScreen(viewModel { EditorViewModel(id, app.editor, app.thumbnails) }, onBack = backToLibrary)
+            EditorScreen(
+                viewModel = viewModel { EditorViewModel(id, app.editor, app.thumbnails) },
+                exportViewModel = viewModel { ExportViewModel(id, app.editor, app.exporter) },
+                onBack = backToLibrary,
+            )
         }
         composable(SETTINGS) { SettingsScreen(onBack = backToLibrary) }
     }

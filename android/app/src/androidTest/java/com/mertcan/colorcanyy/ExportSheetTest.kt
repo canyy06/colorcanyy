@@ -1,0 +1,159 @@
+package com.mertcan.colorcanyy
+
+import android.app.LocaleManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.LocaleList
+import androidx.activity.compose.setContent
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.graphics.ColorUtils
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
+import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.data.EditorHost
+import com.mertcan.colorcanyy.data.ExportState
+import com.mertcan.colorcanyy.data.Exporter
+import com.mertcan.colorcanyy.data.Gallery
+import com.mertcan.colorcanyy.fakeengine.Editor
+import com.mertcan.colorcanyy.fakeengine.EditorException
+import com.mertcan.colorcanyy.fakeengine.EditorInterface
+import com.mertcan.colorcanyy.fakeengine.ExportListener
+import com.mertcan.colorcanyy.fakeengine.ExportSettings
+import com.mertcan.colorcanyy.fakeengine.ExportStage
+import com.mertcan.colorcanyy.fakeengine.ExportedFile
+import com.mertcan.colorcanyy.ui.export.ExportHost
+import com.mertcan.colorcanyy.ui.export.ExportViewModel
+import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The sheet as a screen reader sees it. Choosing the app's language needs Android 13. */
+@RunWith(AndroidJUnit4::class)
+@SdkSuppress(minSdkVersion = 33)
+class ExportSheetTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val dir = File(context.filesDir, "sheet-test").apply { mkdirs() }
+    private val languages = context.getSystemService(LocaleManager::class.java)
+    private var open by mutableStateOf(true)
+    private var scenario: ActivityScenario<MainActivity>? = null
+
+    @After
+    fun close() {
+        scenario?.close()
+        languages.applicationLocales = LocaleList.getEmptyLocaleList()
+        dir.deleteRecursively()
+    }
+
+    /** Opens the sheet for a photo of 1200 x 600 pixels on a phone with [ram] bytes of memory. */
+    private fun show(language: String = "en", ram: Long = 4L shl 30, wrap: (EditorInterface) -> EditorInterface = { it }): ExportViewModel {
+        languages.applicationLocales = LocaleList.forLanguageTags(language)
+        val host = EditorHost { wrap(Editor.open(dir.path, ram.toULong())) }
+        val source = File(dir, "sheet.jpg")
+        source.outputStream().use { Bitmap.createBitmap(1200, 600, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        val photo = runBlocking { host.call { it.importPhoto(source.path) } }.photo
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val exporter = Exporter(scope, host, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) }
+        val viewModel = ExportViewModel(photo.id, host, exporter)
+        scenario = ActivityScenario.launch(MainActivity::class.java).onActivity {
+            it.setContent { ColorCanyyTheme { ExportHost(photo, viewModel, open, SnackbarHostState(), onClose = { open = false }) } }
+        }
+        return viewModel
+    }
+
+    private fun failing(error: EditorException) = { editor: EditorInterface ->
+        object : EditorInterface by editor {
+            override fun exportPhoto(photoId: ULong, settings: ExportSettings, outputDir: String, listener: ExportListener): ExportedFile = throw error
+        }
+    }
+
+    private fun pressWhenReady(button: String) {
+        Screen.awaitThat("$button to be ready") { Screen.find(button)?.control()?.takeIf { it.enabled } }.click()
+    }
+
+    @Test
+    fun sizesThatDoNotFitAreClosedAndSayWhy() {
+        show(ram = 100L shl 20)
+        Screen.await("Too large for this phone's memory")
+        assertFalse(Screen.await("Full size").control().enabled)
+        assertTrue(Screen.await("Custom").control().checked)
+    }
+
+    /** The part of the quality slider right of the thumb, against the sheet it lies on: 3:1 for controls. */
+    @Test
+    fun theEmptyPartOfTheSliderCanBeSeen() {
+        show()
+        Screen.await("Quality")
+        Screen.awaitThat("the slider") { Screen.nodes().firstOrNull { it.progress != null } }.setProgress(1f)
+        val slider = Screen.awaitThat("the slider at its start") { Screen.nodes().firstOrNull { it.progress == 1f } }
+        val (track, sheet) = Screen.awaitThat("the sheet to come to rest") {
+            val before = Screen.nodes().first { it.progress != null }.bounds
+            Thread.sleep(300)
+            val bounds = Screen.nodes().first { it.progress != null }.bounds
+            val picture = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()).copy(Bitmap.Config.ARGB_8888, false)
+            if (before == bounds) picture.getPixel(bounds.centerX(), bounds.centerY()) to picture.getPixel(bounds.centerX(), bounds.top + 1) else null
+        }
+        assertEquals(1f, slider.progress)
+        val contrast = ColorUtils.calculateContrast(track, sheet)
+        assertTrue("contrast is $contrast", contrast >= 3)
+    }
+
+    @Test
+    fun failuresAreToldInBothLanguages() {
+        show("en", wrap = failing(EditorException.StorageFull("full")))
+        pressWhenReady("Share")
+        Screen.await("Not enough storage to save the photo.")
+        scenario?.close()
+
+        open = true
+        show("tr", wrap = failing(EditorException.OutOfMemory("memory")))
+        pressWhenReady("Paylaş")
+        Screen.await("Bu boyutta dışa aktarmak için bellek yetmedi. Daha küçük bir boyut seç.")
+        assertTrue("the sheet can be used again", Screen.await("Galeriye kaydet").control().enabled)
+    }
+
+    /** Cancel closes the sheet at once; opened again, it waits for the engine and then becomes usable by itself. */
+    @Test
+    fun aCancelledExportHoldsTheButtonsUntilItEnds() {
+        val rendering = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val viewModel = show {
+            object : EditorInterface by it {
+                override fun exportPhoto(photoId: ULong, settings: ExportSettings, outputDir: String, listener: ExportListener): ExportedFile {
+                    listener.onStage(ExportStage.RENDERING)
+                    rendering.countDown()
+                    finish.await()
+                    return it.exportPhoto(photoId, settings, outputDir, listener)
+                }
+            }
+        }
+        pressWhenReady("Save to gallery")
+        rendering.await()
+        Screen.await("Rendering")
+        assertNull(Screen.find("Save to gallery"))
+        Screen.await("Cancel").click()
+        Screen.awaitGone("Rendering")
+        assertEquals(ExportState.Cancelling, viewModel.exports.value)
+
+        scenario?.onActivity { open = true }
+        Screen.await("Finishing the cancelled export…")
+        assertFalse(Screen.await("Save to gallery").control().enabled)
+        finish.countDown()
+        Screen.awaitGone("Finishing the cancelled export…")
+        Screen.awaitThat("the buttons") { Screen.find("Save to gallery")?.control()?.takeIf { it.enabled } }
+    }
+}

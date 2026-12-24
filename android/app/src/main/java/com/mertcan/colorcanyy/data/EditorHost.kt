@@ -20,8 +20,13 @@ class EditorHost(private val open: () -> EditorInterface) {
         guarded { block(editor) }
     }
 
-    /** Lets the engine drop its caches; does nothing while no library is open. */
-    suspend fun trimMemory() = withContext(Dispatchers.IO) { editor?.trimMemory() }
+    /** Lets the engine drop its caches; does nothing while no library is open. A failure is not reported: nobody asked for this. */
+    suspend fun trimMemory() {
+        try {
+            withContext(Dispatchers.IO) { guarded { editor?.trimMemory() } }
+        } catch (_: EditorException) {
+        }
+    }
 
     private inline fun <T> guarded(block: () -> T): T = try {
         block()

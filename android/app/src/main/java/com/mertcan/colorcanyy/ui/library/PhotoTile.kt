@@ -47,13 +47,14 @@ fun PhotoTile(photo: PhotoInfo, selected: Boolean?, thumbnails: Thumbnails, onCl
             Picture.Broken
         }
     }
+    val select = stringResource(if (selected == true) R.string.select_remove else R.string.select)
     Box(
         Modifier
             .aspectRatio(1f)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .combinedClickable(
-                onClickLabel = stringResource(if (selected == null) R.string.library_open_photo else R.string.select),
-                onLongClickLabel = stringResource(R.string.select),
+                onClickLabel = if (selected == null) stringResource(R.string.library_open_photo) else select,
+                onLongClickLabel = select,
                 onLongClick = onLongClick,
                 onClick = onClick,
             )

@@ -42,18 +42,23 @@ fun RemoveDialog(count: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
 
 /** Shows [notice] as a dialog when it needs attention and as a snackbar otherwise; [onShown] is called when it is gone, or its screen is. */
 @Composable
-fun NoticeHost(notice: Notice, snackbars: SnackbarHostState, onShown: () -> Unit) {
-    val summary = (notice as? Notice.Imported)?.summary
+fun NoticeHost(notice: Notice?, snackbars: SnackbarHostState, onShown: (Notice) -> Unit) {
     var details by rememberSaveable { mutableStateOf(false) }
+    if (notice == null) {
+        // Android can give the open list back without the import it was about
+        LaunchedEffect(Unit) { details = false }
+        return
+    }
+    val summary = (notice as? Notice.Imported)?.summary
+    val onlyFailure = summary?.failures?.singleOrNull()?.reason?.takeIf { summary.added + summary.alreadyThere == 0 }
     val close = {
         details = false
-        onShown()
+        onShown(notice)
     }
     when {
         summary != null && details -> DetailsDialog(summary.failures, close)
         summary != null && summary.failures.any { it.reason == FailureReason.StorageFull } -> StorageFullDialog(summary, close)
-        summary != null && summary.added + summary.alreadyThere == 0 && summary.failures.size == 1 ->
-            MessageDialog(stringResource(summary.failures.single().reason.message), close)
+        onlyFailure != null && !onlyFailure.passes -> MessageDialog(stringResource(onlyFailure.message), close)
         else -> {
             val resources = LocalResources.current
             LaunchedEffect(notice) {
@@ -61,15 +66,15 @@ fun NoticeHost(notice: Notice, snackbars: SnackbarHostState, onShown: () -> Unit
                     val result = when (notice) {
                         is Notice.Failed -> snackbars.showSnackbar(resources.getString(notice.error.text))
                         is Notice.Imported -> snackbars.showSnackbar(
-                            message = notice.summary.sentence(resources),
-                            actionLabel = if (notice.summary.failures.isEmpty()) null else resources.getString(R.string.import_details),
+                            message = if (onlyFailure != null) resources.getString(onlyFailure.message) else notice.summary.sentence(resources),
+                            actionLabel = if (onlyFailure != null || notice.summary.failures.isEmpty()) null else resources.getString(R.string.import_details),
                             duration = SnackbarDuration.Long,
                         )
                     }
                     details = result == SnackbarResult.ActionPerformed
                 } finally {
                     // also when the screen is left meanwhile: the message must not come back with it
-                    if (!details) onShown()
+                    if (!details) onShown(notice)
                 }
             }
         }

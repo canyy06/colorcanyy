@@ -40,6 +40,8 @@ class LibraryViewModel(private val editor: EditorHost, private val importer: Pho
     }
 
     private suspend fun load() {
+        // trying again shows as loading, or a second failure would look as if nothing happened
+        _state.update { if (it.photos == null) it.copy(error = null) else it }
         try {
             val photos = editor.call { it.photos() }
             _state.update { it.copy(photos = photos, error = null) }

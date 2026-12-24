@@ -71,6 +71,8 @@ fun LibraryScreen(viewModel: LibraryViewModel, thumbnails: Thumbnails, onOpenPho
     // also when coming back from a photo, which may have changed there
     LaunchedEffect(viewModel) { viewModel.refresh() }
     BackHandler(enabled = selection != null, onBack = viewModel::endSelection)
+    // Android can give the question back without the selection it was about
+    if (selection == null) LaunchedEffect(Unit) { confirmRemoval = false }
 
     Scaffold(
         topBar = {
@@ -94,7 +96,7 @@ fun LibraryScreen(viewModel: LibraryViewModel, thumbnails: Thumbnails, onOpenPho
     ) { padding ->
         Box(Modifier.fillMaxSize()) {
             when {
-                state.error != null && photos == null -> Message(stringResource(checkNotNull(state.error).text), R.string.try_again, viewModel::refresh)
+                state.error != null && photos == null -> Message(stringResource(checkNotNull(state.error).text), R.string.try_again, viewModel::refresh, announce = true)
                 photos == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 photos.isEmpty() && state.importing == null -> Message(stringResource(R.string.library_empty), R.string.library_add, addPhotos)
                 else -> PhotoGrid(
@@ -108,13 +110,15 @@ fun LibraryScreen(viewModel: LibraryViewModel, thumbnails: Thumbnails, onOpenPho
             }
             state.importing?.let { done ->
                 val adding = stringResource(R.string.library_adding)
-                LinearProgressIndicator(
-                    progress = { done },
-                    modifier = Modifier.padding(top = padding.calculateTopPadding()).fillMaxWidth().semantics {
+                // announced when it appears; the bar inside is not, or every photo would be
+                Box(
+                    Modifier.padding(top = padding.calculateTopPadding()).fillMaxWidth().semantics {
                         contentDescription = adding
                         liveRegion = LiveRegionMode.Polite
                     },
-                )
+                ) {
+                    LinearProgressIndicator(progress = { done }, modifier = Modifier.fillMaxWidth())
+                }
             }
         }
     }
@@ -129,7 +133,7 @@ fun LibraryScreen(viewModel: LibraryViewModel, thumbnails: Thumbnails, onOpenPho
             onDismiss = { confirmRemoval = false },
         )
     }
-    state.notice?.let { NoticeHost(it, snackbars, onShown = { viewModel.noticeShown(it) }) }
+    NoticeHost(state.notice, snackbars, onShown = viewModel::noticeShown)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -193,7 +197,7 @@ private fun PhotoGrid(
 }
 
 @Composable
-private fun Message(message: String, @StringRes action: Int, onAction: () -> Unit) {
+private fun Message(message: String, @StringRes action: Int, onAction: () -> Unit, announce: Boolean = false) {
     Column(
         modifier = Modifier.fillMaxSize().padding(Spacing.large),
         verticalArrangement = Arrangement.spacedBy(Spacing.medium, Alignment.CenterVertically),
@@ -201,6 +205,7 @@ private fun Message(message: String, @StringRes action: Int, onAction: () -> Uni
     ) {
         Text(
             message,
+            modifier = if (announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
