@@ -1,7 +1,9 @@
 package com.mertcan.colorcanyy
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PointF
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -44,6 +46,7 @@ import com.mertcan.colorcanyy.ui.editor.turnHandle
 import com.mertcan.colorcanyy.ui.editor.turned
 import kotlin.math.abs
 import kotlin.math.sqrt
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -495,6 +498,50 @@ class MaskTest : EditorOnScreen() {
         act(linearHelp, "Move up")
         awaitSteps(5)
         assertEquals(listOf(true, false, true), engineMasks().single().parts.zip(listOf(first, before[1].shape, before[2].shape)).map { (part, shape) -> part.shape == shape })
+    }
+
+    /** A blue sky over a dark ground, and before both of them something bright and colorful in the middle. */
+    private fun outside() = grey().apply {
+        val canvas = Canvas(this)
+        val paint = Paint()
+        for (y in 0 until HEIGHT / 2) canvas.drawRect(0f, y.toFloat(), WIDTH.toFloat(), y + 1f, paint.apply { color = Color.rgb(90 + y / 4, 140 + y / 5, 225) })
+        canvas.drawRect(0f, HEIGHT / 2f, WIDTH.toFloat(), HEIGHT.toFloat(), paint.apply { color = Color.rgb(70, 75, 60) })
+        canvas.drawCircle(WIDTH / 2f, HEIGHT * 0.6f, 110f, paint.apply { color = Color.rgb(210, 60, 40) })
+    }
+
+    @Test
+    fun theSkyAndTheSubjectAreFound() {
+        open(Section.MaskShape, outside())
+        fun light(image: Bitmap) = listOf(0.1 to 0.1, 0.9 to 0.1, 0.5 to 0.6, 0.1 to 0.95).map { (x, y) -> image.getPixel((x * (image.width - 1)).toInt(), (y * (image.height - 1)).toInt()) }.map { Color.red(it) + Color.green(it) + Color.blue(it) }
+        val before = light(awaitImage("the photo") { true })
+        fun darker(image: Bitmap) = light(image).zip(before).map { (now, before) -> now < before - 60 }
+        add("Sky")
+        // there is nothing to do on the photo: its sliders are open at once
+        Screen.await("Exposure, Light")
+        change { viewModel.set("mask.exposure", -2.0) }
+        awaitImage("a darker sky only") { darker(it) == listOf(true, true, false, false) }
+        Screen.click("Shape")
+        Screen.await(context.getString(R.string.mask_found_help))
+        Screen.click("Delete mask")
+        awaitMasks(0)
+        add("Subject")
+        change { viewModel.set("mask.exposure", -2.0) }
+        awaitImage("a darker subject only") { darker(it) == listOf(false, false, true, false) }
+        assertEquals(listOf(MaskKind.Subject), engineMasks().single().parts.map { it.shape.kind })
+    }
+
+    /** From a preset or another app: it stays as it is, and its sliders work. */
+    @Test
+    fun aShapeThisAppDoesNotKnowIsKept() {
+        open(Section.MaskShape, grey()) { engine.execute(id, "mask.add", """{"kind": "luminanceRange", "lo": 0.0, "hi": 1.0, "name": "Shadows of mine"}""") }
+        awaitMasks(1)
+        Screen.await("Shadows of mine, Other")
+        combine("Subtract", "Radial gradient")
+        change { viewModel.set("mask.exposure", 1.0) }
+        Screen.awaitThat("the engine") { true.takeIf { engineMasks().single().adjust["mask.exposure"] == 1.0 } }
+        assertEquals(listOf(null, MaskKind.Radial), engineMasks().single().parts.map { it.shape.kind })
+        val kinds = JSONObject(engine.execute(id, "develop.get", "{}")).getJSONArray("masks").getJSONObject(0).getJSONArray("components")
+        assertEquals("luminanceRange", kinds.getJSONObject(0).getJSONObject("shape").getString("kind"))
     }
 
     @Test

@@ -317,6 +317,8 @@
     <string name="mask_brush">Fırça</string>
     <string name="mask_linear">Doğrusal gradyan</string>
     <string name="mask_radial">Radyal gradyan</string>
+    <string name="mask_sky">Gökyüzü</string>
+    <string name="mask_subject">Konu</string>
     <string name="mask_other">Diğer</string>
     <string name="mask_combine">Başka bir şekille birleştir:</string>
     <string name="mask_op_add">Ekle</string>
@@ -325,6 +327,7 @@
     <string name="mask_part">%1$s: %2$s</string>
     <string name="mask_linear_help">Çizgileri fotoğrafta sürükle. Etki kalın çizgiye kadar tamdır, kesik çizgiden sonra yoktur.</string>
     <string name="mask_radial_help">Elipsi fotoğrafta sürükle. Kenarındaki noktalar boyutunu değiştirir, dışındaki nokta onu döndürür, içindeki nokta kenarını yumuşatır.</string>
+    <string name="mask_found_help">Fotoğrafın bu bölümü kendiliğinden bulunur. Yanlış bulunan yeri başka bir şekil ekleyerek ya da çıkararak düzelt.</string>
     <string name="mask_brush_help">Fotoğrafı tek parmakla boya. İki parmak onu kaydırır ve yakınlaştırır.</string>
     <string name="mask_eraser">Silgi</string>
     <string name="mask_stroke">Fırça darbesi</string>

@@ -88,6 +88,8 @@ val MaskKind?.title: Int
         MaskKind.Brush -> R.string.mask_brush
         MaskKind.Linear -> R.string.mask_linear
         MaskKind.Radial -> R.string.mask_radial
+        MaskKind.Sky -> R.string.mask_sky
+        MaskKind.Subject -> R.string.mask_subject
         null -> R.string.mask_other
     }
 
@@ -97,6 +99,8 @@ private val MaskKind?.icon: Int
         MaskKind.Brush -> R.drawable.ic_brush
         MaskKind.Linear -> R.drawable.ic_gradient
         MaskKind.Radial -> R.drawable.ic_vignette
+        MaskKind.Sky -> R.drawable.ic_cloud
+        MaskKind.Subject -> R.drawable.ic_person
         null -> R.drawable.ic_ink_highlighter
     }
 
@@ -115,6 +119,7 @@ private val MaskKind.help: Int
         MaskKind.Brush -> R.string.mask_brush_help
         MaskKind.Linear -> R.string.mask_linear_help
         MaskKind.Radial -> R.string.mask_radial_help
+        MaskKind.Sky, MaskKind.Subject -> R.string.mask_found_help
     }
 
 /** Its shape is changed on the photo. */

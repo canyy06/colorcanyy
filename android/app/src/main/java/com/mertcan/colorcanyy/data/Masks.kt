@@ -7,7 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** The ways to say where a mask is, by their name in the engine. */
-enum class MaskKind(val id: String) { Brush("brush"), Linear("linear"), Radial("radial") }
+enum class MaskKind(val id: String) { Brush("brush"), Linear("linear"), Radial("radial"), Sky("sky"), Subject("subject") }
 
 /** Where a mask is. Lengths are parts of the photo's longer side. */
 sealed interface MaskShape {
@@ -55,6 +55,7 @@ data class BrushStroke(
 /** What the next stroke is made with. */
 data class MaskBrush(val size: Double = radiusOf(BrushSize.default), val feather: Double = BrushFeather.default, val flow: Double = BrushFlow.default)
 
+/** The engine finds it on the photo by itself. */
 data class OtherShape(override val kind: MaskKind?) : MaskShape
 
 /** What a further shape does with those before it, by its name in the engine. */
@@ -185,6 +186,7 @@ fun newShape(kind: MaskKind, crop: Crop, size: PhotoSize, seen: CropRect): MaskS
     fun at(x: Double, y: Double) = crop.onPhoto(seen.left + x * seen.width, seen.top + y * seen.height, size).let { (x, y) -> PhotoPoint(x, y) }
     return when (kind) {
         MaskKind.Brush -> Painted()
+        MaskKind.Sky, MaskKind.Subject -> OtherShape(kind)
         // where the engine has them on a photo that is not cropped
         MaskKind.Linear -> LinearGradient(at(0.5, 0.25), at(0.5, 0.6))
         MaskKind.Radial -> {
@@ -219,7 +221,7 @@ private fun JSONObject.maskShape(): MaskShape = when (val kind = MaskKind.entrie
     MaskKind.Linear -> LinearGradient(point("start"), point("end"))
     // one without a width could not be held
     MaskKind.Radial -> RadialGradient(point("center"), getDouble("rx").coerceAtLeast(0.001), getDouble("ry").coerceAtLeast(0.001), getDouble("angle"), getDouble("feather"), getBoolean("invert"))
-    null -> OtherShape(kind)
+    MaskKind.Sky, MaskKind.Subject, null -> OtherShape(kind)
 }
 
 private fun JSONObject.stroke() = BrushStroke(
