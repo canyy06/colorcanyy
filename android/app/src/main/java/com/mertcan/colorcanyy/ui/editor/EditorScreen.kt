@@ -184,6 +184,8 @@ fun EditorScreen(
         LaunchedEffect(section) { if (section != Section.Color) picking = false }
         BackHandler(picking) { picking = false }
         LaunchedEffect(viewModel, section.tool) { viewModel.openMarks(section.tool) }
+        // opened again, the tool says "tap a spot": then that has to do something
+        LaunchedEffect(section) { if (section != Section.Retouch) marksHidden = false }
         BackHandler(section == Section.Retouch && state.retouch.selected != null) { viewModel.select(null) }
         val tools: (@Composable (Modifier) -> Unit)? = when {
             section == Section.Retouch && !marksHidden -> ({ RetouchCanvas(state.retouch, viewModel.size(state.retouch.crop), zoom, viewModel, it) })

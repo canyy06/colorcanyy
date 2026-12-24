@@ -473,6 +473,12 @@ class RetouchTest : EditorOnScreen() {
         tap(PointF(at.x + 200, at.y))
         SystemClock.sleep(500)
         assertEquals(1, engineSpots().size)
+        // the tool that says "tap a spot" does so when it is opened again
+        for (section in listOf(Section.Light, Section.Retouch)) {
+            instrumentation.runOnMainSync { sections = listOf(section) }
+            Screen.awaitStill()
+        }
+        canvas()
     }
 
     @Test
