@@ -485,7 +485,7 @@ Sistemdeki yazı boyutu %200'e kadar desteklenir: slider satırı uzar, etiket v
 - İkonlar: Material Symbols, Outlined, 24dp. Yalnızca kullanılanlar vektör olarak eklenir ve her biri `assets/ATTRIBUTION.md`'ye yazılır.
   Uygulama ikonu kendi tasarımımızdır (Faz 1'de yer tutucu).
 - Hareket: 150–250ms, standart Material easing. Sistemde animasyonlar kapalıysa geçişler anında olur.
-- Titreşim: çift dokunmayla sıfırlama, varsayılandan geçiş, preset uygulama, kaydetme başarısı. Ayarlar'dan kapatılabilir.
+- Titreşim: çift dokunmayla sıfırlama, varsayılandan geçiş, slider'ın ucu; henüz olmayanlar: preset uygulama, kaydetme başarısı. Ayarlar'dan kapatılabilir.
 
 ## 9. Boş durumlar ve yükleme
 
@@ -564,6 +564,10 @@ Sayılar ve çoğullar `plurals` kaynağıyla yazılır.
 | Uygulama içi dil seçimi | Android 13 altında `androidx.appcompat` (Apache-2.0) gerekir; onaylı kütüphane listesinde yok | Faz 8 öncesi, ekip kararı |
 | Geçmiş kayıt adları | Karar (2026-12-24): uygulama her düzenlemeyi kendi etiketiyle kaydeder; etikette kontrol kimlikleri yazar, ekranda onların çevirisi ve altında araç ile bölüm görünür ("Miktar", "Efektler · Gren"). Motorun kendi etiketlerinden yalnızca başlangıç, yapıştırma ve tümünü sıfırlama çevrilir. Tanınmayan ya da eski sürümde yapılmış adım "Düzenleme / Edit" yazar | Faz 3 |
 | Kopyalanan ayarlar | Karar (2026-12-24): listede yalnızca araçları hazır olan gruplar var, hepsi seçili gelir. Beyaz dengesi, siyah-beyaz, kırpma, maske ve rötuş araçlarıyla birlikte eklenir. Kopya motorun belleğinde durur: başka fotoğrafa yapıştırılabilir, uygulama kapanınca kaybolur | Faz 3 |
+| Parlaklık ve kopyalama | Karar (2026-12-24): Parlaklık eğride saklandığı için yalnızca "Eğri ve Parlaklık" grubuyla kopyalanır; Işık grubu tek başına onu taşımaz. Ayırmak için motorun eğriyi parça parça kopyalaması gerekir | Uygulandı, Mert değiştirebilir |
+| Açılış ekranı | Uygulama her temada koyu bir ekranla açılır, açık temada sonra açığa geçer. Android 12 ve üstünde seçilen temaya bağlanabilir | Faz 8 cilası, Mert |
+| Açık tema, Android 8.0 | API 26 sistem düğmelerini koyu çizemez: açık temada alttaki üç düğme zor görünür. Kod okunarak bulundu, API 26 cihazda denenmedi | Faz 8 cilası, Mert |
+| Material ölçüleri | Üst çubuk 64 dp ve sayfa köşesi 28 dp, Material'ın varsayılanları; Bölüm 3.1 ve 8.4'te 56 dp ve 16 dp yazıyor. Biri diğerine uydurulacak | Mert |
 | Gökyüzü / Konu maskesi | Gömülü maske (DNG matte) yoksa motor basit bir sezgisele düşüyor: Konu kabaca ortadaki oval, Gökyüzü üstteki parlak alan. "Bulunamadı" sonucu vermediği için Bölüm 10'daki o mesaj çıkmaz. Gerçek fotoğraflarla denenip v1'de kalıp kalmayacağına karar verilecek | Faz 6, Mert ve Enes |
 | İkinci preset | `preset.apply` o anki ayarların üstüne uyguladığı için ikinci preset ilkinin üstüne ekleniyor. İlkinin yerine mi geçmeli? | Faz 5, Mert ve Enes |
 | Gezinme iskeleti | Faz 1 iskeletindeki üç hedefli gezinme bu belgedeki yapıya (Kütüphane ana ekran) çevrilecek | Faz 1 sonrası, Mert; Enes'e haber verilir |
