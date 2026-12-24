@@ -16,6 +16,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 object Screen {
     class Node(private val info: AccessibilityNodeInfo) {
         val texts = listOfNotNull(info.text?.toString(), info.contentDescription?.toString(), info.stateDescriptionOrNull())
+        val state get() = info.refresh().let { info.stateDescriptionOrNull() }
         /** Asked again: Android's copy of the node can be from before it could be pressed. */
         val enabled get() = info.refresh() && info.isEnabled
         @Suppress("DEPRECATION") // the new one needs Android 16
@@ -122,13 +123,19 @@ object Screen {
     }
 
     /** Two fingers that are down at the same time, each at x to y. */
-    class TwoFingers(first: Pair<Float, Float>, second: Pair<Float, Float>) {
+    /** The first one moves by [nudge] before the second one comes, as it does when they do not land together. */
+    class TwoFingers(first: Pair<Float, Float>, second: Pair<Float, Float>, nudge: Float = 0f) {
         private val downTime = SystemClock.uptimeMillis()
         private val x = floatArrayOf(first.first, second.first)
         private val y = floatArrayOf(first.second, second.second)
 
         init {
             send(MotionEvent.ACTION_DOWN, 0)
+            if (nudge != 0f) repeat(10) {
+                y[0] += nudge / 10
+                SystemClock.sleep(8)
+                send(MotionEvent.ACTION_MOVE, 0)
+            }
             send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 0, 1)
         }
 

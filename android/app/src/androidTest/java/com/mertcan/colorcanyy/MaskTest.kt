@@ -597,6 +597,23 @@ class MaskTest : EditorOnScreen() {
         awaitButton("Redo")
     }
 
+    /** It was to zoom, and the first one was only there earlier. */
+    @Test
+    fun aSecondFingerTakesTheDragOfAShapeBack() {
+        open(Section.MaskShape, grey())
+        add("Linear gradient")
+        val before = shape<LinearGradient>()
+        val at = onScreen(before.end, linearHelp)
+        Screen.TwoFingers(at.x to at.y, at.x + 200 to at.y, nudge = 80f).run {
+            move(0f, 200f)
+            liftFirst()
+            liftSecond()
+        }
+        Screen.awaitStill()
+        assertEquals(before, awaitMasks(1).single().parts.single().shape)
+        assertEquals(1, steps())
+    }
+
     /** Smaller than it can be made by hand, it could not be made larger either. */
     @Test
     fun aNewOneOnASmallPieceOfThePhotoIsNotTooSmall() {

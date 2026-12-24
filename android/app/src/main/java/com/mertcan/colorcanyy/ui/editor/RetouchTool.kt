@@ -159,6 +159,8 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
                         }
 
                         override fun end(finished: Boolean) {
+                            // a second finger came: it was to move the photo
+                            if (!finished && dragging) spot?.source?.let { viewModel.drag(mapOf(SOURCE_X to it.x, SOURCE_Y to it.y)) }
                             if (held != null) viewModel.endDrag(Source) else if (painting && finished) viewModel.repair(stroke)
                             stroke = emptyList()
                         }

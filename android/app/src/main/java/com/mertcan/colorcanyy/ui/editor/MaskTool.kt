@@ -351,6 +351,8 @@ private fun HandleCanvas(masks: Masks, shape: MaskShape, size: PhotoSize, zoom: 
 
                         override fun end(finished: Boolean) {
                             held = null
+                            // a second finger came: it was to move the photo
+                            if (!finished && moving) target.third?.let(viewModel::moveShape)
                             viewModel.endShape()
                         }
                     }

@@ -281,6 +281,28 @@ class RetouchTest : EditorOnScreen() {
         awaitSpots(1)
     }
 
+    /** It was to zoom. */
+    @Test
+    fun aSecondFingerTakesTheDragOfTheSourceBack() {
+        open(Section.Retouch, wall(0.3 to 0.4))
+        tap(dot())
+        val before = awaitSpots(1).single()
+        awaitPlaced()
+        Screen.awaitStill()
+        val area = canvas().bounds
+        val photo = placeOf(area)
+        val source = before.source!!
+        val at = PointF(area.left + photo.left + photo.width * (before.points[0].x + source.x).toFloat(), area.top + photo.top + photo.height * (before.points[0].y + source.y).toFloat())
+        Screen.TwoFingers(at.x to at.y, at.x + 200 to at.y, nudge = 80f).run {
+            move(0f, 200f)
+            liftFirst()
+            liftSecond()
+        }
+        Screen.awaitStill()
+        assertEquals(before, awaitSpots(1).single())
+        assertEquals(1, steps())
+    }
+
     /** It rests there while the next spot is selected. */
     @Test
     fun aFingerThatRestsOnASourceDoesNotMoveThatOfTheNextSpot() {
