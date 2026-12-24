@@ -143,7 +143,7 @@ fun BrushCanvas(masks: Masks, painted: Painted, zoom: PhotoZoom, viewModel: Edit
 }
 
 /** Finer than a pixel of any photo, and short to write: the engine gets all strokes each time. */
-private fun PhotoPlace.point(at: Offset) = beside(at).run { PhotoPoint((x * 1e5).roundToLong() / 1e5, (y * 1e5).roundToLong() / 1e5) }
+private fun PhotoPlace.point(at: Offset) = inReach(at).run { PhotoPoint((x * 1e5).roundToLong() / 1e5, (y * 1e5).roundToLong() / 1e5) }
 
 /** The middle of a stroke on the screen; the [path] is null for a dab, which is only at one place. */
 private class Line(val path: Path?, val dab: Offset, val radius: Float, val erases: Boolean)

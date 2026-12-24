@@ -147,6 +147,34 @@ class PhotoFrameTest {
         for ((at, point) in seen) assertNear("$point, to the screen", at, frame.onShown(PhotoPoint(point.x, point.y)), 1e-3)
     }
 
+    /** The engine takes a place that the correction does not reach for another one, which can be across the photo. */
+    @Test
+    fun aStrokeThatLeavesABentPhotoDoesNotComeBackAcrossIt() {
+        for (bend in listOf(-0.12, -0.2)) {
+            val id = import("far$bend.dng", dng(WIDTH, HEIGHT, bend))
+            val frame = engine.frame(id, PointSpace.MASK)
+            val image = look(id)
+            val screen = Size(image.width.toFloat(), image.height.toFloat())
+            val place = PhotoPlace(Rect(Offset.Zero, screen), frame, screen)
+            for (x in listOf(-3, -1, 1, 2, 3, 5, 8, 9, 11, 14)) {
+                val across = x / 10f * image.width
+                // down over the panel, as far as a finger can go, and back
+                val strokes = listOf(1.2f, 1.5f, 1.7f, 1.9f, 2.2f).map { y ->
+                    BrushStroke(listOf(0.5f, 0.9f, y, 0.9f).map { place.inReach(Offset(across, it * image.height)) }, 0.02, 0.0, 100.0)
+                }
+                engine.addMask(id, MaskKind.Brush, Painted(strokes))
+                val red = red(id, 1u)
+                val columns = (0 until image.width).filter { column -> (0 until image.height step 3).any { red(column, it) } }
+                // beside the photo the way back can be a little askew
+                val radius = 0.02 * place.scale + 20
+                val wrong = columns.filter { abs(it - across.coerceIn(0f, image.width - 1f)) > radius }
+                assertTrue("$bend, $x: $across, red from ${wrong.firstOrNull()} to ${wrong.lastOrNull()}", wrong.isEmpty())
+                assertTrue("$bend, $x: nothing painted", x !in 0..10 || columns.isNotEmpty())
+                engine.execute(id, "mask.delete", """{"id": 1}""")
+            }
+        }
+    }
+
     /** With a correction as strong as this the corners of the photo are nowhere on the screen. */
     @Test
     fun whatHasNoPlaceOnTheScreenHasNoneInTheTable() {

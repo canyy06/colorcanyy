@@ -47,7 +47,12 @@ class PhotoPlace(val place: Rect, private val frame: PhotoFrame, private val scr
         frame.onShown(point)?.run { Offset(place.left + x.toFloat() * place.width, place.top + y.toFloat() * place.height) }
 
     /** Not only on the photo. */
-    fun beside(at: Offset): PhotoPoint = frame.onPhoto((at.x - place.left).toDouble() / place.width, (at.y - place.top).toDouble() / place.height)
+    fun beside(at: Offset): PhotoPoint = shown(at).let { (x, y) -> frame.onPhoto(x, y) }
+
+    /** For a brush, see [PhotoFrame.inReach]. */
+    fun inReach(at: Offset): PhotoPoint = shown(at).let { (x, y) -> frame.inReach(x, y) }
+
+    private fun shown(at: Offset) = (at.x - place.left).toDouble() / place.width to (at.y - place.top).toDouble() / place.height
 
     fun toPhoto(at: Offset) = beside(at).run { PhotoPoint(x.coerceIn(0.0, 1.0), y.coerceIn(0.0, 1.0)) }
 

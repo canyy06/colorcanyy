@@ -24,18 +24,34 @@ data class PhotoFrame(
     /** Where on the whole photo is what shows at [x], [y]; both from 0 to 1, and beyond that beside the photo. */
     fun onPhoto(x: Double, y: Double): PhotoPoint = lens?.onPhoto(x, y) ?: crop.onPhoto(x, y, size).let { (x, y) -> PhotoPoint(x, y) }
 
+    /** Like [onPhoto], but no farther beside the photo than the [Lens.reach]. */
+    fun inReach(x: Double, y: Double): PhotoPoint {
+        val reach = lens?.reach ?: return onPhoto(x, y)
+        return onPhoto(x.coerceIn(-reach, 1 + reach), y.coerceIn(-reach, 1 + reach))
+    }
+
     /** The other way round. Null where the correction of the lens has no place for it: beside the photo or, with a strong one, in its corners. */
     fun onShown(point: PhotoPoint): PhotoPoint? =
         if (lens != null) lens.onShown(point) else crop.onShown(point.x, point.y, size).let { (x, y) -> PhotoPoint(x, y) }
 }
 
 /** What the correction of a lens does to places, which only the engine knows. A finger and a drawing cannot wait for it: they get by with a table. */
-data class Lens(private val toPhoto: Places, private val toShown: Places) {
+data class Lens(
+    private val toPhoto: Places,
+    private val toShown: Places,
+    /**
+     * A brush can go so far beside the photo, in parts of what is shown of it. The correction ends somewhere out there, and a place
+     * beyond that is another one for the engine: it would paint across the photo to it.
+     */
+    val reach: Double,
+) {
     fun onPhoto(x: Double, y: Double) = toPhoto.at(x, y)
     fun onShown(point: PhotoPoint) = toShown.at(point.x, point.y)
 }
 
-private const val CELLS = 40
+private const val CELLS = 48
+/** Fingers and handles also go a little way beside the photo: by so many of the cells. */
+private const val BESIDE = 8
 
 /** Where the points of a grid over [area] go, row by row. Between them it is nearly straight. */
 data class Places(private val area: CropRect, private val points: List<PhotoPoint?>) {
@@ -72,16 +88,22 @@ fun EditorInterface.frame(photoId: ULong, space: PointSpace): PhotoFrame {
     val crop = crop(photoId)
     val size = photo(photoId).let { crop.size(it.width.toInt(), it.height.toInt()) }
     val plain = PhotoFrame(shownCrop(photoId, crop, size), size)
-    // fingers and handles also go a little way beside the photo
-    val shown = CropRect(-0.125, -0.125, 1.125, 1.125)
+    val cell = 1.0 / (CELLS - 2 * BESIDE)
+    val shown = (BESIDE * cell).let { CropRect(-it, -it, 1 + it, 1 + it) }
     val probes = grid(shown, 4)
     val isPlain = toPhoto(photoId, probes, space).zip(probes).all { (point, at) -> plain.onPhoto(at.x, at.y).run { abs(x - point.x) < 1e-5 && abs(y - point.y) < 1e-5 } }
     if (isPlain) return plain
-    val onPhoto = toPhoto(photoId, grid(shown, CELLS), space)
+    val places = grid(shown, CELLS)
+    val onPhoto = toPhoto(photoId, places, space)
+    val stray = toScreen(photoId, onPhoto, space).zip(places) { back, place -> back == null || hypot(back.x - place.x, back.y - place.y) > 0.01 }
+    /** How many cells there are to the edge of the grid. */
+    fun edge(index: Int) = (index / (CELLS + 1) to index % (CELLS + 1)).let { (row, column) -> minOf(row, column, CELLS - row, CELLS - column) }
+    // one cell less: between two places that are right there can be one that is not
+    val reach = stray.indices.filter(stray::get).maxOfOrNull(::edge).let { if (it == null) BESIDE else BESIDE - it - 2 }.coerceAtLeast(0) * cell
     // a strong perspective has places far beside the photo in the empty corners of the screen
     val photo = CropRect(
         max(onPhoto.minOf { it.x }, shown.left), max(onPhoto.minOf { it.y }, shown.top), min(onPhoto.maxOf { it.x }, shown.right), min(onPhoto.maxOf { it.y }, shown.bottom),
     )
     val onShown = toScreen(photoId, grid(photo, CELLS), space)
-    return plain.copy(lens = Lens(Places(shown, onPhoto.map { PhotoPoint(it.x, it.y) }), Places(photo, onShown.map { it?.run { PhotoPoint(x, y) } })))
+    return plain.copy(lens = Lens(Places(shown, onPhoto.map { PhotoPoint(it.x, it.y) }), Places(photo, onShown.map { it?.run { PhotoPoint(x, y) } }), reach))
 }
