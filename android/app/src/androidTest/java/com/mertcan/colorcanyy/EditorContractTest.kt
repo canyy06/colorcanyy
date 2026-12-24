@@ -181,7 +181,7 @@ class EditorContractTest {
             assertNull(editor.maxExportLongEdge(photo.id))
             photo.id
         }
-        open(ramBytes = 100L shl 20).use { editor ->
+        open(ramBytes = 60L shl 20).use { editor ->
             val limit = checkNotNull(editor.maxExportLongEdge(id))
             assertTrue("$limit", limit in 1u..1199u)
             editor.exportPhoto(id, settings(longEdge = limit), out.path, goOn)
