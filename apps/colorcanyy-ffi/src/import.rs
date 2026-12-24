@@ -2,11 +2,14 @@
 
 use crate::{Editor, EditorError, PhotoInfo, catch, limits};
 use lightcraft_codecs::{DecodeOptions, Error, Format};
-use lightcraft_engine::catalog::{PhotoId, Source};
+use lightcraft_engine::catalog::{Op, PhotoId, Source};
+use lightcraft_engine::develop::{Geometry, Upright};
+use lightcraft_engine::media::SourceLevel;
+use lightcraft_engine::pipeline::upright;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::path::{Component, Path};
-use std::sync::PoisonError;
+use std::sync::{Arc, PoisonError};
 
 /// Outcome of importing one photo.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -60,7 +63,45 @@ fn single_imported_id(report: &Value) -> Option<u64> {
     imported.first()?.as_u64()
 }
 
+/// Whether the settings name an automatic perspective correction without holding it.
+fn upright_is_open(geometry: &Geometry) -> bool {
+    !matches!(geometry.upright, Upright::Off | Upright::Guided) && geometry.upright_transform.is_none()
+}
+
 impl Editor {
+    /// A raw photo edited in another program can name an automatic perspective correction without holding it, and has
+    /// its masks on the photo after the lens correction. A render works both out for itself; stored, they are also what
+    /// [`Editor::to_photo`] and [`Editor::to_screen`] go by, and what the photo's history starts from.
+    fn settle_geometry(&self, id: PhotoId) -> Result<(), EditorError> {
+        let (develop, source, info) = {
+            let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+            let Some(photo) = session.catalog.photo(id).cloned() else { return Ok(()) };
+            let open = upright_is_open(&photo.develop.geometry);
+            if !open && photo.develop.masks.iter().all(|m| m.on_photo) {
+                return Ok(());
+            }
+            let source = open.then(|| session.media.source_ref(&photo, SourceLevel::Preview));
+            (photo.develop.clone(), source, session.source_info(id))
+        };
+        // Decoding takes long: nobody waits for it.
+        let found = match source {
+            Some(source) => {
+                let source = source.load_source().map_err(EditorError::Corrupt)?;
+                upright::resolve(&source.image, &source.info_or(info), &develop).geometry.upright_transform
+            }
+            None => None,
+        };
+        let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some((now, edited)) = session.catalog.photo(id).map(|p| (p.develop.clone(), p.edited.clone())) else { return Ok(()) };
+        let mut drawn = (*now).clone();
+        if upright_is_open(&drawn.geometry) {
+            drawn.geometry.upright_transform = found;
+        }
+        let mut settled = drawn.clone();
+        session.attach_masks(id, &drawn, &mut settled);
+        Ok(session.commit("Import", Op::SetDevelop { id, settings: Arc::new(settled), label: "Import".into(), edited })?)
+    }
+
     fn cleanup_failed_import(&self, dest: &Path, dest_dir: &Path) {
         {
             let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
@@ -215,28 +256,23 @@ impl Editor {
                 session.selection = saved_selection;
                 result
             };
-            let report = match report {
-                Ok(report) => report,
-                Err(e) => {
-                    let err = match EditorError::from(e) {
-                        // it promises a change that stays, and this one is undone
-                        EditorError::NotSaved(why) => EditorError::Internal(why),
-                        other => other,
-                    };
-                    self.cleanup_failed_import(&dest, &dest_dir);
-                    return Err(err);
+            let undone = |e: EditorError| {
+                self.cleanup_failed_import(&dest, &dest_dir);
+                match e {
+                    // it promises a change that stays, and this one is undone
+                    EditorError::NotSaved(why) => EditorError::Internal(why),
+                    other => other,
                 }
             };
+            let report = report.map_err(|e| undone(e.into()))?;
             let Some(photo_id) = single_imported_id(&report) else {
                 self.cleanup_failed_import(&dest, &dest_dir);
                 return Err(EditorError::Internal(format!("unexpected import report: {report}")));
             };
 
             // The first render also corrects a raw photo's as-shot white balance, so it comes before the revision is read.
-            if let Err(e) = self.run_render(|session| Ok(session.thumb_job(PhotoId(photo_id), 256))) {
-                self.cleanup_failed_import(&dest, &dest_dir);
-                return Err(e);
-            }
+            self.run_render(|session| Ok(session.thumb_job(PhotoId(photo_id), 256))).map_err(undone)?;
+            self.settle_geometry(PhotoId(photo_id)).map_err(undone)?;
 
             let photo = {
                 let session = self.session.lock().unwrap_or_else(PoisonError::into_inner);

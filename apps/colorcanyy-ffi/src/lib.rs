@@ -13,6 +13,7 @@ mod import;
 mod limits;
 mod paste;
 mod photos;
+mod points;
 mod preview;
 mod region;
 
@@ -24,6 +25,7 @@ pub use import::ImportResult;
 use lightcraft_engine::catalog::PhotoId;
 use lightcraft_engine::{Session, config};
 pub use photos::PhotoInfo;
+pub use points::{ImagePoint, PointSpace};
 pub use preview::{PixelImage, PreviewRequest};
 pub use region::{RegionImage, RegionRequest};
 use serde_json::{Map, Value, json};
@@ -146,6 +148,11 @@ impl Editor {
             if photo_id.is_some() && params.contains_key("ids") {
                 return Err(EditorError::InvalidRequest(format!("`{command}`: give either a photo id or `ids`")));
             }
+            if matches!(command.as_str(), "mask.add" | "mask.rename")
+                && let Some(Value::String(name)) = params.get_mut("name")
+            {
+                *name = commands::clean_name(name)?;
+            }
             // These masks need a model the app does not ship; the engine would only fail with a plain message.
             if command.starts_with("mask.") && matches!(params.get("kind").and_then(Value::as_str), Some("object" | "prompt")) {
                 return Err(EditorError::Unsupported(format!("`{command}`: the app has no model for this kind of mask")));
@@ -238,7 +245,11 @@ mod import_security_tests;
 #[cfg(test)]
 mod import_tests;
 #[cfg(test)]
+mod masks_tests;
+#[cfg(test)]
 mod not_saved_tests;
+#[cfg(test)]
+mod points_tests;
 #[cfg(test)]
 mod preview_limit_tests;
 #[cfg(test)]

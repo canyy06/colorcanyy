@@ -11,6 +11,7 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | İş bölümü (Faz 1'den sonra) | Enes: motor ve köprü (Rust). Mert: arayüz (Kotlin/Compose). Ayrıntı `COLORCANYY.md` Bölüm 7'de |
 | NDK | 28.2.13676358, iki bilgisayarda da bu sürüm kurulu olmalı (Enes: kurulu, Mert: kurulu). Gradle'da `ndkVersion` ile sabit |
 | Faz 2 köprüsü (Enes) | Sözleşme Bölüm 6'da (Mert onayladı, 2026-12-22). Kod yazıldı ve telefonda denendi (2026-12-23), ölçümler 6.8'de. RAW ve 4 GB cihaz ölçülmedi; dışa aktarma ve paylaşma arayüzü Mert'te |
+| Faz 6 köprüsü (Enes) | Kırmızı maske katmanı, `toPhoto` ve `toScreen`, `mask.rename`, `mask.component`; sözleşmesi 6.2 "Maskeler" (Mert onayladı, 2026-12-24) |
 | Faz 2 arayüzü (Mert) | Birinci parça `mert/faz2-kutuphane` dalında: gezinme, Photo Picker ile ekleme, ızgara, silme, tam ekran fotoğraf. Köprü gelene kadar `com.mertcan.colorcanyy.fakeengine` paketindeki sahte motorla çalışır; köprü gelince paket silinir, import'lar değişir. İkinci parça `mert/faz2-disa-aktar` dalında: dışa aktarma sayfası, galeriye kaydetme, paylaşma; o da sahte motorla. Galeriye kaydetme ve izin akışı Android 9 emülatöründe de denendi; Android 8 ve gerçek telefon henüz denenmedi |
 
 **Enes'in bilgisayarı:** Rust 1.100.1, Android hedefleri, NDK 28.2.13676358, `cargo-ndk`, `cargo-deny` ve `cargo-about` kurulu; `ANDROID_HOME` ve `ANDROID_NDK_HOME` ayarlı.
@@ -155,6 +156,11 @@ interface EditorInterface {
     fun exportPhoto(photoId: ULong, settings: ExportSettings, outputDir: String, listener: ExportListener): ExportedFile
 
     fun controls(photoId: ULong): List<ControlInfo>
+
+    fun toPhoto(photoId: ULong, points: List<ImagePoint>, space: PointSpace): List<ImagePoint>
+    /** Null where the point has no place on the shown photo. */
+    fun toScreen(photoId: ULong, points: List<ImagePoint>, space: PointSpace): List<ImagePoint?>
+
     fun execute(photoId: ULong?, command: String, paramsJson: String): String
 }
 
@@ -178,7 +184,14 @@ data class PhotoInfo(
 
 data class ImportResult(var photo: PhotoInfo, var alreadyInLibrary: Boolean)
 
-data class PreviewRequest(var photoId: ULong, var maxWidth: UInt, var maxHeight: UInt, var draft: Boolean, var before: Boolean = false)
+data class PreviewRequest(
+    var photoId: ULong,
+    var maxWidth: UInt, var maxHeight: UInt,
+    var draft: Boolean,
+    var before: Boolean = false,
+    /** The mask to show in half-transparent red. */
+    var maskOverlay: UInt? = null,
+)
 
 /** The edges go from 0 to 1 across the photo as shown, cropped and turned. */
 data class RegionRequest(
@@ -187,6 +200,7 @@ data class RegionRequest(
     var maxWidth: UInt, var maxHeight: UInt,
     var before: Boolean = false,
     var draft: Boolean = false,
+    var maskOverlay: UInt? = null,
 )
 
 /** The edges the image really has: the ones asked for, moved to whole pixels. */
@@ -206,6 +220,14 @@ data class ControlInfo(
     /** The colour band of a hue, sat or lum track, else 0. */
     var trackBand: UInt,
 )
+
+/** Parts of the width and the height; beside the photo they lie outside 0..1. */
+data class ImagePoint(var x: Double, var y: Double)
+
+enum class PointSpace {
+    MASK,      // mask.* and develop.wbPick
+    RETOUCH,   // spot.* and redeye.*
+}
 
 data class PixelImage(var width: UInt, var height: UInt, var rgba: ByteArray)
 
@@ -345,6 +367,35 @@ sealed class EditorException(message: String) : Exception(message) {
 - `develop.controls` komutu geçici olarak duruyor ve aynı sayıları veriyor; uygulama `controls`a geçince kalkacak.
 - `develop.get` bütün ayarları JSON verir; slider olmayanlar için: `treatment` (`"color"`, `"bw"`), `curve.master|red|green|blue`.
 
+**Maskeler (Faz 6)**
+
+- `maskOverlay = maskId`, `renderPreview` ve `renderRegion`da fotoğrafı maskenin seçtiği yer %50 kırmızı olarak verir. Maskenin etkisi altında
+  görünmeye devam eder, taslakta da çalışır. Boş ya da silinmiş maskede fotoğraf katmansız gelir, hata vermez.
+- Maske, rötuş ve damlalık komutları ekrandaki noktayı değil **kırpılmamış fotoğraftaki** noktayı ister. `toPhoto`, ekranda görünen fotoğraftaki
+  noktayı (sol üst 0,0; sağ alt 1,1) komuta verilecek noktaya çevirir, `toScreen` geri çevirir. Kırpma, düzleştirme, döndürme, çevirme ve RAW'ın lens
+  düzeltmesi hesaba katılır. Lens düzeltmesi varsa `MASK` ve `RETOUCH` farklı nokta verir.
+- İkisi de noktaları 0..1'e **kırpmaz**: fotoğrafın dışındaki nokta dışarıda kalır, kırpılan alandaki maske noktası `toScreen`den 0..1 dışında gelir.
+  `null`, lens ya da distorsiyon düzeltmesinin yer vermediği noktada gelir: genelde fotoğraftan çok uzakta, güçlü bir düzeltmede fotoğrafın kendi
+  köşesinde de. Arayüz `null`ı her noktada karşılar. Sayı olmayan nokta `InvalidRequest` verir.
+- İkisi de süren render'ı, içe ya da dışa aktarmayı beklemez ve fotoğraf seçmez. Liste alırlar: bir fırça yolu tek çağrıda çevrilir.
+- `toPhoto` yalnızca noktaları çevirir. `spot.add` içindeki `source` ile `spot.update` içindeki `source`, `move` ve `moveSource` nokta değil
+  **farktır** (`[dx, dy]`): iki ucu da `RETOUCH` ile çevir, farkı gönder (`source` için kaynak eksi hedef).
+- Bilinen sınır: motor kırmızı gözü lens düzeltmesinden önceki fotoğrafta arar. Lens düzeltmeli RAW'da kenara yakın bir gözde düzeltme gözün
+  yanına düşebilir; hangi `PointSpace` verilirse verilsin değişmez.
+- Fırçanın `size` değeri çapı değil **yarıçapıdır**. O da radyalin `rx` ve `ry` değerleri de kırpılmamış fotoğrafın uzun kenarının oranıdır.
+- Bir fırça çizgisi: `develop.beginInteraction`, ilk noktayla `mask.brushStroke`, sonra çizginin bütün noktalarıyla `"continue": true`, en sonda
+  `develop.endInteraction`. Böyle tek adım olur. `continue` son çizginin yerine yenisini koyar: her çağrı aynı `id`yi ve bütün fırça ayarlarını
+  (`size`, `feather`, `flow`, `density`, `erase`, `autoMask`) yeniden verir, verilmeyen ayar varsayılana döner. `id` verilmezse son etkin maske boyanır.
+- `develop.get` içindeki maske noktaları `{"x": …, "y": …}`, `mask.brushStroke` ve `mask.add` ise `[x, y]` alır. `mask.update`, `develop.get`teki
+  `shape` biçimini ister.
+- `mask.adjust` aralıkları: `exposure` -4..4; `contrast`, `highlights`, `shadows`, `whites`, `blacks`, `temp`, `tint`, `saturation`, `texture`,
+  `clarity`, `dehaze`, `sharpness`, `noise` -100..100; hepsinin sıfırı 0. `controls()` bunları vermez.
+- `mask.rename` (`{"id": 1, "name": "…"}`) ve `mask.add` içindeki `name`: baştaki ve sondaki boşluk atılır; boş ya da 100 karakterden uzun ad
+  `InvalidRequest`. Ad değiştirmek geçmişe bir adım ekler. Ad verilmezse motor "Mask 1" yazar.
+- `mask.component` (`{"id": 1, "component": 0, "action": "delete"}`) maskeden bir bileşeni siler; son bileşen silinince maske de silinir. Motor ilk
+  bileşeni hep "ekle" sayar: sıradaki "çıkar" ya da "kesiştir" ise arayüz ilk bileşenin Sil düğmesini pasif yapar (Mert, 2026-12-24).
+- Silinen son maskenin kimliği yeni maskeye verilebilir; maske resimleri yalnızca kimlikle önbelleklenmez, `revision` da eklenir.
+
 **Komutlar (`execute`)**
 
 - Yalnızca izin listesindeki komutlar çalışır, gerisi `InvalidRequest` verir. İndirme komutlarına köprüden ulaşılamaz; listeyi bir Rust
@@ -385,7 +436,7 @@ Komutların hepsi motorda var; yazıldıkları fazda izin listesine girer.
 | 3 | Eklendi: `controls()`, `PreviewRequest.before`, `renderRegion`, `PhotoInfo.outputWidth` ve `outputHeight`, `develop.get`, `history.previous`, `history.next` |
 | 4 | `PreviewRequest.applyCrop`, `crop.rotateAspect` |
 | 5 | Preset listesi ve küçük resmi, `preset.import` (Faz 2 köprüsünde kapalı), `preset.rename`, `preset.delete` |
-| 6 | `mask.rename`, `mask.component` (maskeden tek bileşen silme) |
+| 6 | Eklendi: `maskOverlay`, `toPhoto`, `toScreen`, `mask.rename`, `mask.component` (6.2 "Maskeler") |
 | 7 | `albums.list` (ad, kapak, sayı), `catalog.query` (albümün fotoğrafları, favoriler, son düzenlenenler), `album.rename`, `album.delete` |
 
 Yeni kayıt alanları varsayılan değerle eklenir, var olan Kotlin çağrıları bozulmaz.
