@@ -125,7 +125,7 @@ Notlar:
 - Gökyüzü ve konu maskesinin SAM'siz klasik yolu `crates/pipeline/src/masks.rs` içindedir. Kalitesi Faz 6'da test edilecek.
 - `spot.findBlemishes` indirilen bir yüz modeli istiyor; v1'de kullanılmayacak.
 - `ExportOptions::remove_location` her dışa aktarmada köprü tarafından açıkça ayarlanacak, varsayılanı açık olacak.
-- Parlaklık için ayrı motor ayarı yok; arayüz `curve.lights` ve `curve.darks`'ı birlikte kaydırır (Bölüm 6.9).
+- Parlaklık için ayrı motor ayarı yok; arayüz `curve.lights` ve `curve.darks`'ı birlikte kaydırır (Bölüm 6.10).
 
 ## 6. Köprü API'si (Faz 2)
 
@@ -148,6 +148,7 @@ interface EditorInterface {
     fun deletePhotos(photoIds: List<ULong>)
 
     fun renderPreview(request: PreviewRequest): PixelImage
+    fun renderRegion(request: RegionRequest): RegionImage
     fun thumbnail(photoId: ULong, longEdge: UInt): PixelImage
     fun trimMemory()
 
@@ -155,6 +156,7 @@ interface EditorInterface {
     fun maxExportLongEdge(photoId: ULong): UInt?
     fun exportPhoto(photoId: ULong, settings: ExportSettings, outputDir: String, listener: ExportListener): ExportedFile
 
+    fun controls(photoId: ULong): List<ControlInfo>
     fun execute(photoId: ULong?, command: String, paramsJson: String): String
 }
 
@@ -171,11 +173,41 @@ data class PhotoInfo(
     var favorite: Boolean,
     var edited: Boolean,
     var revision: ULong,
+    /** Size after cropping and turning. */
+    var outputWidth: UInt = 0u,
+    var outputHeight: UInt = 0u,
 )
 
 data class ImportResult(var photo: PhotoInfo, var alreadyInLibrary: Boolean)
 
-data class PreviewRequest(var photoId: ULong, var maxWidth: UInt, var maxHeight: UInt, var draft: Boolean)
+data class PreviewRequest(var photoId: ULong, var maxWidth: UInt, var maxHeight: UInt, var draft: Boolean, var before: Boolean = false)
+
+/** The edges go from 0 to 1 across the photo as shown, cropped and turned. */
+data class RegionRequest(
+    var photoId: ULong,
+    var left: Double, var top: Double, var right: Double, var bottom: Double,
+    var maxWidth: UInt, var maxHeight: UInt,
+    var before: Boolean = false,
+    var draft: Boolean = false,
+)
+
+/** The edges the image really has: the ones asked for, moved to whole pixels. */
+data class RegionImage(
+    var image: PixelImage,
+    var left: Double, var top: Double, var right: Double, var bottom: Double,
+    var reduced: Boolean,
+)
+
+data class ControlInfo(
+    var id: String,
+    var min: Double, var max: Double, var defaultValue: Double, var step: Double,
+    var decimals: UInt,
+    var value: Double,
+    /** plain, centered, temp, tint, gradient, hue, sat, lum or rainbow */
+    var trackKind: String,
+    /** The colour band of a hue, sat or lum track, else 0. */
+    var trackBand: UInt,
+)
 
 data class PixelImage(var width: UInt, var height: UInt, var rgba: ByteArray)
 
@@ -233,8 +265,10 @@ sealed class EditorException(message: String) : Exception(message) {
 - Desteklenmeyen tür (HEIC dahil) `Unsupported`, okunamayan dosya `Corrupt`, sınırı aşan dosya `TooLarge` verir. İçeriği tanınmayan bir
   dosyanın uzantısı jpg, jpeg, png, webp, tif ya da tiff ise `Corrupt`, değilse `Unsupported` olur. Boyut, pikseller açılmadan önce dosya
   başlığından okunur. Sınırın değeri düşük bellekli emülatörde ölçülerek seçilecek.
-- Şimdiki sınırlar (geçici, `limits.rs`): dosya en çok RAM/16 (en fazla 512 MiB), piksel sayısı en çok RAM/60 (en fazla 150 milyon).
+- Şimdiki sınırlar (geçici, `limits.rs`): dosya en çok RAM/16 (en fazla 512 MiB). Piksel sayısı en çok RAM/5 ÷ biçimin bayt/pikseli
+  (6.9'daki tablo) ve en fazla 150 milyon. RAW'da kırpılmış boyuta değil, sensörün tamamına bakılır.
 - Çoklu seçimde Kotlin dosyaları tek tek verir; ilerleme çubuğu ve hata listesi böylece Kotlin'de kalır.
+- Kayıt diske yazılamazsa fotoğraf eklenmez ve `Internal` döner; `importPhoto` hiçbir zaman `NotSaved` vermez.
 - `photos()` fotoğrafları eklenme sırasına göre, yeniden eskiye verir. `width` ve `height`, yönü düzeltilmiş özgün boyuttur;
   uygulamada yapılan döndürme ve kırpmayı yansıtmaz.
 - `revision`, fotoğrafın görünümünü değiştiren her düzenlemede değişir: ayar, preset, kırpma, döndürme, maske, rötuş ve bunların geri
@@ -259,6 +293,20 @@ sealed class EditorException(message: String) : Exception(message) {
 - `trimMemory` çözülmüş kaynakları ve bellekteki önizlemeleri bırakır. Diskteki küçük resimler kalır. Sonraki önizleme fotoğrafı yeniden
   çözer, yani yavaş olur. Öneri: `TRIM_MEMORY_UI_HIDDEN` ve üstünde çağrılsın.
 
+- `before = true` fotoğrafı eklendiği hâliyle verir; şimdiki kırpma, döndürme ve çevirme kalır.
+
+**Yakınlaştırma (`renderRegion`, Faz 3)**
+
+- Yalnızca istenen alanı üretir. `%100` için gereken boyut `outputWidth` × `outputHeight`; bundan büyütülmez. Kenarlar 0..1 dışına taşarsa
+  kesilir; alan boşsa ya da kenar sayı değilse `InvalidRequest`. Görüntüyü yerleştirirken yanıttaki kenarlar kullanılır.
+- `reduced = true`, bellek yetmediği için istenenden az ayrıntı verildiğini söyler. O sırada dışa aktarma sürüyorsa ya da leke düzeltmeleri
+  fotoğrafın tek seferde tutulamayacak kadar geniş bir alanını okuyorsa da böyledir. Bozuk ya da bulunamayan dosya yine `Corrupt` verir.
+- Aynı anda tek bölge üretilir, ikincisi sırasını bekler. Slider değişikliği, `controls` ve önizleme beklemez. Ama işlemciyi paylaşırlar:
+  bilgisayarda 24 MP'lik fotoğrafta taslak önizleme tek başına 17-20 ms, bölge üretilirken 33-137 ms sürdü (2026-12-24, telefonda ölçülmedi).
+  Bu yüzden slider sürüklenirken yeni bölge istenmemesi önerilir.
+- Bölge üretilirken başlatılan dışa aktarma, onun bitmesini bekler.
+- İlk ayrıntılı bölge fotoğrafı tam boy açar, sonrakiler açılmış kopyayı kullanır.
+
 **Dışa aktarma**
 
 - Köprü, `outputDir` içine `<özgün ad>_colorcanyy.<uzantı>` dosyasını yazar ve yolunu döndürür. Klasör Kotlin'in önbelleğindedir. MediaStore'a
@@ -268,16 +316,30 @@ sealed class EditorException(message: String) : Exception(message) {
 - **İlerleme yüzde değil, aşamadır.** Motor tek bir fotoğrafın içinde ilerleme bildirmiyor.
 - **İptal, başlamış render'ı durdurmaz.** `onStage` `false` dönünce bir sonraki aşamaya geçilmez, dosya yazılmaz ve `Cancelled` fırlatılır.
   Arayüz sayfayı hemen kapatabilir, ama iş bitene kadar işlemci ve bellek kullanımda kalır; bu sırada yeni dışa aktarma başlatılmaz.
-- **Bellek:** Motorun kendi notuna göre 24 MP'lik tam boy dışa aktarma yaklaşık 1,2 GB, uzun kenarı 2048 olan yaklaşık 150 MB ister
-  (`crates/engine/src/export/prepare.rs`, `render_weight`). Motorun bellek denetimi Android'de çalışmaz, çünkü RAM miktarını okuyamıyor.
+- **Bellek:** Gereken miktar düzenlemeye göre değişir (6.9): 24 MP'lik tam boy, düzenlenmemiş JPEG'de 0,9 GiB, RAW'da ya da ayrıntı ve maske
+  ayarlarıyla 1,8 GiB'a kadar. Motorun bellek denetimi Android'de çalışmaz, çünkü RAM miktarını okuyamıyor.
   Denetimi köprü yapar: sığmıyorsa başlamadan `OutOfMemory` verir. Bu durumda uygun mesaj "daha küçük bir boyut seç" olmalı.
 - `maxExportLongEdge`, bu fotoğrafın geçerli kırpmasıyla cihazın belleğine sığan en büyük uzun kenarı verir; `null`, tam boyutun sığdığı
-  anlamına gelir; hiçbir boyut sığmıyorsa `0` döner. Denetim (geçici): kaynak piksel × 12 + çıktı pikseli × 36 ≤ RAM/4. Aynı denetimi `exportPhoto` da kullanır, yani izin verilen bir boyut bu denetimden dönmez. Dışa aktarma sayfası her
+  anlamına gelir; hiçbir boyut sığmıyorsa `0` döner. Denetim: 6.9'daki hesap ≤ RAM'in 3/10'u (sınır geçici). Değer düzenlemeyle de değişir. Aynı denetimi `exportPhoto` da kullanır, yani izin verilen bir boyut bu denetimden dönmez. Dışa aktarma sayfası her
   açıldığında çağrılır; sığmayan boyutlar baştan kapatılır, özel boyutun üst sınırı da bu değerdir. Render sırasında bellek yine de
   yetmeyebilir.
 - Diskte yer yoksa `StorageFull`.
 - Dosya önce `outputDir/.export.part` olarak yazılır. Uygulama tam o sırada kapanırsa bu dosya kalır; açılıştaki önbellek temizliği silmeli.
 - **Köprü testi:** `removeLocation = true` iken JPEG, PNG ve WebP çıktısının ne EXIF'inde ne XMP'sinde konum kalır.
+
+**Slider'lar (`controls`, Faz 3)**
+
+- `controls(photoId)` bütün slider'ların bu fotoğraftaki aralığını, eklendiği andaki değerini (`defaultValue`) ve şimdiki değerini verir.
+  Fotoğraf seçmez, süren sürüklemeyi bitirmez. Fotoğraf açılınca ve slider dışındaki her değişiklikten sonra (geri al, yinele, yapıştırma,
+  preset, `develop.wbPick`) yeniden okunur.
+- Beyaz dengesinin ölçeği fotoğrafa göredir. RAW: sıcaklık 2000..50000 kelvin, renk tonu -150..150. Diğerleri ve kamerasının ölçüsü
+  bilinmeyen RAW'lar: ikisi de -100..100. Ayrım `isRaw` ile değil `max` ile yapılır. `develop.set` slider'daki değeri alır, motorun ölçeğine
+  köprü çevirir; verilen değer `controls`tan aynen geri gelir. `develop.wbPick` yanıtındaki ve `develop.get` içindeki değerler ise motorun
+  ölçeğindedir (hep kelvin), slider için kullanılmaz.
+- `defaultValue`, `develop.set` ile verilince ya da `develop.resetControl` çağrılınca fotoğraf eklendiği andaki değere döner. Beyaz dengesinin
+  iki slider'ı da dönmüşse sonuç "çekildiği gibi" olur: görüntü birebir aynıdır ve bu, düzenleme sayılmaz.
+- `develop.controls` komutu geçici olarak duruyor ve aynı sayıları veriyor; uygulama `controls`a geçince kalkacak.
+- `develop.get` bütün ayarları JSON verir; slider olmayanlar için: `treatment` (`"color"`, `"bw"`), `curve.master|red|green|blue`.
 
 **Komutlar (`execute`)**
 
@@ -286,6 +348,9 @@ sealed class EditorException(message: String) : Exception(message) {
 - Düzenleme komutları motorda **etkin** fotoğrafta çalışır. Kotlin seçim yapmaz, `photoId` verir; köprü gerekirse o fotoğrafı seçer.
   `library.select` bu yüzden izin listesine girmez. Köprü yalnızca etkin fotoğraf değişecekse seçim yapar: `library.select` açık slider
   hareketini bitirdiği için her çağrıda seçmek sürüklemeyi bölerdi.
+- `NotSaved`, komutun çalıştığını ama diske yazılamadığını söyler; değişiklik bellekte bekler ve sonraki komutta yeniden denenir. Yazılamayan,
+  fotoğraf değişirken biten slider hareketi olsa da istenen komut yine çalışır. Yanıtı gereken bir okuma komutu yeniden çağrılabilir.
+- `develop.paste` yalnızca ayarı değişecek fotoğraflara uygulanır; hiçbiri değişmeyecekse geçmişe adım eklenmez ve `{"changed": 0}` döner.
 - Etkin fotoğraf isteyen bir komut `photoId = null` ile çağrılırsa `InvalidRequest`. `album.create` gibi komutlarda `null` verilir.
 - `id` parametresi yalnızca albüm, preset ve maske komutlarında verilebilir (fotoğraf `photoId` ile adlandırılır). `photoId` ile `ids`
   birlikte verilmez; `album.create` `addSelected` almaz. `object` ve `prompt` türü maskeler `Unsupported` verir.
@@ -303,8 +368,9 @@ silinen fotoğraf geri gelmez, uygulama yeniden açılınca da çalışır. Dü�
 uzunluğundan bulunur.
 
 - Favori ve albüm değişiklikleri bu geçmişe girmez, yani geri al düğmesi onları geri almaz.
-- Kod okunarak çıkarıldı, denenmedi. Faz 3'ün ilk işi bunu testle doğrulamak: sürükleme, preset, kırpma, döndürme, maske ve rötuş birer adım
-  olmalı.
+- Testle doğrulandı (`history_tests.rs`): geri al yalnızca adı verilen fotoğrafı etkiler; sürükleme, preset, kırpma, döndürme, maske ve rötuş
+  birer adımdır. Geri alınacak ya da yinelenecek adım yoksa komut hiçbir şey yapmaz, hata da vermez. Süren bir sürükleme önce biter, yani
+  geri alınan adım o olur.
 
 ### 6.4 Sonraki fazlarda eklenecekler
 
@@ -312,7 +378,7 @@ Komutların hepsi motorda var; yazıldıkları fazda izin listesine girer.
 
 | Faz | Eklenecek |
 |---|---|
-| 3 | `controls()`, `PreviewRequest.before`, yakınlaştırılmış bölge önizlemesi, `develop.get`, `history.previous`, `history.next` |
+| 3 | Eklendi: `controls()`, `PreviewRequest.before`, `renderRegion`, `PhotoInfo.outputWidth` ve `outputHeight`, `develop.get`, `history.previous`, `history.next` |
 | 4 | `PreviewRequest.applyCrop`, `crop.rotateAspect` |
 | 5 | Preset listesi ve küçük resmi, `preset.import` (Faz 2 köprüsünde kapalı), `preset.rename`, `preset.delete` |
 | 6 | `mask.rename`, `mask.component` (maskeden tek bileşen silme) |
@@ -360,7 +426,48 @@ bellek, sürecin ölçüm sırasındaki tepe değeridir (`VmHWM`).
 - **Ölçülmedi:** dik fotoğraf (3:4 önizleme 1080×1440, piksel sayısı yaklaşık iki kat), gerçek çekim (yapay dosyalar çok küçük, içe aktarma
   iyimser), RAW, 4 GB'lık cihaz ya da emülatör. Sınırlar bu yüzden geçici.
 
-### 6.9 Faz 3 kararları (2026-12-24, Mert Can ve Enes)
+### 6.9 Dışa aktarmanın bellek hesabı (2026-12-24)
+
+Bilgisayarda, her bellek ayırmayı sayan geçici bir programla ölçüldü (6-50 MP; JPEG, PNG, WebP, DNG). Telefonda ölçülen sürecin tepesi daha
+yüksektir: uygulamanın kendi belleği üstüne eklenir.
+
+Hesap, iki adımın büyüğüdür (`limits.rs`, `export_bytes`):
+
+- Çözme: kaynak piksel × 24, RAW'da × 29. Dik çekilmiş fotoğraf döndürülürken bellekte iki kopya durur. Eski hesap tek kopya sayıyordu: 24 MP dik fotoğraf
+  2048 px'e aktarılırken 370 MiB hesaplanıyor, 537 MiB kullanılıyordu.
+- İşleme: kaynak piksel × 12 + çıktı pikseli × katsayı.
+
+| Düzenleme | Katsayı | 24 MP tam boy, ölçülen |
+|---|---|---|
+| Yok, pozlama, kontrast, beyazlar, siyahlar, renk, eğri, vinyet, gren, kırpma, geometri | 30 | 910 MiB |
+| Bunlarla birlikte Parlak Alanlar ya da Gölgeler | 50 | 1,4 GiB |
+| Diğer hepsi (netlik, doku, ayrıntı, maske, rötuş, saçak giderme) ve bütün RAW'lar | 82 | 1,8 GiB |
+
+- **Sınır:** RAM'in 3/10'u. Dışa aktarmalar emülatörde 2 GB'ta 550 MB, 4 GB'ta 1203 MB kullanıp sorunsuz bitmişti; sınır buna yakın
+  (yaklaşık 600 ve 1200 MB, uygulamanın kendi belleği hariç).
+  4 GB'lık telefonda 24 MP tam boy tablonun ilk satırındaki düzenlemelerle sığar, diğerleriyle sığmaz. Gerçek telefonda henüz ölçülmedi.
+- Uzun kenarı 1280'e kadar olan dışa aktarmalar hesaptan fazlasını isteyebilir (en çok 390 MiB ölçüldü), ama fotoğrafı ekranda açmak da aynı
+  belleği ister.
+- **Denendi, eklenmedi:** çıktıyı yatay parçalar halinde işlemek. Belleği yarıya indiriyor, ama Parlak Alanlar, Gölgeler, netlik ve pus giderme
+  geniş bir komşuluğa baktığı için sert kenarlı fotoğrafta parça sınırında 15/255'e varan fark kalıyor. Farkı yok edecek kadar geniş pay,
+  kazancın çoğunu geri alıyor.
+
+**Fotoğraf eklenirken** dosyanın her pikseli için gereken bellek (`opening_bytes_per_pixel`, 8 MP ile ölçüldü). JPEG ve RAW çözülürken
+küçültülür, diğerleri önce tam boy çözülür:
+
+| Biçim | Ölçülen | Sınırda kullanılan |
+|---|---|---|
+| JPEG / dört renkli (CMYK) JPEG | 2-6 / 32 | 12 / 33 |
+| RAW (yalnızca sıkıştırılmamış Bayer DNG ölçüldü) | 2,5 | 12 |
+| PNG 8 bit / 16 bit | 16-21 / 17-37 | 21 / 37 |
+| WebP, GIF, BMP | 16-21 | 21 |
+| TIFF 8 bit / daha derin | 16-32 / 33-49 | 33 / 49 |
+| AVIF | 28-46 | 47 |
+| JPEG XL ve ölçülmeyen diğerleri | 44-69 | 69 |
+
+Ekranda açmak bunun üstüne küçültme payı ekler (JPEG ve RAW dışında; 24 MP'de hesapça yaklaşık 175 MB). JPEG XL'in boyutu artık pikseller çözülmeden okunur.
+
+### 6.10 Faz 3 kararları (2026-12-24, Mert Can ve Enes)
 
 | Konu | Karar | Kim |
 |---|---|---|

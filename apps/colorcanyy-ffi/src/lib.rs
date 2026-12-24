@@ -5,15 +5,19 @@
 #[cfg(feature = "bench")]
 mod bench;
 mod commands;
+mod controls;
 mod delete;
 mod error;
 mod export;
 mod import;
 mod limits;
+mod paste;
 mod photos;
 mod preview;
+mod region;
 
 use commands::Needs;
+pub use controls::ControlInfo;
 pub use error::EditorError;
 pub use export::{ExportFormat, ExportListener, ExportMetadata, ExportSettings, ExportStage, ExportedFile};
 pub use import::ImportResult;
@@ -21,6 +25,7 @@ use lightcraft_engine::catalog::PhotoId;
 use lightcraft_engine::{Session, config};
 pub use photos::PhotoInfo;
 pub use preview::{PixelImage, PreviewRequest};
+pub use region::{RegionImage, RegionRequest};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -81,6 +86,8 @@ pub struct Editor {
     files: Mutex<()>,
     /// Held for the length of an export: two at once would not fit in memory.
     exports: Mutex<()>,
+    /// Held while a zoomed region renders, for the same reason.
+    regions: Mutex<()>,
 }
 
 #[uniffi::export]
@@ -112,6 +119,7 @@ impl Editor {
                 originals_dir: library_dir.join("Originals"),
                 files: Mutex::new(()),
                 exports: Mutex::new(()),
+                regions: Mutex::new(()),
             }))
         })
     }
@@ -120,7 +128,7 @@ impl Editor {
     pub fn execute(&self, photo_id: Option<u64>, command: String, params_json: String) -> Result<String, EditorError> {
         catch("Editor::execute", || {
             let needs = commands::lookup(&command).ok_or_else(|| EditorError::InvalidRequest(format!("the app may not run `{command}`")))?;
-            let params: Map<String, Value> =
+            let mut params: Map<String, Value> =
                 serde_json::from_str(&params_json).map_err(|e| EditorError::InvalidRequest(format!("parameters of `{command}`: {e}")))?;
             // `album.create` would take whatever an earlier call happened to leave selected.
             if params.contains_key("addSelected") {
@@ -138,22 +146,55 @@ impl Editor {
             }
             let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
             let ids = named_photos(&session, &params, &command)?;
-            match photo_id {
-                Some(id) => select_one(&mut session, id)?,
+            let selected = match photo_id {
+                Some(id) => select_one(&mut session, id),
                 None => match needs {
                     Needs::Photo => return Err(EditorError::InvalidRequest(format!("`{command}` requires a photo id"))),
                     Needs::Photos => {
                         let first =
                             *ids.first().ok_or_else(|| EditorError::InvalidRequest(format!("`{command}` requires a photo id or non-empty `ids`")))?;
                         // Some engine commands refuse to run without a selection even when `ids` are given.
-                        if session.selected().is_empty() {
-                            select_one(&mut session, first)?;
-                        }
+                        if session.selected().is_empty() { select_one(&mut session, first) } else { Ok(()) }
                     }
-                    Needs::Nothing => {}
+                    Needs::Nothing => Ok(()),
                 },
+            };
+            // A running drag is a step of its own: it ends first, so that it is the step undone.
+            let is_history_step = matches!(command.as_str(), "history.previous" | "history.next");
+            let selected = match selected {
+                Ok(()) if is_history_step => session.execute("develop.endInteraction", &json!({})).map(|_| ()).map_err(EditorError::from),
+                other => other,
+            };
+            // Selecting ends a running drag. When that edit cannot be written the photo is selected all the same, so the
+            // command runs, and the app hears of the unsaved edit after it.
+            let drag_unsaved = match selected {
+                Err(EditorError::NotSaved(_)) => true,
+                other => {
+                    other?;
+                    false
+                }
+            };
+            let changed =
+                if command == "develop.paste" { paste::changed_by_paste(&session, &photo_id.map_or(ids, |id| vec![id]), &params) } else { None };
+            let nothing_to_paste = changed.as_ref().is_some_and(Vec::is_empty);
+            if let Some(changed) = changed {
+                params.insert("ids".into(), json!(changed));
             }
-            Ok(session.execute(&command, &Value::Object(params))?.to_string())
+            let (command, params) = controls::for_engine(&session, command, params);
+            let mut answer = if nothing_to_paste {
+                json!({ "changed": 0 })
+            } else if is_history_step && !commands::has_step(&session, &command) {
+                Value::Null
+            } else {
+                session.execute(&command, &Value::Object(params))?
+            };
+            if command == "develop.controls" {
+                controls::show_in_answer(&session, &mut answer);
+            }
+            if drag_unsaved {
+                session.persist()?;
+            }
+            Ok(answer.to_string())
         })
     }
 }
@@ -167,17 +208,25 @@ impl Drop for Editor {
 }
 
 #[cfg(test)]
+mod controls_tests;
+#[cfg(test)]
 mod delete_security_tests;
 #[cfg(test)]
 mod export_security_tests;
+#[cfg(test)]
+mod history_tests;
 #[cfg(test)]
 mod import_security_tests;
 #[cfg(test)]
 mod import_tests;
 #[cfg(test)]
+mod not_saved_tests;
+#[cfg(test)]
 mod preview_limit_tests;
 #[cfg(test)]
 mod preview_tests;
+#[cfg(test)]
+mod region_tests;
 #[cfg(test)]
 mod security_tests;
 #[cfg(test)]

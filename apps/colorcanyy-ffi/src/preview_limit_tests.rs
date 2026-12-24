@@ -13,7 +13,7 @@ fn import(editor: &Editor, dir: &Scratch, width: u32, height: u32) -> u64 {
 }
 
 fn preview(editor: &Editor, photo_id: u64, max_width: u32, max_height: u32) -> Result<PixelImage, EditorError> {
-    editor.render_preview(crate::PreviewRequest { photo_id, max_width, max_height, draft: false })
+    editor.render_preview(crate::PreviewRequest { photo_id, max_width, max_height, draft: false, before: false })
 }
 
 #[track_caller]
@@ -51,6 +51,20 @@ fn a_huge_request_is_bounded() {
     let thumb = editor.thumbnail(id, u32::MAX).unwrap();
     assert_whole(&thumb);
     assert!(thumb.width <= editor.thumbnail(id, 512).unwrap().width);
+}
+
+#[test]
+fn a_tall_box_does_not_open_a_wide_photo_at_full_size() {
+    let dir = Scratch::new();
+    let editor = Editor::open(dir.path().to_str().unwrap().into(), 2 << 30).unwrap();
+    let id = import(&editor, &dir, 2880, 2640);
+    // a QHD+ screen held upright
+    let image = preview(&editor, id, 1440, 3000).unwrap();
+    assert_eq!((image.width, image.height), (1440, 1320));
+    let full_size = |editor: &Editor| editor.session.lock().unwrap().media.usage().2.count;
+    assert_eq!(full_size(&editor), 0, "the photo was decoded at full size");
+    preview(&editor, id, 3000, 3000).unwrap();
+    assert_eq!(full_size(&editor), 1, "the count above shows nothing");
 }
 
 #[test]
