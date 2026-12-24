@@ -170,10 +170,9 @@ fun EditorScreen(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) { padding ->
         val section = sections.lastOrNull() ?: Section.Light
-        LaunchedEffect(viewModel, section == Section.Crop) {
-            viewModel.openCrop(section == Section.Crop)
-            if (section == Section.Crop) zoom.reset()
-        }
+        LaunchedEffect(viewModel, section == Section.Crop) { viewModel.openCrop(section == Section.Crop) }
+        // again once the frame is there: until then the photo can be zoomed
+        LaunchedEffect(section == Section.Crop, state.crop?.image == null) { if (section == Section.Crop) zoom.reset() }
         LaunchedEffect(section) { if (section != Section.Color) picking = false }
         BackHandler(picking) { picking = false }
         val help = stringResource(R.string.pick_neutral_help)

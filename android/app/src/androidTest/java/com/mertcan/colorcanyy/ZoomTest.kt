@@ -301,6 +301,23 @@ class ZoomTest : EditorOnScreen() {
         awaitZoom(fitPercent(photoIn("photo.png")))
     }
 
+    /** The frame has to be read first: until then the photo is still there to be touched. */
+    @Test
+    fun aPhotoZoomedWhileTheCropToolOpensIsWholeAfterIt() {
+        open(Section.Light, lines()) { engine.setCrop(id, Crop(CropRect(0.0, 0.0, 0.5, 1.0)), CropEdit.Frame) }
+        val photo = photoIn("photo.png")
+        val go = CountDownLatch(1)
+        beforePreview = { go.await() }
+        Screen.await("Crop").click()
+        SystemClock.sleep(300)
+        doubleTap(photo.centerX(), photo.centerY())
+        SystemClock.sleep(500)
+        go.countDown()
+        Screen.await("Crop frame")
+        Screen.await("Light").click()
+        awaitZoom((photo.width() / (WIDTH / 2) * 100).roundToInt())
+    }
+
     /** The photo before a step can lie the other way round. */
     @Test
     fun anUndoneFlipLeavesNoDetailOfThePhotoBefore() {
