@@ -316,7 +316,8 @@ private fun Progress(step: ExportStep, onCancel: () -> Unit) {
 @Composable
 private fun rememberSaveToGallery(onAllowed: () -> Unit, onDenied: () -> Unit): () -> Unit {
     val context = LocalContext.current
-    var explain by rememberSaveable { mutableStateOf(false) }
+    // not saved: after the phone is turned the question would open behind the sheet
+    var explain by remember { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(RequestPermission()) { allowed -> if (allowed) onAllowed() else onDenied() }
     if (explain) {
         AlertDialog(
