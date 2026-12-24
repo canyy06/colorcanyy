@@ -13,10 +13,10 @@ import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
 import com.mertcan.colorcanyy.data.Thumbnails
-import com.mertcan.colorcanyy.fakeengine.Editor
-import com.mertcan.colorcanyy.fakeengine.EditorInterface
-import com.mertcan.colorcanyy.fakeengine.PixelImage
-import com.mertcan.colorcanyy.fakeengine.PreviewRequest
+import com.mertcan.colorcanyy.engine.Editor
+import com.mertcan.colorcanyy.engine.EditorInterface
+import com.mertcan.colorcanyy.engine.PixelImage
+import com.mertcan.colorcanyy.engine.PreviewRequest
 import com.mertcan.colorcanyy.ui.editor.EditorScreen
 import com.mertcan.colorcanyy.ui.editor.EditorViewModel
 import com.mertcan.colorcanyy.ui.export.ExportViewModel

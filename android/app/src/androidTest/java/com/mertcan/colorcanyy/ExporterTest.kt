@@ -24,14 +24,14 @@ import com.mertcan.colorcanyy.data.ExportStep
 import com.mertcan.colorcanyy.data.ExportTarget
 import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
-import com.mertcan.colorcanyy.fakeengine.Editor
-import com.mertcan.colorcanyy.fakeengine.EditorException
-import com.mertcan.colorcanyy.fakeengine.EditorInterface
-import com.mertcan.colorcanyy.fakeengine.ExportFormat
-import com.mertcan.colorcanyy.fakeengine.ExportListener
-import com.mertcan.colorcanyy.fakeengine.ExportMetadata
-import com.mertcan.colorcanyy.fakeengine.ExportSettings
-import com.mertcan.colorcanyy.fakeengine.ExportedFile
+import com.mertcan.colorcanyy.engine.Editor
+import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.engine.EditorInterface
+import com.mertcan.colorcanyy.engine.ExportFormat
+import com.mertcan.colorcanyy.engine.ExportListener
+import com.mertcan.colorcanyy.engine.ExportMetadata
+import com.mertcan.colorcanyy.engine.ExportSettings
+import com.mertcan.colorcanyy.engine.ExportedFile
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -67,6 +67,9 @@ class ExporterTest {
     private val tag = "cctest" + UUID.randomUUID().toString().take(8)
     private val settings = ExportSettings(ExportFormat.JPEG, 90u, null, ExportMetadata.ALL)
 
+    /** The engine lets one editor into a library at a time. */
+    private var opened: Editor? = null
+
     @Before
     fun createFolder() {
         dir.mkdirs()
@@ -75,6 +78,7 @@ class ExporterTest {
     @After
     fun removeEverything() {
         inGallery().forEach { resolver.delete(it.uri, null, null) }
+        opened?.close()
         dir.deleteRecursively()
         shared.deleteRecursively()
     }
@@ -100,7 +104,8 @@ class ExporterTest {
         gallery: Gallery = Gallery(resolver),
         wrap: (EditorInterface) -> EditorInterface = { it },
     ): Pair<Exporter, ULong> {
-        val host = EditorHost { wrap(Editor.open(dir.path, (4L shl 30).toULong())) }
+        opened?.close()
+        val host = EditorHost { wrap(Editor.open(dir.path, (4L shl 30).toULong()).also { opened = it }) }
         val source = File(dir, "$tag.png")
         val bitmap = Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
         source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }

@@ -4,10 +4,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.Thumbnails
-import com.mertcan.colorcanyy.fakeengine.Editor
-import com.mertcan.colorcanyy.fakeengine.EditorInterface
-import com.mertcan.colorcanyy.fakeengine.PhotoInfo
-import com.mertcan.colorcanyy.fakeengine.PixelImage
+import com.mertcan.colorcanyy.engine.Editor
+import com.mertcan.colorcanyy.engine.EditorInterface
+import com.mertcan.colorcanyy.engine.PhotoInfo
+import com.mertcan.colorcanyy.engine.PixelImage
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
@@ -33,7 +33,7 @@ class ThumbnailsTest {
 
     /** Every picture is 10 x 10 pixels, 400 bytes, and waits for [finish]. */
     private val host = EditorHost {
-        object : EditorInterface by Editor.open(dir.path, 0u) {
+        object : EditorInterface by Editor.open(dir.path, (4L shl 30).toULong()) {
             override fun thumbnail(photoId: ULong, longEdge: UInt): PixelImage {
                 started += photoId
                 finish.await()

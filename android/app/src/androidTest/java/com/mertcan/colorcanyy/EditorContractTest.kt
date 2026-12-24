@@ -6,15 +6,15 @@ import android.graphics.Color
 import android.media.ExifInterface
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.mertcan.colorcanyy.fakeengine.Editor
-import com.mertcan.colorcanyy.fakeengine.EditorException
-import com.mertcan.colorcanyy.fakeengine.ExportFormat
-import com.mertcan.colorcanyy.fakeengine.ExportListener
-import com.mertcan.colorcanyy.fakeengine.ExportMetadata
-import com.mertcan.colorcanyy.fakeengine.ExportSettings
-import com.mertcan.colorcanyy.fakeengine.ExportStage
-import com.mertcan.colorcanyy.fakeengine.PixelImage
-import com.mertcan.colorcanyy.fakeengine.PreviewRequest
+import com.mertcan.colorcanyy.engine.Editor
+import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.engine.ExportFormat
+import com.mertcan.colorcanyy.engine.ExportListener
+import com.mertcan.colorcanyy.engine.ExportMetadata
+import com.mertcan.colorcanyy.engine.ExportSettings
+import com.mertcan.colorcanyy.engine.ExportStage
+import com.mertcan.colorcanyy.engine.PixelImage
+import com.mertcan.colorcanyy.engine.PreviewRequest
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -26,7 +26,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** What the app relies on in docs/android.md section 6.2. The fake passes it now; the real bridge has to when the imports change. */
+/** What the app relies on in docs/android.md section 6.2. */
 @RunWith(AndroidJUnit4::class)
 class EditorContractTest {
     private val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "contract-test")

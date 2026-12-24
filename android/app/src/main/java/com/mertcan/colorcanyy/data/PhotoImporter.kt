@@ -4,7 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
-import com.mertcan.colorcanyy.fakeengine.EditorException
+import com.mertcan.colorcanyy.engine.EditorException
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
