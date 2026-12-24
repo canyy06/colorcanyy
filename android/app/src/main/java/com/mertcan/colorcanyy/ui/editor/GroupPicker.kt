@@ -19,7 +19,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,7 +52,13 @@ fun GroupPicker(groups: List<SliderGroup>, colors: List<Color>?, selected: Int, 
                 val name = stringResource(checkNotNull(group.title))
                 val modifier = Modifier.bringIntoViewRequester(view)
                 if (colors == null) {
-                    FilterChip(index == selected, { onSelect(index) }, { Text(name, maxLines = 1) }, modifier.semantics { role = Role.RadioButton })
+                    val edge = MaterialTheme.colorScheme.outline
+                    FilterChip(
+                        index == selected, { onSelect(index) }, { Text(name, maxLines = 1) },
+                        modifier.semantics { role = Role.RadioButton },
+                        leadingIcon = if (index == selected) ({ SegmentedButtonDefaults.ActiveIcon() }) else null,
+                        border = FilterChipDefaults.filterChipBorder(true, index == selected, borderColor = edge, selectedBorderColor = edge, selectedBorderWidth = 1.dp),
+                    )
                 } else {
                     Band(name, colors[index], index == selected, { onSelect(index) }, modifier.widthIn(min = maxOf(width, 48.dp)))
                 }

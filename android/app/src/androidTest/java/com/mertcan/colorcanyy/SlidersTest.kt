@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.children
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -583,7 +584,35 @@ class SlidersTest {
         scrollTo("Karışım, Bütün bölgeler")
         scrollTo("Denge, Bütün bölgeler")
     }
+
+    /** The highest contrast there is with [behind] in a part of the screen. */
+    private fun contrast(part: Rect, behind: Int): Double {
+        val picture = instrumentation.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        var best = 1.0
+        for (x in part.left until part.right) for (y in part.top until part.bottom) {
+            best = maxOf(best, ColorUtils.calculateContrast(picture.getPixel(x, y) or (0xFF shl 24), behind))
+        }
+        return best
+    }
+
+    private fun dp(value: Int) = (value * density).toInt()
+
+    @Test
+    fun theOpenRegionIsMarkedByMoreThanAFaintColor() {
+        sections = listOf(Section.Grading)
+        open(slider = "Midtones")
+        val open = Screen.await("Shadows").control().bounds
+        val other = Screen.await("Midtones").control().bounds
+        // left of the word, where the edge is
+        val edge = contrast(Rect(other.left, other.centerY() - 5, other.left + dp(4), other.centerY() + 5), PANEL)
+        assertTrue("the edge of a region has $edge", edge >= 3)
+        Screen.await("Midtones").click()
+        SystemClock.sleep(500)
+        assertTrue("the open one has a check mark too", Screen.await("Shadows").control().bounds.width() < open.width())
+    }
         val rim = contrast(Rect(x - dp(2), y - dp(2), x + dp(2), y + dp(2)), PANEL)
         assertTrue("the rim has $rim", rim >= 3)
     }
 }
+
+private const val PANEL = 0xFF23272C.toInt()
