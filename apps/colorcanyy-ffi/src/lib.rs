@@ -5,6 +5,7 @@
 #[cfg(feature = "bench")]
 mod bench;
 mod commands;
+mod controls;
 mod delete;
 mod error;
 mod export;
@@ -13,8 +14,10 @@ mod limits;
 mod paste;
 mod photos;
 mod preview;
+mod region;
 
 use commands::Needs;
+pub use controls::ControlInfo;
 pub use error::EditorError;
 pub use export::{ExportFormat, ExportListener, ExportMetadata, ExportSettings, ExportStage, ExportedFile};
 pub use import::ImportResult;
@@ -22,6 +25,7 @@ use lightcraft_engine::catalog::PhotoId;
 use lightcraft_engine::{Session, config};
 pub use photos::PhotoInfo;
 pub use preview::{PixelImage, PreviewRequest};
+pub use region::{RegionImage, RegionRequest};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -82,6 +86,8 @@ pub struct Editor {
     files: Mutex<()>,
     /// Held for the length of an export: two at once would not fit in memory.
     exports: Mutex<()>,
+    /// Held while a zoomed region renders, for the same reason.
+    regions: Mutex<()>,
 }
 
 #[uniffi::export]
@@ -113,6 +119,7 @@ impl Editor {
                 originals_dir: library_dir.join("Originals"),
                 files: Mutex::new(()),
                 exports: Mutex::new(()),
+                regions: Mutex::new(()),
             }))
         })
     }
@@ -152,6 +159,12 @@ impl Editor {
                     Needs::Nothing => Ok(()),
                 },
             };
+            // A running drag is a step of its own: it ends first, so that it is the step undone.
+            let is_history_step = matches!(command.as_str(), "history.previous" | "history.next");
+            let selected = match selected {
+                Ok(()) if is_history_step => session.execute("develop.endInteraction", &json!({})).map(|_| ()).map_err(EditorError::from),
+                other => other,
+            };
             // Selecting ends a running drag. When that edit cannot be written the photo is selected all the same, so the
             // command runs, and the app hears of the unsaved edit after it.
             let drag_unsaved = match selected {
@@ -167,7 +180,17 @@ impl Editor {
             if let Some(changed) = changed {
                 params.insert("ids".into(), json!(changed));
             }
-            let answer = if nothing_to_paste { json!({ "changed": 0 }) } else { session.execute(&command, &Value::Object(params))? };
+            let (command, params) = controls::for_engine(&session, command, params);
+            let mut answer = if nothing_to_paste {
+                json!({ "changed": 0 })
+            } else if is_history_step && !commands::has_step(&session, &command) {
+                Value::Null
+            } else {
+                session.execute(&command, &Value::Object(params))?
+            };
+            if command == "develop.controls" {
+                controls::show_in_answer(&session, &mut answer);
+            }
             if drag_unsaved {
                 session.persist()?;
             }
@@ -185,6 +208,8 @@ impl Drop for Editor {
 }
 
 #[cfg(test)]
+mod controls_tests;
+#[cfg(test)]
 mod delete_security_tests;
 #[cfg(test)]
 mod export_security_tests;
@@ -200,6 +225,8 @@ mod not_saved_tests;
 mod preview_limit_tests;
 #[cfg(test)]
 mod preview_tests;
+#[cfg(test)]
+mod region_tests;
 #[cfg(test)]
 mod security_tests;
 #[cfg(test)]

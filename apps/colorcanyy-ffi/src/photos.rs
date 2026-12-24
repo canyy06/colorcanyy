@@ -1,7 +1,9 @@
 //! Reading photo records from the open library.
 
+use crate::export::size_only;
 use crate::{Editor, EditorError, catch};
 use lightcraft_engine::catalog::{Flag, MediaKind, Photo, PhotoId};
+use lightcraft_engine::export::output_size;
 use std::cmp::Reverse;
 use std::sync::PoisonError;
 
@@ -16,10 +18,16 @@ pub struct PhotoInfo {
     pub favorite: bool,
     pub edited: bool,
     pub revision: u64,
+    /// The size after cropping and turning: what a full-size export has.
+    #[uniffi(default = 0)]
+    pub output_width: u32,
+    #[uniffi(default = 0)]
+    pub output_height: u32,
 }
 
 impl PhotoInfo {
     pub(crate) fn from_photo(photo: &Photo) -> Self {
+        let (output_width, output_height) = output_size(photo, &size_only(None));
         Self {
             id: photo.id.0,
             file_name: photo.file_name.clone(),
@@ -29,6 +37,8 @@ impl PhotoInfo {
             favorite: photo.flag == Flag::Pick,
             edited: photo.is_edited(),
             revision: photo.develop.hash64(),
+            output_width: u32::try_from(output_width).unwrap_or(u32::MAX),
+            output_height: u32::try_from(output_height).unwrap_or(u32::MAX),
         }
     }
 }

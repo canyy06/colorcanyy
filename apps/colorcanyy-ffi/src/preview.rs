@@ -32,6 +32,9 @@ pub struct PreviewRequest {
     pub max_width: u32,
     pub max_height: u32,
     pub draft: bool,
+    /// The photo as it was added, with the crop and the turns it has now.
+    #[uniffi(default = false)]
+    pub before: bool,
 }
 
 /// Drop the decoded sources and the previews held in memory.
@@ -84,7 +87,8 @@ impl Editor {
                     let at = |side: usize, by: usize, of: usize| ((side * by + of / 2) / of.max(1)).max(1);
                     if max_w * h > max_h * w { (at(max_h, w, h), max_h) } else { (max_w, at(max_w, h, w)) }
                 });
-                Ok(session.loupe_job(id, max_w, max_h, true).map(|job| if request.draft { job.draft() } else { job }))
+                let job = if request.before { session.render_job(id, max_w, max_h, true, true) } else { session.loupe_job(id, max_w, max_h, true) };
+                Ok(job.map(|job| if request.draft { job.draft() } else { job }))
             })?;
             PixelImage::from_rendered(rendered)
         })

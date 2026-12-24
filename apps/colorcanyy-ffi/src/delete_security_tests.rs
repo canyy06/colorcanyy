@@ -33,7 +33,7 @@ fn record(editor: &Editor, path: &Path) -> u64 {
     report["imported"].as_array().and_then(|ids| ids.first()).and_then(Value::as_u64).unwrap()
 }
 
-fn stored(editor: &Editor, id: u64) -> PathBuf {
+pub(crate) fn stored(editor: &Editor, id: u64) -> PathBuf {
     let session = editor.session.lock().unwrap();
     let Source::File { path } = &session.catalog.photo(PhotoId(id)).unwrap().source else { panic!("not a file") };
     PathBuf::from(path)

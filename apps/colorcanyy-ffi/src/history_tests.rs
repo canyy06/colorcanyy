@@ -115,17 +115,44 @@ fn undo_and_redo_touch_only_the_named_photo() {
     // the newest changes are the import, the album and the edit of b: none of them is what goes back
     run(&editor, a, "history.previous", json!({}));
     assert_eq!(develop(&editor, a).light.exposure, 0.0);
-    let first = exec(&editor, Some(a), "history.previous", json!({}));
-    assert!(matches!(first, Err(EditorError::InvalidRequest(_))), "{first:?}");
+    // with no step left that way nothing happens
+    let first = history(&editor, a);
+    assert_eq!(run(&editor, a, "history.previous", json!({})), Value::Null);
+    assert_eq!((develop(&editor, a).light.exposure, history(&editor, a)), (0.0, first));
     run(&editor, a, "history.next", json!({}));
     assert_eq!(develop(&editor, a).light.exposure, 1.0);
-    let last = exec(&editor, Some(a), "history.next", json!({}));
-    assert!(matches!(last, Err(EditorError::InvalidRequest(_))), "{last:?}");
+    let last = history(&editor, a);
+    assert_eq!(run(&editor, a, "history.next", json!({})), Value::Null);
+    assert_eq!((develop(&editor, a).light.exposure, history(&editor, a)), (1.0, last));
 
     assert_eq!((develop(&editor, b), history(&editor, b)), (b_before, b_history));
     let session = editor.session.lock().unwrap();
     assert!(session.catalog.photo(PhotoId(c)).is_some_and(|p| p.in_library()));
     assert_eq!(session.catalog.albums().count(), 1);
+}
+
+#[test]
+fn a_photo_without_edits_has_nothing_to_undo_or_redo() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let a = import(&editor, &dir, "a.png", 1);
+    for command in ["history.previous", "history.next"] {
+        assert_eq!(run(&editor, a, command, json!({})), Value::Null);
+    }
+    assert!(!editor.photo(a).unwrap().edited);
+}
+
+#[test]
+fn undo_in_a_drag_ends_it_and_takes_it_back() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let a = import(&editor, &dir, "a.png", 1);
+    run(&editor, a, "develop.beginInteraction", json!({"label": "Exposure"}));
+    set(&editor, a, "light.exposure", 1.0);
+    run(&editor, a, "history.previous", json!({}));
+    assert_eq!(develop(&editor, a).light.exposure, 0.0);
+    run(&editor, a, "history.next", json!({}));
+    assert_eq!(develop(&editor, a).light.exposure, 1.0);
 }
 
 #[test]
