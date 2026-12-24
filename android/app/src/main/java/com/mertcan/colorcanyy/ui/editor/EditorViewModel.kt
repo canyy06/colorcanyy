@@ -234,6 +234,14 @@ class EditorViewModel(
     @Volatile
     private var marksRead = false
 
+    /** They could not be read, so [retry] has to. */
+    @Volatile
+    private var marksMissed = false
+
+    /** The sliders, the history and the photo's own facts are there. */
+    @Volatile
+    private var loaded = false
+
     /** The edits after the last command that can have changed the crop too, and those the [EditorState.image] has. */
     @Volatile
     private var replacedAt = 0
@@ -662,16 +670,17 @@ class EditorViewModel(
         marksRead = false
         // it can have been turned or cropped since, and with it everything on it
         _state.update { it.copy(retouch = it.retouch.copy(selected = null, placed = false), masks = it.masks.copy(placed = false)).withLocal() }
-        if (opened == null) return
-        edits.add {
-            attempt { editor ->
-                val marks = editor.marks()
-                // another tool can be open by now
-                if (marks == null || marking != opened) return@attempt
-                _state.update { marks(it).withLocal() }
-                marksRead = true
-                placeMarks()
-            }
+        if (opened != null) readMarks(opened)
+    }
+
+    private fun readMarks(opened: Tool) = edits.add {
+        marksMissed = null != attempt { editor ->
+            val marks = editor.marks()
+            // another tool can be open by now
+            if (marks == null || marking != opened) return@attempt
+            _state.update { marks(it).withLocal() }
+            marksRead = true
+            placeMarks()
         }
     }
 
@@ -1001,7 +1010,7 @@ class EditorViewModel(
     private suspend fun render(request: Request) {
         if (!request.draft) _state.update { it.copy(loading = true, error = null) }
         try {
-            if (state.value.controls.isEmpty()) load()
+            if (!loaded) load()
             if (cropping && renderCrop(request)) return
             // half the size is enough for what moves
             val scale = if (request.draft) 2 else 1
@@ -1038,5 +1047,7 @@ class EditorViewModel(
         _state.update { it.copy(photo = photo, image = it.image ?: thumbnails.cached(photo)) }
         val (controls, history, blackAndWhite) = editor.call { Triple(it.sliders(photoId), it.history(photoId), it.isBlackAndWhite(photoId)) }
         _state.update { it.copy(controls = controls, blackAndWhite = blackAndWhite, canUndo = history.canUndo, canRedo = history.canRedo).withLocal() }
+        loaded = true
+        if (marksMissed) marking?.let(::readMarks)
     }
 }

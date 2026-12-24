@@ -321,6 +321,18 @@ class RetouchTest : EditorOnScreen() {
         assertEquals(before, engineSpots())
     }
 
+    /** The tool was open the last time, and what it has of its own is there before the photo is. */
+    @Test
+    fun tryingAgainReadsEverythingThatWasMissed() {
+        open(Section.Retouch, wall(), thumbnail = true) { beforeCommand = { if (it == "develop.get" || it == "history.list") throw EditorException.Internal("no") } }
+        Screen.awaitThat("an error") { viewModel.state.value.error }
+        beforeCommand = {}
+        instrumentation.runOnMainSync { viewModel.retry() }
+        Screen.awaitThat("the photo") { true.takeIf { viewModel.state.value.opened } }
+        assertTrue("${viewModel.state.value.controls.keys}", "light.exposure" in viewModel.state.value.controls)
+        awaitPlaced()
+    }
+
     /** A fast finger leaves only a few points, far from each other. */
     @Test
     fun aStrokeIsSelectedBetweenItsPointsToo() {
