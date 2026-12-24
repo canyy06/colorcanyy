@@ -238,6 +238,7 @@
     <string name="straighten_auto">Auto</string>
     <string name="no_lines">No straight lines found to level the photo.</string>
     <string name="already_level">The photo is already level.</string>
+    <string name="leveled">Straightened: %1$s</string>
     <string name="ratio_free">Free</string>
     <string name="ratio_original">Original</string>
     <string name="ratio_swap">Swap sides</string>
@@ -251,7 +252,7 @@
     <string name="guides_grid">Grid</string>
     <string name="guides_off">Off</string>
     <string name="crop_frame">Crop frame</string>
-    <string name="crop_frame_state">%1$d%% of the width, %2$d%% of the height</string>
+    <string name="crop_frame_state">%1$d%% of the width, %2$d%% of the height, %3$d%% from the left, %4$d%% from the top</string>
     <string name="crop_larger">Larger</string>
     <string name="crop_smaller">Smaller</string>
     <string name="crop_move_left">Move left</string>

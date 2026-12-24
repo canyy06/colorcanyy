@@ -87,10 +87,10 @@ private class Placement(private val area: Size, private val crop: Crop, photo: P
     fun handleAt(point: Offset, reach: Float): Handle? {
         val frame = frame
         if (point !in frame.inflate(reach)) return null
-        // in a small frame the middle must stay free to move it
+        // in a small frame the middle must stay free to move it: its corners and sides are held from outside then
         fun side(at: Float, low: Float, high: Float): Int {
-            val inside = min(reach, (high - low) / 4)
-            return if (at < low + inside) -1 else if (at > high - inside) 1 else 0
+            val inside = ((high - low) / 2 - reach).coerceIn(0f, reach)
+            return if (at <= low + inside) -1 else if (at >= high - inside) 1 else 0
         }
         return Handle(side(point.x, frame.left, frame.right), side(point.y, frame.top, frame.bottom))
     }
@@ -112,7 +112,7 @@ fun CropFrame(
     /** The frame is changed from elsewhere. */
     moving: Boolean,
     /** Changes the crop from what it was before the move, until [onEnd]. */
-    onMove: (change: (Crop) -> Crop?) -> Boolean,
+    onMove: (gesture: Any?, change: (Crop) -> Crop) -> Boolean,
     onEnd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -124,6 +124,7 @@ fun CropFrame(
     var focused by remember { mutableStateOf(false) }
     /** Where a held key has brought the crop: its repeats can be faster than the screen. */
     var keyed by remember { mutableStateOf<Crop?>(null) }
+    var keyGesture by remember { mutableStateOf<Any?>(null) }
     fun letGo() {
         keyed = null
         end()
@@ -134,7 +135,11 @@ fun CropFrame(
         dragged(Handle.Inside, x * by * (if (flipH) -1 else 1), y * by * (if (flipV) -1 else 1), currentSize)
 
     val name = stringResource(R.string.crop_frame)
-    val state = stringResource(R.string.crop_frame_state, (crop.rect.width * 100).roundToInt(), (crop.rect.height * 100).roundToInt())
+    fun percent(part: Double) = (part * 100).roundToInt().coerceIn(0, 100)
+    val state = stringResource(
+        R.string.crop_frame_state, percent(crop.rect.width), percent(crop.rect.height),
+        percent(if (crop.flipH) 1 - crop.rect.right else crop.rect.left), percent(if (crop.flipV) 1 - crop.rect.bottom else crop.rect.top),
+    )
     val actions = listOf<Pair<Int, Crop.() -> Crop>>(
         R.string.crop_larger to { resized(0.1, currentSize) },
         R.string.crop_smaller to { resized(-0.1, currentSize) },
@@ -143,7 +148,11 @@ fun CropFrame(
         R.string.crop_move_up to { moved(0, -1, 0.05) },
         R.string.crop_move_down to { moved(0, 1, 0.05) },
     ).map { (label, change) ->
-        CustomAccessibilityAction(stringResource(label)) { move { it.change() }.also { end() } }
+        CustomAccessibilityAction(stringResource(label)) {
+            val next = currentCrop.change()
+            // at an edge there is nothing to do, and the screen reader says so
+            (!next.looksLike(currentCrop) && move(null) { next }).also { end() }
+        }
     }
     val photo = remember(image) { image.asImageBitmap() }
     val reach = with(LocalDensity.current) { Reach.toPx() }
@@ -171,12 +180,19 @@ fun CropFrame(
                     Key.Minus, Key.NumPadSubtract -> ({ resized(-0.02, currentSize) })
                     else -> return@onKeyEvent false
                 }
-                if (event.type == KeyEventType.KeyDown) {
-                    val next = (keyed ?: currentCrop).change()
-                    if (move { next }) keyed = next
-                } else {
+                if (event.type != KeyEventType.KeyDown) {
+                    val held = keyed != null
                     letGo()
+                    return@onKeyEvent held
                 }
+                val from = keyed ?: currentCrop
+                val next = from.change()
+                // with nowhere to go an arrow leaves the frame, as anywhere else; not one that is held since before the edge
+                if (keyed == null) {
+                    if (next.looksLike(from)) return@onKeyEvent false
+                    keyGesture = Any()
+                }
+                keyed = next.takeIf { move(keyGesture) { next } }
                 true
             }
             .focusable()
@@ -191,6 +207,7 @@ fun CropFrame(
             .exclusionAt { it.bottom }
             .pointerInput(Unit) {
                 var handle: Handle? = null
+                var gesture = Any()
                 var moved = Offset.Zero
                 try {
                     detectDragGestures(
@@ -200,6 +217,7 @@ fun CropFrame(
                             val placement = placementIn(this.size)
                             handle = placement.handleAt(down.position, reach)?.let(placement::mirrored)
                             moved = Offset.Zero
+                            gesture = Any()
                         },
                         onDragEnd = { _ ->
                             dragging = false
@@ -216,7 +234,7 @@ fun CropFrame(
                         val placement = placementIn(this.size)
                         val x = moved.x.toDouble() / placement.width * placement.mirrorX
                         val y = moved.y.toDouble() / placement.height * placement.mirrorY
-                        dragging = move { it.dragged(held, x, y, currentSize) }
+                        dragging = move(gesture) { it.dragged(held, x, y, currentSize) }
                     }
                 } finally {
                     // the frame went away under the finger, as when the phone turns

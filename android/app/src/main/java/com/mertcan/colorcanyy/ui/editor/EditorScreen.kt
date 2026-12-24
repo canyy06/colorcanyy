@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -50,6 +51,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mertcan.colorcanyy.R
+import com.mertcan.colorcanyy.data.CROP_ANGLE
 import com.mertcan.colorcanyy.data.CropEdit
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.ui.IconAction
@@ -79,6 +81,16 @@ fun EditorScreen(
     /** The band or region that is open in a section with a choice of them. */
     var chosen by rememberSaveable { mutableStateOf(mapOf<Section, Int>()) }
     var guides by rememberSaveable { mutableStateOf(Guides.Thirds) }
+    /** What was done to the photo, for a screen reader that is not at it. */
+    var said by remember { mutableStateOf("") }
+    val say = { text: String -> said = if (text == said) "$text\u00A0" else text } // the same words again would be no change
+    LaunchedEffect(said) {
+        delay(3000)
+        said = ""
+    }
+    val leveledTo = state.controls[CROP_ANGLE]?.let { stringResource(R.string.leveled, it.spec.format(it.value, LocalConfiguration.current.locales[0])) }
+    val leveledBefore = remember(viewModel) { state.leveled }
+    LaunchedEffect(state.leveled) { if (state.leveled > leveledBefore) leveledTo?.let(say) }
     val actions = remember(viewModel) {
         object : SliderActions {
             override fun drag(values: Map<String, Double>) = viewModel.drag(values)
@@ -142,8 +154,9 @@ fun EditorScreen(
             ToolPanel(
                 section, state.controls, actions, onSection = { onSections(sections.open(it)) }, modifier,
                 chosen = chosen[section] ?: 0, onChosen = { chosen = chosen + (section to it) },
-                above = { if (section == Section.Crop) CropRatios(state.crop, viewModel) },
-                below = { if (section == Section.Crop) CropButtons(state.crop, viewModel, guides, onGuides = { guides = it }) },
+                above = { if (section == Section.Crop) CropRatios(state.crop, viewModel, say) },
+                below = { if (section == Section.Crop) CropButtons(state.crop, viewModel, say, guides, onGuides = { guides = it }) },
+                said = said,
             )
         }
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
@@ -198,7 +211,7 @@ private fun Photo(state: EditorState, snackbars: SnackbarHostState, viewModel: E
         if (crop != null && uncropped != null) {
             CropFrame(
                 uncropped, crop, viewModel.size(crop), guides, moving = state.crop?.straightening == true,
-                onMove = { viewModel.moveCrop(CropEdit.Frame, it) }, onEnd = { viewModel.endCrop(CropEdit.Frame) }, Modifier.fillMaxSize(),
+                onMove = { gesture, change -> viewModel.moveCrop(CropEdit.Frame, gesture, change) }, onEnd = { viewModel.endCrop(CropEdit.Frame) }, Modifier.fillMaxSize(),
             )
         } else state.image?.let {
             Image(it.asImageBitmap(), state.photo?.fileName, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)

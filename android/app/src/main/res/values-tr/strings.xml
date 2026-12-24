@@ -225,6 +225,7 @@
     <string name="straighten_auto">Otomatik</string>
     <string name="no_lines">Fotoğrafı düzleştirecek düz bir çizgi bulunamadı.</string>
     <string name="already_level">Fotoğraf zaten düz.</string>
+    <string name="leveled">Düzleştirildi: %1$s</string>
     <string name="ratio_free">Serbest</string>
     <string name="ratio_original">Orijinal</string>
     <string name="ratio_swap">Yönü değiştir</string>
@@ -238,7 +239,7 @@
     <string name="guides_grid">Izgara</string>
     <string name="guides_off">Kapalı</string>
     <string name="crop_frame">Kırpma çerçevesi</string>
-    <string name="crop_frame_state">Genişliğin %%%1$d kadarı, yüksekliğin %%%2$d kadarı</string>
+    <string name="crop_frame_state">Genişliğin %%%1$d kadarı, yüksekliğin %%%2$d kadarı; soldan %%%3$d, üstten %%%4$d içeride</string>
     <string name="crop_larger">Büyüt</string>
     <string name="crop_smaller">Küçült</string>
     <string name="crop_move_left">Sola taşı</string>

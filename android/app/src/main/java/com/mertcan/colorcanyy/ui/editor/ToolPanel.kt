@@ -70,6 +70,8 @@ fun ToolPanel(
     /** What the section has besides sliders. */
     above: @Composable () -> Unit = {},
     below: @Composable () -> Unit = {},
+    /** What they did, for a screen reader: said from here, where it cannot scroll away. */
+    said: String = "",
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val resources = LocalResources.current
@@ -156,7 +158,7 @@ fun ToolPanel(
         Box(
             Modifier.size(1.dp).semantics {
                 liveRegion = LiveRegionMode.Polite
-                contentDescription = announcement
+                contentDescription = announcement.ifEmpty { said }
             },
         )
     }
