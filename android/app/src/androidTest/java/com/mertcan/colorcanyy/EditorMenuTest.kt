@@ -15,8 +15,8 @@ import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
 import com.mertcan.colorcanyy.data.Thumbnails
-import com.mertcan.colorcanyy.data.controls
 import com.mertcan.colorcanyy.data.history
+import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.EditorInterface
@@ -90,7 +90,7 @@ class EditorMenuTest {
     private fun set(control: String, value: Double) = instrumentation.runOnMainSync { viewModel.set(control, value) }
 
     private fun awaitEngine(id: ULong, control: String, value: Double) = Screen.awaitThat("$control at $value") {
-        true.takeIf { engine.controls(id).getValue(control).value == value }
+        true.takeIf { engine.sliders(id).getValue(control).value == value }
     }
 
     private fun menu(item: String, more: String = "More options"): Screen.Node {
@@ -125,7 +125,7 @@ class EditorMenuTest {
         Screen.await("Settings pasted")
         awaitEngine(second, "light.exposure", 1.0)
         awaitEngine(second, "light.contrast", 0.0)
-        assertEquals("not chosen", -20.0, engine.controls(second).getValue("color.vibrance").value, 0.0)
+        assertEquals("not chosen", -20.0, engine.sliders(second).getValue("color.vibrance").value, 0.0)
         Screen.awaitThat("the pasted value on the slider") { true.takeIf { viewModel.state.value.controls.getValue("light.exposure").value == 1.0 } }
     }
 
@@ -157,7 +157,7 @@ class EditorMenuTest {
         Screen.await("Exposure").let { Screen.nodes().first { "Exposure" in it.texts && it.control().checkable } }.click()
         awaitEngine(id, "grain.amount", 0.0)
         awaitEngine(id, "grading.shadows.sat", 0.0)
-        assertEquals(1.0, engine.controls(id).getValue("light.exposure").value, 0.0)
+        assertEquals(1.0, engine.sliders(id).getValue("light.exposure").value, 0.0)
         Screen.awaitThat("the wheel's value") { true.takeIf { viewModel.state.value.controls.getValue("grading.shadows.sat").value == 0.0 } }
         assertEquals("the later steps are still there", 5, engine.history(id).labels.size)
         assertEquals(1, engine.history(id).current)
@@ -176,7 +176,7 @@ class EditorMenuTest {
         Screen.await("You can go back to them in History.")
         Screen.await("Cancel").click()
         Screen.awaitGone("Cancel")
-        assertEquals(1.0, engine.controls(id).getValue("light.exposure").value, 0.0)
+        assertEquals(1.0, engine.sliders(id).getValue("light.exposure").value, 0.0)
 
         menu("Reset all").click()
         Screen.await("Reset").click()

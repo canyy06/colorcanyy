@@ -6,8 +6,8 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.data.ControlSpec
-import com.mertcan.colorcanyy.data.controls
 import com.mertcan.colorcanyy.data.setControl
+import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.engine.PixelImage
 import com.mertcan.colorcanyy.engine.PreviewRequest
@@ -47,7 +47,7 @@ class PreviewBenchmark {
      */
     @Test
     fun eachAdjustmentByItself() = withPhoto { editor, id ->
-        val controls = editor.controls(id).mapValues { it.value.spec }
+        val controls = editor.sliders(id).mapValues { it.value.spec }
         val shown = listOf("light.", "curve.", "color.", "mixer.red.", "grading.shadows.", "grading.b", "effects.", "vignette.", "grain.", "detail.")
         val needs = mapOf(
             "vignette." to "vignette.amount", "grain." to "grain.amount", "detail.sharpen" to "detail.sharpenAmount",

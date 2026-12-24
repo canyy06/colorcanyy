@@ -13,10 +13,10 @@ import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.PhotoImporter
 import com.mertcan.colorcanyy.data.Thumbnails
-import com.mertcan.colorcanyy.data.controls
 import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.setControl
 import com.mertcan.colorcanyy.data.setCrop
+import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.data.uncropped
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.engine.EditorException
@@ -123,7 +123,7 @@ class EditingTest {
 
     private fun EditorState.shown(control: String) = controls.getValue(control).value
 
-    private fun engineHas(id: ULong, control: String = EXPOSURE) = engine.controls(id).getValue(control).value
+    private fun engineHas(id: ULong, control: String = EXPOSURE) = engine.sliders(id).getValue(control).value
 
     /** The first edit also puts what the photo was before it on the list. */
     private fun steps(id: ULong) = (JSONObject(engine.execute(id, "history.list", "{}")).getJSONArray("history").length() - 1).coerceAtLeast(0)
@@ -363,7 +363,7 @@ class EditingTest {
         val saved = Screen.awaitThat("the edit on the disk") {
             left.deleteRecursively()
             File(dir, "library").copyRecursively(File(left, "library"))
-            Editor.open(left.path, (4L shl 30).toULong()).use { it.controls(id).getValue(EXPOSURE).value }.takeIf { it != 0.0 }
+            Editor.open(left.path, (4L shl 30).toULong()).use { it.sliders(id).getValue(EXPOSURE).value }.takeIf { it != 0.0 }
         }
         assertEquals(1.5, saved, 0.0)
     }

@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.data.ControlSpec
-import com.mertcan.colorcanyy.data.controls
+import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.ui.editor.Section
 import java.io.File
@@ -66,7 +66,7 @@ class DevelopTest {
         try {
             val photo = File(dir, "a.png")
             photo.outputStream().use { Bitmap.createBitmap(30, 20, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
-            val controls = Editor.open(dir.path, (4L shl 30).toULong()).use { it.controls(it.importPhoto(photo.path).photo.id) }
+            val controls = Editor.open(dir.path, (4L shl 30).toULong()).use { it.sliders(it.importPhoto(photo.path).photo.id) }
             for (slider in Section.entries.flatMap { it.choices + it.groups }.flatMap { it.sliders.asList() }) {
                 val control = controls[slider.id]
                 assertNotNull(slider.id, control)

@@ -34,7 +34,7 @@ import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
 import com.mertcan.colorcanyy.data.Thumbnails
-import com.mertcan.colorcanyy.data.controls
+import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.ui.editor.EditorScreen
 import com.mertcan.colorcanyy.ui.editor.EditorViewModel
@@ -112,7 +112,7 @@ class SlidersTest {
         }
     }
 
-    private fun engineHas(control: String = "light.exposure") = engine.controls(id).getValue(control).value
+    private fun engineHas(control: String = "light.exposure") = engine.sliders(id).getValue(control).value
 
     /** The first edit also puts what the photo was before it on the list. */
     private fun steps() = (JSONObject(engine.execute(id, "history.list", "{}")).getJSONArray("history").length() - 1).coerceAtLeast(0)

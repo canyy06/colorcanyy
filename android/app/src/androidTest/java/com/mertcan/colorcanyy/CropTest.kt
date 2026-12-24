@@ -14,7 +14,6 @@ import com.mertcan.colorcanyy.data.Handle
 import com.mertcan.colorcanyy.data.PhotoSize
 import com.mertcan.colorcanyy.data.Ratio
 import com.mertcan.colorcanyy.data.beginDrag
-import com.mertcan.colorcanyy.data.controls
 import com.mertcan.colorcanyy.data.crop
 import com.mertcan.colorcanyy.data.editLabel
 import com.mertcan.colorcanyy.data.endDrag
@@ -28,6 +27,7 @@ import com.mertcan.colorcanyy.data.rotate
 import com.mertcan.colorcanyy.data.setControls
 import com.mertcan.colorcanyy.data.setCrop
 import com.mertcan.colorcanyy.data.setRatio
+import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.data.toBitmap
 import com.mertcan.colorcanyy.data.uncropped
 import com.mertcan.colorcanyy.engine.Editor
@@ -116,7 +116,7 @@ class CropTest {
             }
             engine.setCrop(id, crop, CropEdit.Frame)
             checkCut("$round: $crop", id, whole, crop)
-            assertEquals(crop, engine.history(id).crop(engine.controls(id).keys))
+            assertEquals(crop, engine.history(id).crop(engine.sliders(id).keys))
         }
     }
 
@@ -258,7 +258,7 @@ class CropTest {
                 engine.rotate(id, left = true)
                 crop = crop.rotatedLeft()
                 val before = engine.history(id)
-                assertEquals(crop, before.crop(engine.controls(id).keys))
+                assertEquals(crop, before.crop(engine.sliders(id).keys))
                 engine.uncropped(id, crop) { }
                 assertEquals("$crop", before, engine.history(id))
             }
@@ -273,7 +273,7 @@ class CropTest {
     @Test
     fun theHistoryTellsTheCropWhereItCan() {
         val id = importPlaces()
-        val ids = engine.controls(id).keys
+        val ids = engine.sliders(id).keys
         fun read() = engine.history(id).crop(ids)
         assertEquals(Crop(), read())
         val crop = Crop(CropRect(0.1, 0.2, 0.7, 0.8), ratio = Ratio(4, 5))
@@ -337,7 +337,7 @@ class CropTest {
         assertNotNull(angle)
         assertEquals(-4.0, angle!!, 0.5)
         assertEquals(before, engine.history(id))
-        assertEquals(0.0, engine.controls(id).getValue(CROP_ANGLE).value, 0.0)
+        assertEquals(0.0, engine.sliders(id).getValue(CROP_ANGLE).value, 0.0)
 
         val plain = import(Bitmap.createBitmap(90, 60, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GRAY) })
         assertNull(engine.levelAngle(plain, Crop()))

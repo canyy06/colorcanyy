@@ -30,11 +30,11 @@ import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
 import com.mertcan.colorcanyy.data.Ratio
 import com.mertcan.colorcanyy.data.Thumbnails
-import com.mertcan.colorcanyy.data.controls
 import com.mertcan.colorcanyy.data.crop
 import com.mertcan.colorcanyy.data.flip
 import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.setCrop
+import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.EditorInterface
@@ -135,7 +135,7 @@ class CropScreenTest {
     }
 
     private fun steps() = (engine.history(id).labels.size - 1).coerceAtLeast(0)
-    private fun crop() = engine.history(id).crop(engine.controls(id).keys)
+    private fun crop() = engine.history(id).crop(engine.sliders(id).keys)
     private fun awaitStep(count: Int) = Screen.awaitThat("step $count, there are ${steps()}") { true.takeIf { steps() == count } }
     private fun awaitCrop(what: String, condition: (Crop) -> Boolean): Crop =
         Screen.awaitThat("$what, it is ${crop()}") { crop()?.takeIf(condition) }
@@ -232,7 +232,7 @@ class CropScreenTest {
         }
         val turned = awaitCrop("10 degrees") { it.angle == 10.0 }
         assertTrue("${turned.rect}", turned.rect.width < 0.95)
-        assertEquals(10.0, engine.controls(id).getValue(CROP_ANGLE).value, 0.0)
+        assertEquals(10.0, engine.sliders(id).getValue(CROP_ANGLE).value, 0.0)
         val finger = Screen.await("Straighten").bounds.let { Screen.Finger(it.exactCenterX(), it.exactCenterY()) }
         finger.move(dx = 150f)
         assertEquals(1, steps())

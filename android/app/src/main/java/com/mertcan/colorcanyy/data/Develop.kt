@@ -49,7 +49,7 @@ data class Track(val kind: String, val band: Int = 0)
 data class Control(val spec: ControlSpec, val value: Double)
 
 /** Every adjustment of the engine by its id, and the [BRIGHTNESS]. */
-fun EditorInterface.controls(photoId: ULong): Map<String, Control> {
+fun EditorInterface.sliders(photoId: ULong): Map<String, Control> {
     val list = JSONArray(execute(photoId, "develop.controls", "{}"))
     return (0 until list.length()).map(list::getJSONObject).associate {
         val spec = ControlSpec(

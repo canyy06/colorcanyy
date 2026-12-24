@@ -16,7 +16,6 @@ import com.mertcan.colorcanyy.data.Ratio
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.data.autoStraighten
 import com.mertcan.colorcanyy.data.beginDrag
-import com.mertcan.colorcanyy.data.controls
 import com.mertcan.colorcanyy.data.copySettings
 import com.mertcan.colorcanyy.data.crop
 import com.mertcan.colorcanyy.data.editLabel
@@ -36,6 +35,7 @@ import com.mertcan.colorcanyy.data.setControls
 import com.mertcan.colorcanyy.data.setCrop
 import com.mertcan.colorcanyy.data.setFavorite
 import com.mertcan.colorcanyy.data.setRatio
+import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.data.toBitmap
 import com.mertcan.colorcanyy.data.turned
 import com.mertcan.colorcanyy.data.uncropped
@@ -347,7 +347,7 @@ class EditorViewModel(
         try {
             val photo = editor.call { it.photo(photoId) }
             // with more edits to come the engine's values are old already; the last of them brings the sliders back
-            val controls = if (astray && waiting.get() == 1) editor.call { it.controls(photoId) } else null
+            val controls = if (astray && waiting.get() == 1) editor.call { it.sliders(photoId) } else null
             _state.update {
                 val current = controls?.takeIf { waiting.get() == 1 }
                 astray = astray && current == null
@@ -571,7 +571,7 @@ class EditorViewModel(
 
     /** See [History.crop]. A photo can also come with a crop from another app: what it looks like must match too. */
     private fun EditorInterface.readCrop(photo: PhotoInfo): Crop? {
-        val controls = controls(photoId)
+        val controls = sliders(photoId)
         val crop = history(photoId).crop(controls.keys) ?: return null
         val angle = controls[CROP_ANGLE]?.value ?: return null
         val shown = renderPreview(PreviewRequest(photoId, 256u, 256u, true))
@@ -590,7 +590,7 @@ class EditorViewModel(
         edits.awaitEarlier()
         val photo = editor.call { it.photo(photoId) }
         _state.update { it.copy(photo = photo, image = it.image ?: thumbnails.cached(photo)) }
-        val controls = editor.call { it.controls(photoId) }
+        val controls = editor.call { it.sliders(photoId) }
         _state.update { it.copy(controls = controls) }
     }
 }
