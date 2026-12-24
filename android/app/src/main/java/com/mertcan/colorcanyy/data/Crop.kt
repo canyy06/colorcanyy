@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Matrix
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.EditorInterface
+import com.mertcan.colorcanyy.engine.ImagePoint
+import com.mertcan.colorcanyy.engine.PointSpace
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -348,12 +350,11 @@ private fun <T> EditorInterface.borrowing(photoId: ULong, crop: Crop, work: (dra
 
 /** Gives the photo the white balance that makes grey what is at [x], [y] of the cropped photo; both from 0 to 1. */
 fun EditorInterface.pickNeutral(photoId: ULong, x: Double, y: Double) {
-    val crop = crop(photoId)
-    val (photoX, photoY) = photo(photoId).let { crop.onPhoto(x, y, crop.size(it.width.toInt(), it.height.toInt())) }
+    val at = toPhoto(photoId, listOf(ImagePoint(x, y)), PointSpace.MASK).single()
     // as a drag: one that changes nothing, as for the same point again, is no step
     beginDrag(photoId, editLabel(setOf(TEMPERATURE, TINT)))
     try {
-        execute(photoId, "develop.wbPick", JSONObject().put("x", photoX).put("y", photoY).toString())
+        execute(photoId, "develop.wbPick", JSONObject().put("x", at.x).put("y", at.y).toString())
     } finally {
         endDrag(photoId)
     }

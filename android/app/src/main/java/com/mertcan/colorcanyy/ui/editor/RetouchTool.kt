@@ -25,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -70,9 +69,10 @@ private val Source = setOf(SOURCE_X, SOURCE_Y)
 
 /** The spots on the photo. One finger adds, selects and moves; for a keyboard and a screen reader there is a cross that does. */
 @Composable
-fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier = Modifier) {
+fun RetouchCanvas(retouch: Retouch, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier = Modifier) {
     val area = zoom.area
-    val place = remember(area, zoom.now, retouch.crop, size) { area?.let { PhotoPlace(it.place(zoom.now), retouch.crop, size, it.screen) } }
+    val size = retouch.frame.size
+    val place = remember(area, zoom.now, retouch.frame) { area?.let { PhotoPlace(it.place(zoom.now), retouch.frame, it.screen) } }
     /** For a finger, which can be faster than what it did is shown. */
     fun now() = viewModel.state.value.retouch
     val currentPlace by rememberUpdatedState(place)
@@ -112,7 +112,7 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
         val next = ((now().selected ?: -1) + 1).mod(places.size.coerceAtLeast(1))
         viewModel.select(next.takeIf { it in places.indices } ?: return)
         // the place that is read out is the spot's
-        currentPlace?.let { cross.goTo(it.toScreen(places[next])) }
+        currentPlace?.toScreen(places[next])?.let(cross::goTo)
     }
     val help = stringResource(if (isEye) R.string.retouch_tap_eye else R.string.retouch_tap)
     val state = retouch.selected?.let { stringResource(R.string.retouch_selected, it + 1, count) }
@@ -140,7 +140,7 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
                         override fun down(at: Offset) {
                             val placeThen = placeThen
                             if (placeThen == null || !now().placed) return
-                            val source = spot?.source?.let { placeThen.toScreen(PhotoPoint(spot.points[0].x + it.x, spot.points[0].y + it.y)) - at }
+                            val source = spot?.sourcePoint?.let(placeThen::toScreen)?.let { it - at }
                             // the two can be so close that a finger is on both
                             val isNearer = source != null && placeThen.distance(spot.points, at) > source.getDistance()
                             if (isNearer && source.getDistance() <= maxOf(spot.size.toFloat() * placeThen.scale, reach)) held = source
@@ -163,7 +163,7 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
                                 painting = true
                                 // closer together they would only make the outline slower
                                 val least = maxOf(now().brush.size.toFloat() * placeThen.scale / 4, viewConfiguration.touchSlop / 4)
-                                if ((placeThen.toScreen(stroke.last()) - to).getDistance() >= least) stroke = stroke + placeThen.toPhoto(to)
+                                if (placeThen.distance(listOf(stroke.last()), to) >= least) stroke = stroke + placeThen.toPhoto(to)
                             }
                         }
 
@@ -182,12 +182,10 @@ fun RetouchCanvas(retouch: Retouch, size: PhotoSize, zoom: PhotoZoom, viewModel:
         if (isEye) all(eyes) else all(spots)
         retouch.eye?.let { seen(place.onScreen(ring(it, size)), strong = true) }
         retouch.spot?.let { spot ->
-            val target = place.toScreen(spot.points[0])
-            val radius = (spot.size * place.scale).toFloat()
-            spot.source?.let {
-                val source = place.toScreen(PhotoPoint(spot.points[0].x + it.x, spot.points[0].y + it.y))
-                seen(Path().apply { addOval(Rect(source, radius)) }, strong = true, dashed = true)
-                arrow(source, target, radius)
+            spot.sourcePoint?.let { point ->
+                seen(place.onScreen(outline(listOf(point), spot.size, size)), strong = true, dashed = true)
+                val (source, target) = place.toScreen(point) to place.toScreen(spot.points[0])
+                if (source != null && target != null) arrow(source, target, (spot.size * place.scale).toFloat())
             }
             seen(place.onScreen(outline(spot.points, spot.size, size)), strong = true)
         }

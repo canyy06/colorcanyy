@@ -706,9 +706,8 @@ class EditorViewModel(
 
     /** In the middle of [seen], the part of the photo that is on the screen. */
     fun addMask(kind: MaskKind, seen: CropRect) {
-        val masks = state.value.masks
         if (!masksRead) return
-        val shape = newShape(kind, masks.crop, size(masks.crop), seen)
+        val shape = newShape(kind, state.value.masks.frame, seen)
         edit(R.string.mask_added, { it.copy(masks = it.masks.plus(shape)) }) {
             it.addMask(photoId, kind, shape)
         }
@@ -718,7 +717,7 @@ class EditorViewModel(
     fun addMaskPart(op: MaskOp, kind: MaskKind, seen: CropRect) {
         val masks = state.value.masks
         val mask = masks.mask?.takeIf { masksRead } ?: return
-        val shape = newShape(kind, masks.crop, size(masks.crop), seen)
+        val shape = newShape(kind, masks.frame, seen)
         edit(R.string.mask_part_added, { it.copy(masks = it.masks.plus(MaskPart(shape, op))) }) {
             it.addPart(photoId, mask.id, mask.parts.size, op, kind, shape)
         }

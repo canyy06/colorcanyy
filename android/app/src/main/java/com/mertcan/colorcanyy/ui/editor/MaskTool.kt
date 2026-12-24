@@ -43,7 +43,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.key.Key
@@ -79,7 +78,6 @@ import com.mertcan.colorcanyy.ui.Note
 import com.mertcan.colorcanyy.ui.SwitchRow
 import com.mertcan.colorcanyy.ui.focusRing
 import com.mertcan.colorcanyy.ui.theme.Spacing
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @get:StringRes
@@ -233,22 +231,23 @@ private val Beside = 40.dp
 
 /** Beside a side that is on the screen, if there is one, and always the same as long as it is. */
 private fun RadialGradient.turnSide(place: PhotoPlace, distance: Float, size: PhotoSize, screen: Rect) =
-    (0..3).firstOrNull { screen.contains(place.onScreen(turnHandle(it, distance, size))) } ?: 0
+    (0..3).firstOrNull { side -> place.onScreen(turnHandle(side, distance, size))?.let(screen::contains) == true } ?: 0
 
 /** The shape of the selected mask on the photo, to be changed there. */
 @Composable
-fun MaskCanvas(masks: Masks, size: PhotoSize, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier = Modifier) =
+fun MaskCanvas(masks: Masks, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier = Modifier) =
     when (val shape = masks.shape) {
-        is Painted -> BrushCanvas(masks, shape, size, zoom, viewModel, modifier)
-        is LinearGradient, is RadialGradient -> HandleCanvas(masks, shape, size, zoom, viewModel, modifier)
+        is Painted -> BrushCanvas(masks, shape, zoom, viewModel, modifier)
+        is LinearGradient, is RadialGradient -> HandleCanvas(masks, shape, zoom, viewModel, modifier)
         is OtherShape, null -> Unit
     }
 
 /** One finger moves it or what it holds of it; for a keyboard and a screen reader there are steps. */
 @Composable
-private fun HandleCanvas(masks: Masks, shape: MaskShape, size: PhotoSize, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier) {
+private fun HandleCanvas(masks: Masks, shape: MaskShape, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier) {
     val area = zoom.area
-    val place = remember(area, zoom.now, masks.crop, size) { area?.let { PhotoPlace(it.place(zoom.now), masks.crop, size, it.screen) } }
+    val size = masks.frame.size
+    val place = remember(area, zoom.now, masks.frame) { area?.let { PhotoPlace(it.place(zoom.now), masks.frame, it.screen) } }
     /** For a finger or a key, which can be faster than what it did is shown. */
     fun now() = viewModel.state.value.masks
     val currentPlace by rememberUpdatedState(place)
@@ -267,27 +266,28 @@ private fun HandleCanvas(masks: Masks, shape: MaskShape, size: PhotoSize, zoom: 
         val shape = now().shape ?: return false
         return to(shape)?.takeIf { it != shape }?.let(viewModel::moveShape) == true
     }
-    /** To a side of the screen, whichever way the photo lies on it. */
+    /** What a [step] on the screen is on the photo, whichever way that lies there, at the middle of the shape. */
+    fun MaskShape.way(place: PhotoPlace, step: Offset) = (place.onScreen(middle(currentSize)) ?: Offset.Zero).let { place.measured(it + step) - place.measured(it) }
+    /** To a side of the screen. */
     fun move(x: Int, y: Int, by: Float) = change { shape ->
         val place = currentPlace ?: return@change null
-        val step = Offset(x.toFloat(), y.toFloat()) * (by * place.scale / currentZoom.now.scale)
-        shape.shifted(place.measured(step) - place.measured(Offset.Zero), currentSize)
+        shape.shifted(shape.way(place, Offset(x.toFloat(), y.toFloat()) * (by * place.scale / currentZoom.now.scale)), currentSize)
     }
     /** False where its middle is at the edge of the photo already. */
     fun step(x: Int, y: Int): Boolean {
         val (shape, place) = (now().shape ?: return true) to (currentPlace ?: return true)
-        val further = shape.shifted(place.measured(Offset(x.toFloat(), y.toFloat())) - place.measured(Offset.Zero), currentSize)
+        val further = shape.shifted(shape.way(place, Offset(x.toFloat(), y.toFloat())), currentSize)
         if ((further.middle(currentSize) - shape.middle(currentSize)).getDistance() < 1e-6f) return false
         move(x, y, 0.01f)
         return true
     }
     fun resize(by: Float) = change { it.resized(by, currentSize) }
-    fun turn(degrees: Float) = change { it.turned(if (now().crop.mirrored) -degrees else degrees, currentSize) }
+    fun turn(degrees: Float) = change { it.turned(if (now().frame.crop.mirrored) -degrees else degrees, currentSize) }
 
     val help = shape.kind?.let { stringResource(it.help) }.orEmpty()
-    val middle = masks.crop.run { size.point(shape.middle(size)).let { onShown(it.x, it.y, size) } }
-    val turn = (shape.turn(size) + masks.crop.angle).withinHalfTurn() * if (masks.crop.mirrored) -1 else 1
-    val state = stringResource(R.string.point_state, (middle.first * 100).roundToInt(), (middle.second * 100).roundToInt()) + ". " +
+    val middle = masks.frame.onShown(size.point(shape.middle(size)))?.let { stringResource(R.string.point_state, (it.x * 100).roundToInt(), (it.y * 100).roundToInt()) + ". " }
+    val turn = (shape.turn(size) + masks.frame.crop.angle).withinHalfTurn() * if (masks.frame.crop.mirrored) -1 else 1
+    val state = middle.orEmpty() +
         stringResource(R.string.mask_shape_state, (shape.extent(size) * 100).roundToInt(), turn.roundToInt())
     val actions = listOf<Pair<Int, () -> Boolean>>(
         R.string.crop_move_left to { move(-1, 0, 0.05f) },
@@ -348,13 +348,14 @@ private fun HandleCanvas(masks: Masks, shape: MaskShape, size: PhotoSize, zoom: 
                             val placeThen = placeThen
                             if (placeThen == null || shape == null || !now().placed) return
                             val turnedBy = (shape as? RadialGradient)?.run {
-                                side = turnSide(placeThen, beside / placeThen.scale, currentSize, currentScreen)
-                                turnHandle(side, beside / placeThen.scale, currentSize)
+                                val beside = beside / placeThen.scale
+                                side = turnSide(placeThen, beside, currentSize, currentScreen)
+                                turnHandle(side, beside, currentSize)
                             }
                             // in the middle it is held as a whole, also where the points of a small or soft one are close to that
-                            val middle = if (shape is RadialGradient) (placeThen.toScreen(shape.center) - at).getDistance() else Float.MAX_VALUE
-                            val near = shape.handles(currentSize, turnedBy).withIndex().minByOrNull { it.value.distance(at, placeThen) }
-                                ?.takeIf { it.value.distance(at, placeThen).run { this <= reach && this < middle } }
+                            val middle = if (shape is RadialGradient) placeThen.distance(listOf(shape.center), at) else Float.MAX_VALUE
+                            val near = shape.handles(currentSize, turnedBy).withIndex().minByOrNull { it.value.distance(at, placeThen, currentSize) }
+                                ?.takeIf { it.value.distance(at, placeThen, currentSize).run { this <= reach && this < middle } }
                             held = near?.index
                             moved = near?.value?.moved ?: { shape.shifted(it, currentSize) }
                         }
@@ -379,19 +380,14 @@ private fun HandleCanvas(masks: Masks, shape: MaskShape, size: PhotoSize, zoom: 
     ) {
         if (place == null || !masks.placed) return@Canvas
         val turnedBy = (shape as? RadialGradient)?.run {
-            turnHandle(if (held == TURN_HANDLE) side else turnSide(place, beside / place.scale, size, currentScreen), beside / place.scale, size)
+            val beside = beside / place.scale
+            turnHandle(if (held == TURN_HANDLE) side else turnSide(place, beside, size, currentScreen), beside, size)
         }
         val handles = shape.handles(size, turnedBy)
         clipRect(place.place.left, place.place.top, place.place.right, place.place.bottom) {
             handles.forEachIndexed { index, handle ->
-                val along = handle.along ?: return@forEachIndexed
-                // longer than any photo
-                val (from, to) = place.cut(place.onScreen(handle.at - along * 4f), place.onScreen(handle.at + along * 4f)) ?: return@forEachIndexed
-                val line = Path().apply {
-                    moveTo(from.x, from.y)
-                    lineTo(to.x, to.y)
-                }
-                seen(line, strong = index == 0, dashed = index == handles.lastIndex)
+                val line = handle.line(size) ?: return@forEachIndexed
+                seen(place.onScreen(line), strong = index == 0, dashed = index == handles.lastIndex)
             }
             if (shape is RadialGradient) {
                 val full = 1 - shape.feather / 100
@@ -400,16 +396,14 @@ private fun HandleCanvas(masks: Masks, shape: MaskShape, size: PhotoSize, zoom: 
                 seen(ring(1.0), strong = true)
             }
         }
-        handles.forEachIndexed { index, handle -> dot(place.onScreen(handle.at), held == index) }
+        handles.forEachIndexed { index, handle -> place.onScreen(handle.at)?.let { dot(it, held == index) } }
     }
 }
 
-private fun MaskHandle.distance(finger: Offset, place: PhotoPlace): Float {
-    val at = place.onScreen(at)
-    if (along == null) return (finger - at).getDistance()
-    val way = place.onScreen(this.at + along) - at
-    return abs((finger - at).run { x * way.y - y * way.x }) / way.getDistance()
-}
+/** Longer than any photo. Null when it can only be held at one place. */
+private fun MaskHandle.line(size: PhotoSize) = along?.let { listOf(size.point(at - it * 4f), size.point(at + it * 4f)) }
+
+private fun MaskHandle.distance(finger: Offset, place: PhotoPlace, size: PhotoSize) = place.distance(line(size) ?: listOf(size.point(at)), finger)
 
 private fun DrawScope.dot(at: Offset, held: Boolean) {
     val radius = (if (held) 10.dp else 6.dp).toPx()

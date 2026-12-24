@@ -1,6 +1,8 @@
 package com.mertcan.colorcanyy.data
 
 import com.mertcan.colorcanyy.engine.EditorInterface
+import com.mertcan.colorcanyy.engine.PointSpace
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import org.json.JSONArray
@@ -107,8 +109,8 @@ private fun MaskShape.with(values: Map<String, Double>): MaskShape = if (this is
 /** The masks of a photo and what the Mask tool is at. */
 data class Masks(
     val all: List<Mask> = emptyList(),
-    val crop: Crop = Crop(),
-    /** False until the photo on the screen has this crop. */
+    val frame: PhotoFrame = PhotoFrame(),
+    /** False until the photo on the screen has this [frame]. */
     val placed: Boolean = false,
     /** The [Mask.id] that was chosen last. It can be gone, as after an undo. */
     val chosen: Long? = null,
@@ -181,17 +183,17 @@ data class Masks(
     }
 
     /** As the engine has it now. */
-    fun reloaded(engine: Masks) = copy(all = engine.all, crop = engine.crop, placed = placed && crop == engine.crop).let {
+    fun reloaded(engine: Masks) = copy(all = engine.all, frame = engine.frame, placed = placed && frame == engine.frame).let {
         // the switch goes where nothing is left to erase, and is not on when it comes back
         it.copy(erasing = it.erases && it.mask?.id == mask?.id && it.partIndex == partIndex)
     }
 }
 
-/** A new one in the middle of [seen], the part of the cropped photo that is on the screen. */
-fun newShape(kind: MaskKind, crop: Crop, size: PhotoSize, seen: CropRect): MaskShape {
-    fun at(x: Double, y: Double) = crop.onPhoto(seen.left + x * seen.width, seen.top + y * seen.height, size).let { (x, y) -> PhotoPoint(x, y) }
-    val long = max(size.width, size.height)
-    val (wide, high) = seen.width * crop.rect.width * size.width / long to seen.height * crop.rect.height * size.height / long
+/** A new one in the middle of [seen], the part of the photo that is on the screen. */
+fun newShape(kind: MaskKind, frame: PhotoFrame, seen: CropRect): MaskShape {
+    fun at(x: Double, y: Double) = frame.onPhoto(seen.left + x * seen.width, seen.top + y * seen.height)
+    fun distance(from: PhotoPoint, to: PhotoPoint) = frame.size.run { hypot((to.x - from.x) * width, (to.y - from.y) * height) / max(width, height) }
+    val (wide, high) = distance(at(0.0, 0.5), at(1.0, 0.5)) to distance(at(0.5, 0.0), at(0.5, 1.0))
     // on a small piece of the photo it is still so large that it can be held and changed
     val least = 0.012
     return when (kind) {
@@ -202,7 +204,7 @@ fun newShape(kind: MaskKind, crop: Crop, size: PhotoSize, seen: CropRect): MaskS
         MaskKind.Radial -> RadialGradient(
             at(0.5, 0.5), max(0.23 * wide, least), max(0.23 * high, least),
             // upright on the screen
-            angle = -crop.angle, feather = Feather.default,
+            angle = -frame.crop.angle, feather = Feather.default,
         )
     }
 }
@@ -220,7 +222,7 @@ fun EditorInterface.masks(photoId: ULong): Masks {
             Adjustments.associate { it.id to adjust.getDouble(it.id.removePrefix(MASK_PREFIX)) }.filterValues { it != 0.0 },
         )
     }
-    return Masks(masks, crop(photoId))
+    return Masks(masks, frame(photoId, PointSpace.MASK))
 }
 
 private fun JSONObject.maskShape(): MaskShape = when (val kind = MaskKind.entries.firstOrNull { it.id == getString("kind") }) {

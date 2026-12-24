@@ -1,6 +1,7 @@
 package com.mertcan.colorcanyy.data
 
 import com.mertcan.colorcanyy.engine.EditorInterface
+import com.mertcan.colorcanyy.engine.PointSpace
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.sqrt
@@ -23,7 +24,10 @@ data class Spot(
     val opacity: Double,
     /** From the first point to where the repair is taken from. Null until the engine has found a place. */
     val source: PhotoPoint? = null,
-)
+) {
+    /** That place. */
+    val sourcePoint get() = source?.run { PhotoPoint(points[0].x + x, points[0].y + y) }
+}
 
 data class RedEye(val center: PhotoPoint, val rx: Double, val ry: Double, val pupil: Double = 50.0, val darken: Double = 50.0, val pet: Boolean = false)
 
@@ -69,8 +73,8 @@ fun interface LocalEdit {
 data class Retouch(
     val spots: List<Spot> = emptyList(),
     val eyes: List<RedEye> = emptyList(),
-    val crop: Crop = Crop(),
-    /** False until the photo on the screen has this crop. */
+    val frame: PhotoFrame = PhotoFrame(),
+    /** False until the photo on the screen has this [frame]. */
     val placed: Boolean = false,
     val mode: RetouchMode = RetouchMode.Remove,
     val brush: Brush = Brush(),
@@ -119,7 +123,7 @@ data class Retouch(
             eye != null -> engine.eyes.getOrNull(selected!!)?.let { it.center.isAt(eye!!.center) }
             else -> null
         }
-        val next = copy(spots = engine.spots, eyes = engine.eyes, crop = engine.crop, placed = placed && crop == engine.crop, selected = selected?.takeIf { stays == true })
+        val next = copy(spots = engine.spots, eyes = engine.eyes, frame = engine.frame, placed = placed && frame == engine.frame, selected = selected?.takeIf { stays == true })
         // an undo can have given it back the mode it had
         return next.spot?.let { next.copy(mode = it.mode) } ?: next
     }
@@ -166,7 +170,7 @@ fun EditorInterface.retouch(photoId: ULong): Retouch {
     val eyes = settings.getJSONArray("red_eye").objects().map {
         RedEye(it.point("center")!!, it.getDouble("rx"), it.getDouble("ry"), it.getDouble("pupil_size"), it.getDouble("darken"), it.getBoolean("pet"))
     }
-    return Retouch(spots, eyes, crop(photoId))
+    return Retouch(spots, eyes, frame(photoId, PointSpace.RETOUCH))
 }
 
 fun JSONArray.objects() = (0 until length()).map(::getJSONObject)

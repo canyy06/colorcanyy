@@ -26,6 +26,7 @@ import com.mertcan.colorcanyy.data.MaskKind
 import com.mertcan.colorcanyy.data.MaskOp
 import com.mertcan.colorcanyy.data.MaskShape
 import com.mertcan.colorcanyy.data.Painted
+import com.mertcan.colorcanyy.data.PhotoFrame
 import com.mertcan.colorcanyy.data.PhotoPoint
 import com.mertcan.colorcanyy.data.PhotoSize
 import com.mertcan.colorcanyy.data.RadialGradient
@@ -37,6 +38,8 @@ import com.mertcan.colorcanyy.data.newShape
 import com.mertcan.colorcanyy.data.rotate
 import com.mertcan.colorcanyy.data.setCrop
 import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.engine.ImagePoint
+import com.mertcan.colorcanyy.engine.PointSpace
 import com.mertcan.colorcanyy.ui.editor.EditorScreen
 import com.mertcan.colorcanyy.ui.editor.FEATHER_HANDLE
 import com.mertcan.colorcanyy.ui.editor.PhotoPlace
@@ -111,8 +114,8 @@ class MaskTest : EditorOnScreen() {
     /** On the screen, where this point of the whole photo shows. */
     private fun onScreen(point: PhotoPoint, help: String): PointF {
         val photo = photoIn(help)
-        val (x, y) = masks.crop.onShown(point.x, point.y, viewModel.size(masks.crop))
-        return PointF(photo.left + x.toFloat() * photo.width(), photo.top + y.toFloat() * photo.height())
+        val at = masks.frame.onShown(point)!!
+        return PointF(photo.left + at.x.toFloat() * photo.width(), photo.top + at.y.toFloat() * photo.height())
     }
 
     private fun drag(from: PointF, dx: Float, dy: Float) = Screen.Finger(from.x, from.y).apply { move(dx, dy) }.lift()
@@ -235,11 +238,11 @@ class MaskTest : EditorOnScreen() {
     /** On the screen, in the order of its handles, the one that turns it last. */
     private fun radialHandles(): List<PointF> {
         val density = context.resources.displayMetrics.density
-        val size = viewModel.size(masks.crop)
-        val place = photoIn(radialHelp).let { PhotoPlace(Rect(it.left, it.top, it.right, it.bottom), masks.crop, size, Size(it.width(), it.height())) }
+        val size = masks.frame.size
+        val place = photoIn(radialHelp).let { PhotoPlace(Rect(it.left, it.top, it.right, it.bottom), masks.frame, Size(it.width(), it.height())) }
         val shape = shape<RadialGradient>()
         // all of the photo is on the screen, and with it this side
-        return shape.handles(size, shape.turnHandle(0, 40 * density / place.scale, size)).map { handle -> place.onScreen(handle.at).let { PointF(it.x, it.y) } }
+        return shape.handles(size, shape.turnHandle(0, 40 * density / place.scale, size)).map { handle -> place.onScreen(handle.at)!!.let { PointF(it.x, it.y) } }
     }
 
     @Test
@@ -725,7 +728,7 @@ class MaskTest : EditorOnScreen() {
     fun aNewOneOnASmallPieceOfThePhotoIsNotTooSmall() {
         val (crop, seen) = Crop(CropRect(0.35, 0.35, 0.65, 0.65)) to CropRect(0.4375, 0.4375, 0.5625, 0.5625)
         for (kind in listOf(MaskKind.Linear, MaskKind.Radial)) for (size in listOf(PhotoSize(4000.0, 3000.0), PhotoSize(1000.0, 4000.0))) {
-            val shape = newShape(kind, crop, size, seen)
+            val shape = newShape(kind, PhotoFrame(crop, size), seen)
             assertNotNull("$shape", shape.resized(1.05f, size))
             assertNotNull("$shape", shape.turned(3f, size))
         }
@@ -807,6 +810,25 @@ class MaskTest : EditorOnScreen() {
         for ((dab, end) in listOf(first to stroke.points.first(), last to stroke.points.last())) {
             assertEquals("${stroke.points}", dab.points[0].x, end.x, 0.01)
             assertEquals("${stroke.points}", dab.points[0].y, end.y, 0.01)
+        }
+    }
+
+    /** The correction of its lens moves the photo: under the finger is another place of the one the engine paints on. */
+    @Test
+    fun aStrokeStaysUnderTheFingerOnABentPhoto() {
+        openRaw(Section.MaskShape, dng(WIDTH, HEIGHT, bend = -0.12))
+        add("Brush")
+        assertTrue("nothing is bent", masks.frame.isBent)
+        val photo = photoIn(brushHelp)
+        fun at(x: Float, y: Float) = PointF(photo.left + photo.width() * x, photo.top + photo.height() * y)
+        val (from, to) = (0.1f to 0.15f) to (0.85f to 0.2f)
+        drag(at(from.first, from.second), photo.width() * (to.first - from.first), photo.height() * (to.second - from.second))
+        awaitSteps(2)
+        val points = strokes().single().points
+        val shown = engine.toScreen(id, listOf(points.first(), points.last()).map { ImagePoint(it.x, it.y) }, PointSpace.MASK)
+        for ((finger, end) in listOf(from, to).zip(shown)) {
+            assertEquals("$shown", finger.first.toDouble(), end!!.x, 0.005)
+            assertEquals("$shown", finger.second.toDouble(), end.y, 0.005)
         }
     }
 

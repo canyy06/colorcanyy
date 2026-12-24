@@ -29,15 +29,15 @@ import com.mertcan.colorcanyy.data.BrushStroke
 import com.mertcan.colorcanyy.data.Masks
 import com.mertcan.colorcanyy.data.Painted
 import com.mertcan.colorcanyy.data.PhotoPoint
-import com.mertcan.colorcanyy.data.PhotoSize
 import java.util.IdentityHashMap
 import kotlin.math.roundToLong
 
 /** What was painted for a mask. One finger paints on it or erases; for a keyboard and a screen reader there is a cross that does. */
 @Composable
-fun BrushCanvas(masks: Masks, painted: Painted, size: PhotoSize, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier = Modifier) {
+fun BrushCanvas(masks: Masks, painted: Painted, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier = Modifier) {
     val area = zoom.area
-    val place = remember(area, zoom.now, masks.crop, size) { area?.let { PhotoPlace(it.place(zoom.now), masks.crop, size, it.screen) } }
+    val size = masks.frame.size
+    val place = remember(area, zoom.now, masks.frame) { area?.let { PhotoPlace(it.place(zoom.now), masks.frame, it.screen) } }
     fun now() = viewModel.state.value.masks
     val currentPlace by rememberUpdatedState(place)
     val currentZoom by rememberUpdatedState(zoom)
@@ -125,9 +125,9 @@ fun BrushCanvas(masks: Masks, painted: Painted, size: PhotoSize, zoom: PhotoZoom
         if (place == null || !masks.placed) return@Canvas
         clipRect(place.place.left, place.place.top, place.place.right, place.place.bottom) {
             outline(
-                paths.map { (stroke, path) ->
+                paths.mapNotNull { (stroke, path) ->
                     val radius = stroke.size.toFloat() * place.scale
-                    if (stroke.points.size == 1) Line(null, place.toScreen(stroke.points[0]), radius, stroke.erase)
+                    if (stroke.points.size == 1) place.toScreen(stroke.points[0])?.let { Line(null, it, radius, stroke.erase) }
                     else Line(place.onScreen(path, stroke.points, radius), Offset.Zero, radius, stroke.erase)
                 },
             )

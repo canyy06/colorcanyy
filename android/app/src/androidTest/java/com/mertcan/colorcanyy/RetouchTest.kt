@@ -33,6 +33,8 @@ import com.mertcan.colorcanyy.data.rotate
 import com.mertcan.colorcanyy.data.setCrop
 import com.mertcan.colorcanyy.data.sizeOf
 import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.engine.ImagePoint
+import com.mertcan.colorcanyy.engine.PointSpace
 import com.mertcan.colorcanyy.ui.editor.Section
 import java.util.concurrent.CountDownLatch
 import kotlin.math.hypot
@@ -251,6 +253,33 @@ class RetouchTest : EditorOnScreen() {
         assertTrue("the photo is closer: $there", there.x - 0.5 < 0.125)
         assertEquals(there.x, source.x, 0.01)
         assertEquals(there.y, source.y, 0.01)
+    }
+
+    /** The correction of its lens moves and enlarges the photo: under the finger is another place of the one the engine repairs. */
+    @Test
+    fun aSpotAndItsSourceStayUnderTheFingerOnABentPhoto() {
+        openRaw(Section.Retouch, dng(900, 600, bend = 0.1))
+        awaitPlaced()
+        Screen.awaitStill()
+        val area = canvas().bounds
+        val photo = placeOf(area).translate(area.left.toFloat(), area.top.toFloat())
+        fun at(x: Float, y: Float) = PointF(photo.left + photo.width * x, photo.top + photo.height * y)
+        fun shown(point: PhotoPoint) = engine.toScreen(id, listOf(ImagePoint(point.x, point.y)), PointSpace.RETOUCH).single()!!
+        assertTrue("nothing is moved", engine.toPhoto(id, listOf(ImagePoint(0.1, 0.2)), PointSpace.RETOUCH).single().x > 0.11)
+        instrumentation.runOnMainSync { viewModel.setRetouchMode(RetouchMode.Clone) }
+        tap(at(0.1f, 0.2f))
+        val target = awaitSpots(1).single().points[0]
+        assertEquals(0.1, shown(target).x, 0.005)
+        assertEquals(0.2, shown(target).y, 0.005)
+
+        val source = shown(awaitSpots(1).single().sourcePoint!!)
+        at(source.x.toFloat(), source.y.toFloat()).let { from ->
+            at(0.88f, 0.8f).let { to -> Screen.Finger(from.x, from.y).apply { move(to.x - from.x, to.y - from.y) }.lift() }
+        }
+        Screen.awaitThat("a step") { true.takeIf { steps() == 2 } }
+        val moved = shown(awaitSpots(1).single().sourcePoint!!)
+        assertEquals("$moved", 0.88, moved.x, 0.005)
+        assertEquals("$moved", 0.8, moved.y, 0.005)
     }
 
     @Test

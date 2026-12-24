@@ -2,6 +2,7 @@ package com.mertcan.colorcanyy.ui.editor
 
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.PathMeasure
 import android.graphics.RectF
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -21,31 +22,32 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.unit.dp
-import com.mertcan.colorcanyy.data.Crop
+import com.mertcan.colorcanyy.data.PhotoFrame
 import com.mertcan.colorcanyy.data.PhotoPoint
 import com.mertcan.colorcanyy.data.PhotoSize
+import kotlin.math.ceil
 import kotlin.math.max
 
 /** Lengths on the photo are parts of its longer side. A [Path] on it has so many units for that, or its curves would be coarse. */
 private const val UNITS = 2000
 
-/** Where the whole photo is on the [screen], of which the cropped one lies at [place]: turned, mirrored and larger than that. */
-class PhotoPlace(val place: Rect, private val crop: Crop, private val size: PhotoSize, private val screen: Size) {
+/** On a photo that a lens has bent a line is made of pieces of this length. */
+private const val PIECE = 0.02f
+
+/** Where the whole photo is on the [screen], of which the shown one lies at [place]: turned, mirrored and larger than that. */
+class PhotoPlace(val place: Rect, private val frame: PhotoFrame, private val screen: Size) {
+    private val size = frame.size
     private val long = max(size.width, size.height)
 
     /** The longer side of the whole photo in pixels of the screen. */
-    val scale = (place.width / (crop.rect.width * size.width) * long).toFloat()
+    val scale = (place.width / (frame.crop.rect.width * size.width) * long).toFloat()
 
-    fun toScreen(point: PhotoPoint): Offset {
-        val (x, y) = crop.onShown(point.x, point.y, size)
-        return Offset(place.left + x.toFloat() * place.width, place.top + y.toFloat() * place.height)
-    }
+    /** Null where the photo has no place for it, see [PhotoFrame.onShown]. */
+    fun toScreen(point: PhotoPoint): Offset? =
+        frame.onShown(point)?.run { Offset(place.left + x.toFloat() * place.width, place.top + y.toFloat() * place.height) }
 
     /** Not only on the photo. */
-    fun beside(at: Offset): PhotoPoint {
-        val (x, y) = crop.onPhoto((at.x - place.left).toDouble() / place.width, (at.y - place.top).toDouble() / place.height, size)
-        return PhotoPoint(x, y)
-    }
+    fun beside(at: Offset): PhotoPoint = frame.onPhoto((at.x - place.left).toDouble() / place.width, (at.y - place.top).toDouble() / place.height)
 
     fun toPhoto(at: Offset) = beside(at).run { PhotoPoint(x.coerceIn(0.0, 1.0), y.coerceIn(0.0, 1.0)) }
 
@@ -54,26 +56,58 @@ class PhotoPlace(val place: Rect, private val crop: Crop, private val size: Phot
 
     /** From [at] to the line through these [points], which can be far from each other. */
     fun distance(points: List<PhotoPoint>, at: Offset): Float {
-        val line = points.map(::toScreen)
+        val line = through(points)
         return line.zipWithNext { from, to ->
+            if (from == null || to == null) return@zipWithNext Float.MAX_VALUE
             val way = to - from
             val along = if (way == Offset.Zero) 0f else ((at - from).run { x * way.x + y * way.y } / way.getDistanceSquared()).coerceIn(0f, 1f)
             (from + way * along - at).getDistance()
-        }.minOrNull() ?: (line[0] - at).getDistance()
+        }.minOrNull() ?: line[0]?.let { (it - at).getDistance() } ?: Float.MAX_VALUE
     }
 
     /** In the measure of [handles], also beside the photo. */
     fun measured(at: Offset) = size.measure(beside(at))
     fun onScreen(measured: Offset) = toScreen(size.point(measured))
 
-    /** From the units of a path on the photo. */
-    private val matrix = Matrix().apply {
-        val (origin, right, below) = listOf(0.0 to 0.0, 1.0 to 0.0, 0.0 to 1.0).map { (x, y) -> toScreen(PhotoPoint(x, y)) }
-        val (width, height) = (size.width / long * UNITS).toFloat() to (size.height / long * UNITS).toFloat()
-        setPolyToPoly(floatArrayOf(0f, 0f, width, 0f, 0f, height), 0, floatArrayOf(origin.x, origin.y, right.x, right.y, below.x, below.y), 0, 3)
+    /** What a line through the [points] goes through on the screen; null where that has no place for it. */
+    private fun through(points: List<PhotoPoint>): List<Offset?> {
+        if (!frame.isBent) return points.map(::toScreen)
+        return points.zipWithNext().flatMap { (from, to) ->
+            val (start, way) = size.measure(from).let { it to size.measure(to) - it }
+            val pieces = ceil(way.getDistance() / PIECE).toInt().coerceAtLeast(1)
+            (0 until pieces).map { onScreen(start + way * (it.toFloat() / pieces)) }
+        } + toScreen(points.last())
     }
 
-    private fun transformed(path: Path) = android.graphics.Path().also { path.asAndroidPath().transform(matrix, it) }
+    /** From the units of a path on the photo; null when no matrix can do that. */
+    private val matrix = if (frame.isBent) {
+        null
+    } else {
+        val corners = listOf(PhotoPoint(0.0, 0.0), PhotoPoint(1.0, 0.0), PhotoPoint(0.0, 1.0)).mapNotNull(::toScreen).flatMap { listOf(it.x, it.y) }
+        val (width, height) = (size.width / long * UNITS).toFloat() to (size.height / long * UNITS).toFloat()
+        Matrix().apply { setPolyToPoly(floatArrayOf(0f, 0f, width, 0f, 0f, height), 0, corners.toFloatArray(), 0, 3) }
+    }
+
+    private fun transformed(path: Path) = android.graphics.Path().also { if (matrix == null) bent(path, it) else path.asAndroidPath().transform(matrix, it) }
+
+    /** Each point of the [path] goes to its own place. */
+    private fun bent(path: Path, to: android.graphics.Path) {
+        val contour = PathMeasure(path.asAndroidPath(), false)
+        val at = FloatArray(2)
+        do {
+            val pieces = ceil(contour.length / (PIECE * UNITS)).toInt().coerceIn(48, 2000)
+            var drawing = false
+            for (piece in 0..pieces) {
+                val point = if (contour.getPosTan(contour.length * piece / pieces, at, null)) onScreen(Offset(at[0], at[1]) / UNITS.toFloat()) else null
+                when {
+                    point == null -> {}
+                    drawing -> to.lineTo(point.x, point.y)
+                    else -> to.moveTo(point.x, point.y)
+                }
+                drawing = point != null
+            }
+        } while (contour.nextContour())
+    }
 
     // when the photo is close, a line across it is many times as long as the screen, and some phones do not draw such a one at all
     private fun android.graphics.Path.isTooLarge() = RectF().also { computeBounds(it, true) }.run { max(width(), height()) > 2 * screen.maxDimension }
@@ -84,13 +118,21 @@ class PhotoPlace(val place: Rect, private val crop: Crop, private val size: Phot
         if (isTooLarge()) op(android.graphics.Path().apply { addRect(near.left, near.top, near.right, near.bottom, android.graphics.Path.Direction.CW) }, android.graphics.Path.Op.INTERSECT)
     }.asComposePath()
 
-    /** The [line] through these [points], to be drawn with this [radius]. Without what is far from the screen, when it is long. */
-    fun onScreen(line: Path, points: List<PhotoPoint>, radius: Float): Path {
-        val all = transformed(line)
-        if (!all.isTooLarge()) return all.asComposePath()
+    /**
+     * The [line] through these [points] of a brush, to be drawn with this [radius]. Without what is far from the screen, when it is long.
+     * From one point to the next the engine paints straight on the screen, also on a bent photo, and leaves out those that have no place.
+     */
+    fun onScreen(line: Path, points: List<PhotoPoint>, radius: Float): Path =
+        (if (frame.isBent) null else transformed(line).takeUnless { it.isTooLarge() })?.asComposePath() ?: near(points.mapNotNull(::toScreen), radius)
+
+    /** The line through these [points] of the photo, as far as it is on the screen or not far from it. */
+    fun onScreen(points: List<PhotoPoint>): Path = near(through(points))
+
+    private fun near(line: List<Offset?>, radius: Float = 0f): Path {
         val path = Path()
         var last: Offset? = null
-        for ((from, to) in points.map(::toScreen).zipWithNext()) {
+        for ((from, to) in line.zipWithNext()) {
+            if (from == null || to == null) continue
             val (start, end) = cut(from, to, radius) ?: continue
             if (start != last) path.moveTo(start.x, start.y)
             path.lineTo(end.x, end.y)
@@ -99,8 +141,7 @@ class PhotoPlace(val place: Rect, private val crop: Crop, private val size: Phot
         return path
     }
 
-    /** What of a line of this [radius] is on the screen or not far from it. */
-    fun cut(from: Offset, to: Offset, radius: Float = 0f): Pair<Offset, Offset>? {
+    private fun cut(from: Offset, to: Offset, radius: Float): Pair<Offset, Offset>? {
         val room = near.inflate(radius)
         val way = to - from
         var (start, end) = 0f to 1f
