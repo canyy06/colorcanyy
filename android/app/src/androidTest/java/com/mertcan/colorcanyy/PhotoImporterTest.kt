@@ -17,6 +17,7 @@ import com.mertcan.colorcanyy.fakeengine.EditorInterface
 import com.mertcan.colorcanyy.fakeengine.ImportResult
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
@@ -49,7 +50,7 @@ class PhotoImporterTest {
     }
 
     private fun importer(write: (File) -> OutputStream = ::FileOutputStream, wrap: (EditorInterface) -> EditorInterface = { it }) =
-        PhotoImporter(context.contentResolver, cache, EditorHost { wrap(Editor.open(dir.path, 0u)) }, write)
+        PhotoImporter(context.contentResolver, cache, EditorHost { wrap(Editor.open(dir.path, 0u)) }, write = write)
 
     private fun photo(name: String, color: Int): Uri {
         val file = File(dir, name)
@@ -61,6 +62,24 @@ class PhotoImporterTest {
     private fun text(name: String) = Uri.fromFile(File(dir, name).apply { writeText("not a photo") })
 
     private fun assertNothingCached() = assertEquals(emptyList<File>(), cache.listFiles().orEmpty().toList())
+
+    /** The photo was read to its end by then: nothing is wrong with the copy. */
+    @Test
+    fun aPhotoWhoseAppFailsToCloseItIsStillAdded() = runBlocking {
+        val host = EditorHost { Editor.open(dir.path, 0u) }
+        for ((color, error) in listOf(Color.RED to IOException("close"), Color.BLUE to IllegalStateException("close"))) {
+            val importer = PhotoImporter(context.contentResolver, cache, host, read = { uri ->
+                object : FilterInputStream(context.contentResolver.openInputStream(uri)) {
+                    override fun close() {
+                        super.close()
+                        throw error
+                    }
+                }
+            })
+            assertEquals(1, importer.import(listOf(photo("$color.png", color))) {}.added)
+        }
+        assertNothingCached()
+    }
 
     @Test
     fun eachPhotoIsReportedAndNoCopyIsLeft() = runBlocking {
