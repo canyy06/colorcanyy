@@ -14,6 +14,7 @@
 
     <string name="select">Select</string>
     <string name="select_end">Cancel selection</string>
+    <string name="select_remove">Remove from selection</string>
     <string name="select_none">Select photos</string>
     <plurals name="select_count">
         <item quantity="one">%1$d selected</item>

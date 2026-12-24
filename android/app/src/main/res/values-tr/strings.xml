@@ -12,6 +12,7 @@
 
     <string name="select">Seç</string>
     <string name="select_end">Seçimi iptal et</string>
+    <string name="select_remove">Seçimden çıkar</string>
     <string name="select_none">Fotoğraf seç</string>
     <plurals name="select_count">
         <item quantity="one">%1$d seçili</item>

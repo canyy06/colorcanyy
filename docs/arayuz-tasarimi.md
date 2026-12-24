@@ -85,6 +85,7 @@ Geçiş kuralları:
 - **Fotoğraf ekle:** sağ altta genişletilmiş FAB, EN "Add photos" / TR "Fotoğraf ekle". Photo Picker yalnızca görsellerle, çoklu seçim.
   İçe aktarma ızgaranın üstünde ince bir ilerleme çubuğuyla gösterilir; bitince snackbar: "3 fotoğraf eklendi".
 - **Seçim modu:** bir fotoğrafa uzun basınca ya da üst çubuktaki "Seç" (EN "Select") düğmesiyle açılır; düğme, kütüphane boşken görünmez.
+  TalkBack seçili fotoğrafta "Seç" yerine EN "Remove from selection" / TR "Seçimden çıkar" der.
   Üst çubuk seçili sayıyı gösterir. Sistemin geri tuşu ve kapatma simgesi seçimi kapatır, uygulamadan çıkmaz. İşlemler: Favori yap/kaldır, Albüme ekle, Ayarları yapıştır
   (pano doluysa), Kütüphaneden kaldır.
   - Kaldırma onay penceresi: EN "Remove 3 photos from ColorCanyy? Their edits are deleted too, and this can't be undone. The originals

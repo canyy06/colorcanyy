@@ -85,6 +85,18 @@ class LibraryScreenTest {
         assertNull(Screen.nodes().flatMap { it.texts }.firstOrNull { it.startsWith("Remove ") })
     }
 
+    @Test
+    fun aSelectedPhotoOffersToLeaveTheSelection() {
+        show()
+        assertEquals("Open", Screen.await("one.png").control().clickLabel)
+        Screen.await("Select").click()
+        Screen.await("Select photos")
+        assertEquals("Select", Screen.await("one.png").control().clickLabel)
+        Screen.await("one.png").click()
+        Screen.await("1 selected")
+        assertEquals("Remove from selection", Screen.await("one.png").control().clickLabel)
+    }
+
     /** Trying again must show, or a second failure looks as if the button did nothing. */
     @Test
     fun aLibraryThatStaysClosedSaysSoEachTime() {
