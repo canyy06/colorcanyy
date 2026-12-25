@@ -46,7 +46,8 @@ sealed interface ExportState {
  * Exports one photo at a time, for the whole app: turning the phone or closing the sheet does not touch a running export.
  *
  * The engine writes into [work], which is emptied after every export. What is shared moves to [shared], the only folder other
- * apps can be let into; it is emptied before the next share. [uriFor] names a file in it for the other app.
+ * apps can be let into; it is emptied before the next share, and when its photo is removed. [uriFor] names a file in it for the
+ * other app.
  */
 class Exporter(
     private val scope: CoroutineScope,
@@ -57,6 +58,9 @@ class Exporter(
     private val shared: File,
     private val uriFor: (File) -> Uri,
 ) {
+    /** Whose photo is in [shared], which also is the lock for both. */
+    private var sharedPhoto: ULong? = null
+
     private val _state = MutableStateFlow<ExportState>(ExportState.Idle)
     val state = _state.asStateFlow()
 
@@ -89,7 +93,7 @@ class Exporter(
             if (!finished) {
                 // the cancel can come after the last check, when everything is done already
                 if (result is ExportResult.Saved) gallery.delete(result.uri)
-                if (result is ExportResult.ReadyToShare) shared.deleteRecursively()
+                if (result is ExportResult.ReadyToShare) synchronized(shared) { emptyShared() }
                 _state.value = ExportState.Idle
             }
         }
@@ -100,6 +104,12 @@ class Exporter(
     fun cancel(photoId: ULong) = _state.update { if (it is ExportState.Running && it.photoId == photoId) ExportState.Cancelling else it }
 
     fun resultShown(result: ExportResult) = _state.update { if (it is ExportState.Done && it.result == result) ExportState.Idle else it }
+
+    /** Photos have left the library: what was shared of them goes too. That of another photo stays, and its export goes on. */
+    fun photosRemoved(ids: Collection<ULong>) {
+        ids.forEach(::cancel) // or it would come back when the export ends
+        synchronized(shared) { if (sharedPhoto in ids) emptyShared() }
+    }
 
     /** The longest edge the memory lets the photo have, with every edit made before this call; null when full size fits. */
     suspend fun maxLongEdge(photoId: ULong): Int? = edits.run { editor.call { it.maxExportLongEdge(photoId) }?.toInt() }
@@ -118,17 +128,25 @@ class Exporter(
         val file = editor.call { it.exportPhoto(photoId, settings, work.path, listener) }
         return when (target) {
             ExportTarget.Gallery -> ExportResult.Saved(gallery.save(File(file.path), file.fileName, file.mimeType, ::proceed), file.mimeType)
-            ExportTarget.Share -> ExportResult.ReadyToShare(share(file), file.mimeType)
+            ExportTarget.Share -> ExportResult.ReadyToShare(share(photoId, file), file.mimeType)
         }
     }
 
-    private fun share(file: ExportedFile): Uri {
+    private fun share(photoId: ULong, file: ExportedFile): Uri {
         if (!enter(ExportStep.PreparingToShare)) throw EditorException.Cancelled("cancelled")
-        shared.deleteRecursively()
-        shared.mkdirs()
         val target = File(shared, file.fileName)
-        if (!File(file.path).renameTo(target)) throw EditorException.Internal("could not move the file")
+        synchronized(shared) {
+            emptyShared()
+            shared.mkdirs()
+            if (!File(file.path).renameTo(target)) throw EditorException.Internal("could not move the file")
+            sharedPhoto = photoId
+        }
         return uriFor(target)
+    }
+
+    private fun emptyShared() {
+        shared.deleteRecursively()
+        sharedPhoto = null
     }
 
     private fun proceed() = _state.value is ExportState.Running

@@ -430,7 +430,8 @@ Düzenle'deki "Dışa aktar" düğmesiyle açılan modal alt sayfa. Değerler he
   this Android version asks for storage access. ColorCanyy uses it only for that." / TR "Bu Android sürümü, fotoğrafları galeriye
   kaydetmek için depolama izni istiyor. ColorCanyy bu izni yalnızca bunun için kullanır."; reddedilirse Bölüm 10'daki mesaj.
 - Paylaş: dosya paylaşım önbellek klasörüne yazılır, FileProvider URI'si ile sistem paylaş menüsü açılır. Android paylaşımın
-  bittiğini bildirmez; geçici dosya bir sonraki paylaşımdan önce ve uygulama açılışında (kütüphane açılırken) silinir.
+  bittiğini bildirmez; geçici dosya bir sonraki paylaşımdan önce, uygulama açılışında (kütüphane açılırken) ve fotoğraf
+  uygulamadan silinince silinir.
 
 ## 6. Ayarlar
 

@@ -712,7 +712,7 @@ geçerlidir (ör. CIE renk eşleme fonksiyonları, CC-BY-4.0) ve metni LightCraf
 
 ### Gizlilik politikası (2026-12-25)
 
-Metin iki dilde: `docs/gizlilik-politikasi.md` ve `docs/privacy-policy.md`. Uygulama, Ayarlar'daki "Gizlilik politikası" satırından
+Metin iki dilde ve aslı bu iki dosyadır: `docs/gizlilik-politikasi.md` ve `docs/privacy-policy.md`. Uygulama, Ayarlar'daki "Gizlilik politikası" satırından
 GitHub'daki `android` dalında duran metni açar; bu yüzden dosyaların adı ve yeri değişmez.
 
 **Kural:** Yeni bir özellik yeni bir bilgi kullanır ya da saklarsa, veya izin isterse, iki dildeki politika da **aynı PR'da** güncellenir
@@ -723,8 +723,8 @@ fotoğraftan kalan kayıtlar, geçici dosyalar.
 düzenlemeler, konum) `library/catalog.log`'da kalıyor. Motor günlüğü ancak 2000 kayıtta, 16 MB'ta ya da `Editor` kapanınca toparlıyor;
 uygulama `Editor`'ü hiç kapatmıyor. Köprü, silme sırasında ikisini de temizleyecek. **Aynı PR'da** iki politikanın "Tek bir fotoğraf" /
 "One photo" maddesindeki "bir süre daha kalabilir" / "may stay in the private folder for a while" cümlesi ve onu izleyen "hemen silmek
-için" / "To delete them right away" cümlesi de çıkacak. O sırada `cache/share`'e de bakılır: paylaşılan son fotoğrafın kopyası bir sonraki
-paylaşıma ya da uygulamanın yeniden açılışına kadar orada durur (Kotlin tarafı, `Exporter`).
+için" / "To delete them right away" cümlesi de çıkacak. Paylaşım için hazırlanan kopyayı (`cache/share`) uygulama fotoğrafla birlikte siler
+(`Exporter.photosRemoved`).
 
 ## 9. Yapılmayan denetimler
 
