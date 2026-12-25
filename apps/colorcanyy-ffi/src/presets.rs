@@ -146,7 +146,7 @@ fn is_applied(mut composed: DevelopSettings, step: &DevelopSettings) -> bool {
 
 /// Whether the library can read `change` again once it is saved. A number too large for its field is written as nothing,
 /// and one such record keeps the whole library from opening.
-fn reads_back(change: &Op) -> bool {
+pub(crate) fn reads_back(change: &Op) -> bool {
     serde_json::to_string(change).is_ok_and(|text| serde_json::from_str::<Op>(&text).is_ok())
 }
 

@@ -410,6 +410,10 @@ fn a_raw_with_more_spots_and_masks_than_a_phone_can_draw_comes_without_them() {
         assert_eq!((left.spots.len(), left.masks.len()), (0, 0), "{name}");
         assert_eq!(left.light.exposure, 0.5, "{name}: the other settings stay");
 
+        // nor does the app being closed at once: what the import left on the disk is all the next start has
+        editor.session.lock().unwrap().flush_log().unwrap();
+        assert_eq!(develop(&dir.open_as_after_a_kill(), photo), left, "{name}");
+
         // no step of the history brings them back
         run(&editor, photo, "develop.set", json!({"control": "light.contrast", "value": 10.0}));
         run(&editor, photo, "history.restore", json!({"index": 0}));
@@ -425,4 +429,62 @@ fn a_raw_with_as_many_spots_and_masks_as_people_make_keeps_them_all() {
     assert!(!imported.spots_and_masks_left_out);
     let all = develop(&editor, imported.photo.id);
     assert_eq!((all.spots.len(), all.masks.len()), (120, 10));
+}
+
+/// A photo with settings of our own, as this program writes them into a file.
+fn dng_with_settings(settings: &serde_json::Value) -> Vec<u8> {
+    let settings = settings.to_string().replace('"', "&quot;");
+    let edits = format!(r#"xmlns:lc="http://ns.lightcraft.app/lc/1.0/" lc:settings="{settings}""#);
+    dng_edited(64, 48, 0.1, &edits, "", |x, y| (64 + (x * 7 + y * 13) % 3000) as u16)
+}
+
+/// A number too large for its field is written as nothing, which cannot be read back: the library would not open again.
+#[test]
+fn no_photo_keeps_the_library_from_opening_again() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let point = |x: f64, y: f64| json!({"x": x, "y": y});
+    let painted = |at: serde_json::Value, pressure: f64| json!({"kind": "brush", "strokes": [{"points": [at], "size": 0.1, "pressure": [pressure]}]});
+    let mask = |shape: serde_json::Value| json!({"masks": [{"components": [{"shape": shape}], "adjust": {"exposure": 1.0}}], "geometry": {"vertical": 60.0}});
+    let line = |start, end| mask(json!({"kind": "linear", "start": start, "end": end}));
+    let library = dir.path().join("library");
+    let (mut taken, mut refused, mut refused_late) = (0, 0, 0);
+    for (i, settings) in [
+        mask(painted(point(0.5, 0.5), 1.0)),
+        mask(painted(point(0.5, 0.5), 1e39)),
+        json!({"lens_blur": {"enabled": true, "blur_strokes": [{"points": [point(0.5, 0.5)], "pressure": [1e39]}]}}),
+        // the perspective moves a mask when the photo is opened first, which can make a number too large only then
+        line(point(1.7e308, 0.2), point(-1.7e308, 0.7)),
+        line(point(0.2, 1.7e308), point(0.4, 0.7)),
+        mask(painted(point(1.7e308, 1.7e308), 1.0)),
+        line(point(0.2, 0.2), point(0.4, 0.7)),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let name = format!("{i}.dng");
+        let before = editor.photos().unwrap().len();
+        let result = import(&editor, &source(&dir, &name, &dng_with_settings(settings)));
+        editor.session.lock().unwrap().flush_log().unwrap();
+        let recorded = std::fs::read_to_string(library.join("catalog.log")).unwrap().contains(&name);
+        match &result {
+            Ok(imported) => {
+                taken += 1;
+                assert_eq!(develop(&editor, imported.photo.id).masks.len(), 1, "{settings}");
+            }
+            Err(EditorError::Corrupt(_)) if recorded => refused_late += 1,
+            Err(EditorError::Corrupt(_)) => refused += 1,
+            Err(e) => panic!("{settings}: {e:?}"),
+        }
+        assert_eq!(editor.photos().unwrap().len(), before + usize::from(result.is_ok()), "{settings}");
+        assert_eq!(dir.open_as_after_a_kill().photos().unwrap(), editor.photos().unwrap(), "{settings}");
+        if i == 0 || i == 6 {
+            assert!(result.is_ok(), "an ordinary mask is no reason to refuse: {result:?}");
+        }
+    }
+    assert!(taken >= 2 && refused == 2 && refused_late > 0, "{taken} {refused} {refused_late}");
+    let photos = editor.photos().unwrap();
+    drop(editor);
+    // closing writes the whole library anew
+    assert_eq!(dir.open().photos().unwrap(), photos);
 }

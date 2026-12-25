@@ -319,8 +319,10 @@ sealed class EditorException(message: String) : Exception(message) {
 - Başka bir programda düzenlenmiş RAW, ayarlarını dosyanın içinde getirir ve köprü onları alır. Leke, maske bileşeni ve fırça çizgisi toplamı
   presetteki sınırı (200; fırçanın 50 noktası bir tane sayılır, "Presetler") aşarsa fotoğraf **hiçbir lekesi ve maskesi olmadan** eklenir,
   öbür ayarları kalır ve `spotsAndMasksLeftOut = true` döner; arayüz bunu kullanıcıya söyler. Atılanlar geçmişte de yoktur, özgün dosya değişmez.
-  Fotoğraf zaten kütüphanedeyse alan `false` gelir. Neden: motor bunları tek tek çiziyor, ilk küçük resim leke sayısıyla uzuyordu (bilgisayarda
+  Uygulama tam o sırada kapansa da ağır hâli kütüphanede kalmaz. Fotoğraf zaten kütüphanedeyse alan `false` gelir. Neden: motor bunları tek tek çiziyor, ilk küçük resim leke sayısıyla uzuyordu (bilgisayarda
   640×480 DNG: 400 leke 2,8 saniye, şimdi 0,2). Yeni alanı Mert henüz onaylamadı.
+- Dosyanın içindeki ayarlar kaydedilemeyecek kadar büyük sayılar taşıyorsa `importPhoto` `Corrupt` verir ve fotoğraf eklenmez: böyle tek bir
+  kayıt bütün kütüphanenin açılmasını engellerdi.
 - Çoklu seçimde Kotlin dosyaları tek tek verir; ilerleme çubuğu ve hata listesi böylece Kotlin'de kalır.
 - Dosya kütüphanenin kilidi dışında okunur: büyük bir fotoğraf eklenirken `photos()` ve diğer çağrılar onu beklemez.
 - Kayıt diske yazılamazsa fotoğraf eklenmez ve `Internal` döner; `importPhoto` hiçbir zaman `NotSaved` vermez.
