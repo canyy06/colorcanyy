@@ -231,14 +231,14 @@ class MaskTest : EditorOnScreen() {
         awaitRed(left = true, right = false)
         zoom(radialHelp, closer = true)
         val detail = Screen.awaitThat("its detail") { viewModel.state.value.detail }
-        val at = (0.4 - detail.left) / (detail.right - detail.left)
+        val at = (0.42 - detail.left) / (detail.right - detail.left) // five times closer it can begin just after 0.4
         assertTrue("${detail.left}..${detail.right}", at in 0.0..1.0)
         change { viewModel.moveShape(shape<RadialGradient>().copy(center = PhotoPoint(0.4, 0.5))) }
         change { viewModel.endShape() }
         Screen.awaitThat("red in the detail") { viewModel.state.value.detail?.image?.takeIf { it.red(at, 0.5) > 60 && it.red(1.0, 0.5) < 10 } }
         change { viewModel.compare(true) }
         val before = Screen.awaitThat("the photo before") { viewModel.state.value.run { detailBefore?.takeIf { before != null } } }
-        assertTrue(before.image.red(at, 0.5) < 10 && viewModel.state.value.before!!.image.red(0.4, 0.5) < 10)
+        assertTrue(before.image.red(at, 0.5) < 10 && viewModel.state.value.before!!.image.red(0.42, 0.5) < 10)
         change { viewModel.compare(false) }
 
         change { sections = listOf(Section.Light) }

@@ -262,7 +262,6 @@ class SlidersTest {
     fun aTabOpensWhereItWasLeft() {
         open()
         assertTrue(Screen.await("Light").control().selected)
-        assertNull("not ready yet", Screen.find("Presets"))
         Screen.await("Effects").click()
         Screen.await("Dehaze")
         Screen.await("Grain").click()

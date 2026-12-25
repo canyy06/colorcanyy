@@ -230,9 +230,12 @@ object Screen {
 
     fun <T : Any> awaitThat(what: String, timeout: Long = 8000, look: () -> T?): T {
         val end = SystemClock.uptimeMillis() + timeout
+        var again = end - timeout / 2
         while (true) {
             look()?.let { return it }
             check(SystemClock.uptimeMillis() < end) { "waited for $what, the screen has ${nodes().flatMap { it.texts }}" }
+            // Android can go on showing a menu that is closed
+            if (SystemClock.uptimeMillis() > again) lookAgain().also { again = end }
             SystemClock.sleep(50)
         }
     }
