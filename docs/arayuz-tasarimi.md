@@ -129,7 +129,7 @@ Dikey tutuş, yukarıdan aşağıya:
 Yatay tutuş ve tablet: tuval solda; panel sağda (genişliği yukarıdaki tablodan); sekmeler en sağda dikey bir şerit (navigation rail).
 
 Düzenle açıldığında son kullanılan sekme seçilidir; ilk kullanımda Presetler. Hazır olmayan sekme hiç gösterilmez: her biri kendi
-fazında gelir. Presetler gelene kadar ilk kullanımda Işık açılır (Mert, 2026-12-24).
+fazında gelir.
 
 ### 3.2 Araç sekmeleri
 
@@ -209,7 +209,9 @@ Arayüzde sabit sayı yazılmaz.
 
 ### 4.1 Presetler (preset şeridi)
 
-- **Kategori çipleri** (yatay kayar): Favoriler, Kendi presetlerim, ardından motorun 10 grubu:
+Köprü sözleşmesi `docs/android.md` 6.2 "Presetler (Faz 5)"dedir; ayrıldıkları yerde o geçerlidir.
+
+- **Kategori çipleri** (yatay kayar): Favoriler, Kendi presetlerim (motorun `User Presets` grubu), ardından motorun 10 grubu:
 
   | Motor grubu | TR |
   |---|---|
@@ -224,23 +226,32 @@ Arayüzde sabit sayı yazılmaz.
   | Urban | Şehir |
   | Vintage | Eski tarz |
 
-  İçe aktarılan dosyalar kendi gruplarıyla gelirse bu gruplar çiplerin sonuna eklenir. Preset adları motordan İngilizce gelir;
-  41 yerleşik preset adının Türkçesi `strings.xml`'de preset kimliğine göre tutulur.
-- **Küçük resim şeridi:** yatay kayan liste. Her öğe 72dp kare küçük resim (Kompakt panelde 64dp) ve altında en fazla iki satır ad.
-  Küçük resim, presetin **bu fotoğrafın şu anki ayarlarına** uygulanmış hâlidir (`preset_composed` + `variant_job`): düşük çözünürlük
-  (uzun kenar yaklaşık 192px), arka planda, önce ekranda görünenler, önbellekli. Hazır olana kadar nötr bir yer tutucu hafifçe nabız
-  atar. Fotoğrafın ayarları değişince önbellek geçersiz olur ama yeniden üretim yalnızca Presetler sekmesi açıkken yapılır.
-- **Dokunma:** preseti %100 uygular (`preset.apply`), tek geri alma adımı. Seçili öğe 3dp vurgu çerçevesi ve köşede onay ikonuyla
-  belirtilir.
+  İçe aktarılan dosyaların ve kullanıcının kendi adlandırdığı gruplar çiplerin sonuna eklenir; motorun `Imported Presets` grubu "İçe aktarılanlar"
+  yazar. Preset adları motordan İngilizce gelir; 41 hazır preset adının Türkçesi `strings.xml`'dedir. Eşleme presetin İngilizce adıyla yapılır,
+  çünkü geçmiş kaydında (`Preset: <ad> <miktar>%`) yalnızca ad vardır.
+- **İlk açılan grup:** fotoğrafa uygulanmış presetin grubu, yoksa favori varsa Favoriler, o da yoksa Siyah-beyaz. Preset uygulamak ya da favoriye
+  eklemek açık grubu değiştirmez.
+- **Küçük resim şeridi:** yatay kayan liste. Her öğe 72dp kare küçük resim (Kompakt panelde 64dp) ve altında en fazla iki satır ad; büyük yazıda
+  öğe genişler, sözcükler bölünmez. Küçük resim presetin **bu fotoğraftaki** hâlidir: uygulanmış preset varsa ondan önceki, yoksa şimdiki ayarların
+  üstüne (`presetThumbnail`, 192px). Yani preset uygulamak ya da Miktar'ı değiştirmek şeridi değiştirmez.
+  - En çok üç resim aynı anda çizilir, ekrandan çıkanın sırası iptal olur. Bellekte 8 MB tutulur, `onTrimMemory`'de boşaltılır; diske yazılmaz.
+  - Hazır olana kadar nötr bir yer tutucu hafifçe nabız atar, çizilemeyenin yerinde kırık resim ikonu durur.
+  - Fotoğraf değişince resimler yeniden istenir ve **yenisi gelene kadar eskisi durur**; yalnızca Presetler sekmesi açıkken.
+- **Dokunma:** preseti %100 uygular (`applyPreset`). Başka bir preset öncekinin **yerine geçer**. Uygulanmış presete yeniden dokunmak bir şey
+  değiştirmez, Miktar'ı da korur. Seçili öğe 3dp vurgu çerçevesi ve köşede onay ikonuyla belirtilir. Presetten sonra başka bir ayar değişirse
+  işaret kalkar; geri alınca döner.
 - **Miktar:** şeridin altında slider, EN "Amount" / TR "Miktar", %0–200, varsayılan %100; çift dokunma %100'e döner. Yalnızca bir preset
-  seçiliyken görünür. Motor notu: `preset.apply` preseti o anki ayarların üstüne uygular; Miktar her değiştiğinde preset, **uygulanmadan
-  önceki** ayarlara yeniden uygulanmalıdır, yoksa etki üst üste biner (Bölüm 12).
-- **Uzun basma menüsü:** Favorilere ekle/çıkar; kendi presetlerinde ayrıca Yeniden adlandır ve Sil (onaylı).
-- **Panel düğmeleri** (çip satırının sonunda): "Preset oluştur" ve "İçe aktar".
-  - Oluştur: ad, grup (varsayılan "Kendi presetlerim") ve dahil edilecek ayar grupları (kopyala ile aynı liste) sorulur.
-  - İçe aktar: sistem dosya seçicisi (`ACTION_OPEN_DOCUMENT`, çoklu). Yalnızca `.lcpreset` ve `.xmp` uzantıları kabul edilir. Motor başka
-    biçimleri de okuyabiliyor ama v1'in vaadi bu ikisi. Dosya önce uygulamanın önbelleğine kopyalanır, içe aktarılır, kopya silinir.
-    Sonuç snackbar ile: "4 preset içe aktarıldı" ya da hata (Bölüm 10).
+  uygulanmışken görünür. Sürüklerken yalnızca önizlenir, parmak kalkınca bir kez uygulanır; dokunma ve ardından gelen Miktar değişiklikleri tek
+  geri alma adımıdır.
+- **Uzun basma menüsü:** Favorilere ekle / Favorilerden çıkar; kendi presetlerinde ve içe aktarılanlarda ayrıca Yeniden adlandır ve Sil (onaylı).
+  Aynı eylemler, uygulanmış preset açık gruptaysa Miktar'ın altında düğme olarak da durur (Bölüm 11). Silmek fotoğrafları değiştirmez.
+- **"+" düğmesi** (çip satırının sonunda, sabit): "Preset oluştur" ve "Preset içe aktar". Tek düğme, çünkü iki düğme dar telefonda çiplere yer bırakmıyordu.
+  - Oluştur: ad (1–100 karakter), grup (varsayılan "Kendi presetlerim"; hazır bir grubun görünen adı yazılırsa oraya girer) ve dahil edilecek
+    ayar grupları (kopyala ile aynı liste; kırpma, maske, rötuş ve kırmızı göz seçili gelmez) sorulur. Kaydedince o grup açılır. Preset
+    fotoğrafa uygulanmış sayılmaz.
+  - İçe aktar: sistem dosya seçicisi (`ACTION_OPEN_DOCUMENT`, çoklu). Android bu dosya türlerini tanımadığı için seçici bütün dosyaları gösterir;
+    yalnızca `.lcpreset` ve `.xmp` uzantıları kabul edilir, gerisi kopyalanmadan reddedilir. Dosya önce uygulamanın önbelleğine kopyalanır
+    (16 MB'ı geçerse durur), içe aktarılır, kopya her sonuçta silinir. İlk yeni presetin grubu açılır. Mesajlar Bölüm 10'da.
 
 ### 4.2 Kırp
 
@@ -537,7 +548,7 @@ Sistemdeki yazı boyutu %200'e kadar desteklenir: slider satırı uzar, etiket v
 - İkonlar: Material Symbols, Outlined, 24dp. Yalnızca kullanılanlar vektör olarak eklenir ve her biri `assets/ATTRIBUTION.md`'ye yazılır.
   Uygulama ikonu kendi tasarımımızdır (Faz 1'de yer tutucu).
 - Hareket: 150–250ms, standart Material easing. Sistemde animasyonlar kapalıysa geçişler anında olur.
-- Titreşim: çift dokunmayla sıfırlama, varsayılandan geçiş, slider'ın ucu; henüz olmayanlar: preset uygulama, kaydetme başarısı. Ayarlar'dan kapatılabilir.
+- Titreşim: çift dokunmayla sıfırlama, varsayılandan geçiş, slider'ın ucu; preset uygulama; henüz olmayan: kaydetme başarısı. Ayarlar'dan kapatılabilir.
 
 ## 9. Boş durumlar ve yükleme
 
@@ -591,8 +602,17 @@ seçer (`docs/android.md` Bölüm 6). Açmayı engelleyen hatalar pencereyle, ge
 | Dışa aktarma: bellek hiçbir boyuta yetmiyor | "This phone doesn't have enough memory to export this photo." | "Bu telefonun belleği bu fotoğrafı dışa aktarmaya yetmiyor." | Sayfada satır içi, düğmeler pasif |
 | Dışa aktarma: izin reddedildi (API 26–28) | "ColorCanyy needs storage access to save to your gallery. You can still share the photo." | "Galeriye kaydetmek için depolama izni gerekiyor. Fotoğrafı yine de paylaşabilirsin." | Sayfada satır içi, "Paylaş" |
 | Dışa aktarma: başka hata | "The photo couldn't be exported." | "Fotoğraf dışa aktarılamadı." | Sayfada satır içi, "Tekrar dene" |
-| Preset içe aktarma: hiçbiri okunamadı | "These files couldn't be read as presets." | "Bu dosyalar preset olarak okunamadı." | Snackbar |
-| Preset içe aktarma: bir kısmı | "3 presets imported, 1 file skipped." | "3 preset içe aktarıldı, 1 dosya atlandı." | Snackbar |
+| Silme `NotSaved` verdi | "The photo was removed, but that couldn't be saved. It may be back when you open ColorCanyy again." | "Fotoğraf kaldırıldı ama bu kaydedilemedi. ColorCanyy'yi yeniden açtığında geri gelebilir." | Kütüphane'de snackbar |
+| Preset içe aktarma: eklendi | "3 presets imported." | "3 preset içe aktarıldı." | Snackbar |
+| Preset içe aktarma: hepsi zaten vardı | "These presets are already in your list." | "Bu presetler zaten listende." | Snackbar |
+| Preset içe aktarma: karışık | "3 presets imported, 1 was already in your list, 1 file couldn't be imported." | "3 preset içe aktarıldı, 1 tanesi zaten listende, 1 dosya içe aktarılamadı." | Snackbar, "Ayrıntılar" (dosya adı ve aşağıdaki nedenlerden biri). Yeni preset yoksa "No presets imported" / "Preset içe aktarılmadı" ile başlar |
+| Preset içe aktarma: bir kısmı desteklenmiyor | "1 of them needs something ColorCanyy doesn't have. The rest of it works." | "1 tanesi ColorCanyy'de olmayan bir şey de istiyor. Gerisi çalışır." | Sonuç cümlesinin ardından; hangisi olduğu "Ayrıntılar"da |
+| Preset içe aktarma: `Unsupported` | "This file can't be used as a preset. Choose a preset file that ends in .lcpreset or .xmp." | "Bu dosya preset olarak kullanılamaz. .lcpreset ya da .xmp ile biten bir preset dosyası seç." | Pencere |
+| Preset içe aktarma: `TooLarge` | "This file is too large for a preset." | "Bu dosya bir preset için çok büyük." | Pencere |
+| Preset içe aktarma: `Corrupt` | "This preset file is damaged or can't be read." | "Bu preset dosyası bozuk ya da okunamıyor." | Pencere |
+| Preset içe aktarma: `StorageFull` | "Not enough storage to import presets. Free up some space and try again." | "Preset içe aktarmak için yeterli yer yok. Biraz yer açıp tekrar dene." | Pencere |
+| Preset içe aktarma: dosyaya ulaşılamıyor | "The file couldn't be opened." | "Dosya açılamadı." | Snackbar |
+| Preset uygulanırken `Corrupt` | "This preset is damaged and can't be used." | "Bu preset bozuk, kullanılamıyor." | Snackbar; fotoğraf değişmez |
 | Gökyüzü / konu bulunamadı | "No sky found in this photo." / "No subject found in this photo." | "Bu fotoğrafta gökyüzü bulunamadı." / "Bu fotoğrafta konu bulunamadı." | Snackbar |
 | Dışarıdan desteklenmeyen içerik | "ColorCanyy can only open photos." | "ColorCanyy yalnızca fotoğraf açabilir." | Kütüphane'de snackbar |
 | Kaynak dosyaya artık ulaşılamıyor | "The photo couldn't be copied from the gallery." | "Fotoğraf galeriden kopyalanamadı." | Snackbar |
@@ -614,7 +634,7 @@ Sayılar ve çoğullar `plurals` kaynağıyla yazılır.
 | Konu | Ne gerekiyor | Kim / ne zaman |
 |---|---|---|
 | Parlaklık eşlemesi | **Karar verildi.** Parlaklık, Eğri'deki Açıklar ile Koyular'ın ortalamasıdır ve ikisini aynı miktarda kaydırır; ayrıca saklanmaz. **Çakışma:** aralarındaki fark Eğri'de yapıldığı gibi kalır; Eğri'de biri oynayınca Parlaklık da değişir. Uca gelen değer orada bekler, diğeri devam eder; aynı sürüklemede geri dönünce fark geri gelir, parmak kalktıktan sonra gelmez. Sıfırlama ortalamayı sıfıra getirir, farkı silmez. Bir sürükleme tek geri alma adımıdır | Mert ve Enes, 2026-12-24 |
-| Preset Miktarı | `preset.apply` o anki ayarların üstüne uygular. Miktar değişince preset, uygulanmadan önceki ayarlara yeniden uygulanmalı ve tek geri alma adımı olmalı | Faz 5, köprü (Enes) |
+| Preset Miktarı | Çözüldü (2026-12-25): `applyPreset` presetten önceki ayarların üstüne uygular; dokunma ve Miktar değişiklikleri tek geri alma adımıdır | Kapandı |
 | Uygulama içi dil seçimi | Android 13 altında `androidx.appcompat` (Apache-2.0) gerekir; onaylı kütüphane listesinde yok | Faz 8 öncesi, ekip kararı |
 | Geçmiş kayıt adları | Karar (2026-12-24): uygulama her düzenlemeyi kendi etiketiyle kaydeder; etikette kontrol kimlikleri yazar, ekranda onların çevirisi ve altında araç ile bölüm görünür ("Miktar", "Efektler · Gren"). Motorun kendi etiketlerinden yalnızca başlangıç, yapıştırma ve tümünü sıfırlama çevrilir. Tanınmayan ya da eski sürümde yapılmış adım "Düzenleme / Edit" yazar | Faz 3 |
 | Kopyalanan ayarlar | Karar (2026-12-24): listede yalnızca araçları hazır olan gruplar var. Kırpma, rötuş ve kırmızı göz dışında hepsi seçili gelir: bunlar her fotoğrafa uymaz. Maskeler de bu yüzden seçili gelmez. Kopya motorun belleğinde durur: başka fotoğrafa yapıştırılabilir, uygulama kapanınca kaybolur | Faz 6 |
@@ -625,6 +645,6 @@ Sayılar ve çoğullar `plurals` kaynağıyla yazılır.
 | Material ölçüleri | Üst çubuk 64 dp ve sayfa köşesi 28 dp, Material'ın varsayılanları; Bölüm 3.1 ve 8.4'te 56 dp ve 16 dp yazıyor. Biri diğerine uydurulacak | Mert |
 | Lens düzeltmeli fotoğrafta maske, rötuş ve damlalığın yeri | Çözüldü (2026-12-25): yerler köprünün `toPhoto` / `toScreen` yanıtından gelir. Parmak ve çizim köprüyü bekleyemediği için uygulama yanıtları 49×49 noktalık bir tabloda tutar; düzeltme yoksa kendi hesabı motorla aynıdır (testli). Düzeltmenin yer vermediği köşedeki nokta çizilmez; fotoğrafın dışına taşan fırça, motorun yanıtlarının tuttuğu sınırda durur. Kalan sınır motorda: kenara yakın kırmızı göz | Bitti |
 | Gökyüzü / Konu maskesi | Gömülü maske (DNG matte) yoksa motor basit bir sezgisele düşüyor: Konu kabaca ortadaki oval, Gökyüzü üstteki parlak alan. Araç `mert/faz6-maske` dalında var (2026-12-24). "Bulunamadı" sonucu vermediği için Bölüm 10'daki o mesaj çıkmaz. Gerçek fotoğraflarla denenip v1'de kalıp kalmayacağına karar verilecek | Faz 6, Mert ve Enes |
-| İkinci preset | `preset.apply` o anki ayarların üstüne uyguladığı için ikinci preset ilkinin üstüne ekleniyor. İlkinin yerine mi geçmeli? | Faz 5, Mert ve Enes |
+| İkinci preset | Karar (Mert ve Enes, 2026-12-24): ilkinin yerine geçer. Aradan başka bir düzenleme geçtiyse o ayarların üstüne uygulanır | Kapandı |
 | Gezinme iskeleti | Faz 1 iskeletindeki üç hedefli gezinme bu belgedeki yapıya (Kütüphane ana ekran) çevrilecek | Faz 1 sonrası, Mert; Enes'e haber verilir |
-| Küçük resim önbelleği | Preset ve kütüphane küçük resimlerinin bellek ve disk bütçesi | Faz 2 / Faz 5, Enes |
+| Küçük resim önbelleği | Preset resimleri yalnızca bellekte, en çok 8 MB (2026-12-25). Ağır bir presetin resmi saniyeler sürebildiği için diske yazmak düşünülebilir; önce gerçek telefonda ölçülecek | Faz 8, Mert ve Enes |
