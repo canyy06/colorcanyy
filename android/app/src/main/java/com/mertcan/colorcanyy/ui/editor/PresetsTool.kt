@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -247,7 +248,7 @@ private fun PresetTile(preset: PresetInfo, picture: PresetPicture?, selected: Bo
             }
             if (preset.favorite) {
                 Icon(
-                    painterResource(R.drawable.ic_favorite_fill), stringResource(R.string.badge_favorite),
+                    painterResource(R.drawable.ic_favorite_fill), null, // the name says it
                     Modifier.align(Alignment.BottomStart).padding(6.dp).background(overPicture, CircleShape).padding(3.dp).size(14.dp), tint = scheme.onSurface,
                 )
             }
@@ -258,8 +259,9 @@ private fun PresetTile(preset: PresetInfo, picture: PresetPicture?, selected: Bo
                 })
             }
         }
+        val withHeart = "${preset.title}, ${stringResource(R.string.badge_favorite)}"
         Text(
-            preset.title, color = if (selected) scheme.onSurface else scheme.onSurfaceVariant, textAlign = TextAlign.Center,
+            preset.title, Modifier.semantics { if (preset.favorite) contentDescription = withHeart }, color = if (selected) scheme.onSurface else scheme.onSurfaceVariant, textAlign = TextAlign.Center,
             maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall,
         )
     }

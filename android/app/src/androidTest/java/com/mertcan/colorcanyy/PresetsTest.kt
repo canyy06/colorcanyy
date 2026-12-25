@@ -26,6 +26,7 @@ import com.mertcan.colorcanyy.data.inGroups
 import com.mertcan.colorcanyy.data.readPresetLabel
 import com.mertcan.colorcanyy.data.setCrop
 import com.mertcan.colorcanyy.data.setControl
+import com.mertcan.colorcanyy.data.setPresetFavorite
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.PresetAmount
 import com.mertcan.colorcanyy.engine.PresetInfo
@@ -73,7 +74,7 @@ class PresetsTest : EditorOnScreen() {
 
     /** Taller than wide, which no chip with the same word is. */
     private fun tile(name: String) =
-        Screen.awaitThat("the preset $name") { Screen.nodes().firstOrNull { node -> name in node.texts && node.control().bounds.run { height() > width() } }?.control() }
+        Screen.awaitThat("the preset $name") { Screen.nodes().firstOrNull { node -> node.texts.any { it == name || it == "$name, Favorite" } && node.control().bounds.run { height() > width() } }?.control() }
 
     /** One of the groups, which can be out of sight: the tools below have some of the same words. */
     private fun chip(name: String) = Screen.awaitThat("the group $name") {
@@ -436,6 +437,15 @@ class PresetsTest : EditorOnScreen() {
         finger.lift()
     }
 
+    /** TalkBack begins with the name, and tells the heart after it. */
+    @Test
+    fun aTileBeginsWithItsName() {
+        open(Section.Presets) { engine.setPresetFavorite(SOFT, true) }
+        chip("Black and white").click()
+        Screen.await("Soft B&W, Favorite")
+        assertNull(Screen.find("Favorite"))
+    }
+
     /** With text twice as large. */
     @SdkSuppress(minSdkVersion = 28)
     @Test
@@ -462,7 +472,7 @@ class PresetsTest : EditorOnScreen() {
         Screen.await("Add to favorites")
         assertNull(Screen.find("Rename preset"))
         Screen.click("Add to favorites")
-        Screen.awaitThat("the heart") { Screen.lookAgain().let { Screen.find("Favorite") } }
+        Screen.awaitThat("the heart") { Screen.lookAgain().let { Screen.find("Soft B&W, Favorite") } }
         assertTrue("the group that was open stays", Screen.find("Sepia Tone") != null)
         Screen.click("Favorites")
         apply("Soft B&W", SOFT)
