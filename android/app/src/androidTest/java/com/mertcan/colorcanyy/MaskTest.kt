@@ -1137,7 +1137,11 @@ class MaskTest : EditorOnScreen() {
 
         change { viewModel.selectMaskPart(0) }
         awaitDelete(enabled = false)
-        Screen.await(kept)
+        // it can be further down than the button
+        Screen.awaitThat("the reason") {
+            if (Screen.scroll(forward = true)) Screen.lookAgain()
+            Screen.find(kept)
+        }
         change { viewModel.deleteMaskPart() }
         assertEquals("nothing on its way", listOf(ellipse, lines, brush), masks.mask!!.parts)
 
