@@ -68,6 +68,24 @@ aboutLibraries {
     }
 }
 
+// ... and its Rust crates
+apply(from = "../licenses/rust.gradle.kts")
+
+/** The licence files of this repository, for the licences screen. */
+abstract class LicenseTextsTask @Inject constructor(private val files: FileSystemOperations) : DefaultTask() {
+    /** Resource name to file. */
+    @get:Internal abstract val texts: MapProperty<String, File>
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) val sources get() = texts.map { it.values }
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        files.delete { delete(outputDir) }
+        val raw = outputDir.get().dir("raw").asFile.apply { mkdirs() }
+        texts.get().forEach { (name, file) -> file.copyTo(raw.resolve("$name.txt")) }
+    }
+}
+
 /** Builds the Rust engine bridge, one `libcolorcanyy.so` per ABI. */
 abstract class CargoNdkTask @Inject constructor(private val exec: ExecOperations, private val files: FileSystemOperations) : DefaultTask() {
     @get:Input abstract val abis: ListProperty<String>
@@ -163,8 +181,16 @@ androidComponents {
             // saving to the gallery needs the other one before Android 10
             allowed = setOf("$appId.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION", "android.permission.WRITE_EXTERNAL_STORAGE up to API 28")
         }
+        val licenseTexts = tasks.register<LicenseTextsTask>("licenseTexts$suffix") {
+            texts = mapOf(
+                "license_apache" to "LICENSE-APACHE", "license_mit" to "LICENSE-MIT", "notice" to "NOTICE",
+                "license_inter" to "assets/fonts/OFL-Inter.txt", "license_libffi" to "android/licenses/libffi.txt",
+            ).mapValues { repositoryDir.file(it.value).asFile }
+        }
+        variant.sources.res?.addGeneratedSourceDirectory(licenseTexts, LicenseTextsTask::outputDir)
+
         // every APK and AAB goes through a package task, however it is asked for
         tasks.matching { it.name == "check" || it.name == "package$suffix" || it.name == "package${suffix}Bundle" }
-            .configureEach { dependsOn(verifyPermissions) }
+            .configureEach { dependsOn(verifyPermissions, "verifyRustLicenses") }
     }
 }
