@@ -624,9 +624,9 @@ Ekranda açmak bunun üstüne küçültme payı ekler (JPEG ve RAW dışında; 2
 | Üst veride "Software" | Dışa aktarılan dosyada "LightCraft" yerine "ColorCanyy" yazacak | Enes |
 | Dışa aktarma belleği | Bellek hesabı ve sınır düzeltilecek; arayüz `maxExportLongEdge`'i olduğu gibi kullanır | Enes |
 
-### 6.11 Taslak: tarih damgası ve "Dijital" presetler (2026-12-26)
+### 6.11 Tarih damgası ve "Dijital" presetler (2026-12-26)
 
-**Durum: Mert'in onayını bekliyor, kod yazılmadı.** Aşağıdakiler kod okunarak yazıldı, denenmedi. Deneme isteyenler ayrıca belirtildi.
+**Durum: Mert onayladı, 2026-12-26. Kod henüz yazılmadı.** Aşağıdakiler kod okunarak yazıldı, denenmedi. Deneme isteyenler ayrıca belirtildi.
 
 #### A) Tarih damgası
 
@@ -658,7 +658,8 @@ enum class StampCorner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
   göstermez. Son seçilen damgayı Kotlin saklar.
 - Metni Kotlin yazar, köprü tarih biçimlemez. `capturedAt` `null` ise damga kendiliğinden doldurulmaz, kullanıcı metni kendisi yazar.
 - Metin tek satırdır, 1-40 karakter; boş metin, satır sonu, aralık dışı `size` ya da yazı tipinde olmayan karakter `InvalidRequest` verir. Yoksa
-  o karakterin yerine boş kutu çizilirdi.
+  o karakterin yerine boş kutu çizilirdi. `SEGMENT` yalnızca rakam, boşluk, `.`, `:` ve `-` alır; arayüz metin kutusunu buna göre sınırlar.
+- Renk üç yazı tipinde de serbesttir. Hazır renkler ve renk seçici arayüzdedir (Mert).
 - Boyut kısa kenara oranlıdır, kenar boşluğu sabittir (kısa kenarın %4'ü). Fotoğrafa sığmayan metin sığana kadar küçülür.
 - Köşe, fotoğrafın ekranda görünen (kırpılmış ve döndürülmüş) hâline göredir.
 - Önizleme, yakınlaştırılmış bölge ve dışa aktarma aynı çizimi kullanır. `renderRegion` damganın yalnızca o bölgeye düşen kısmını gösterir.
@@ -689,12 +690,16 @@ enum class StampCorner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
 
 | `StampFont` | Yazı tipi | Görünüm | Lisans | Türkçe harf |
 |---|---|---|---|---|
-| `SEGMENT` | DSEG7 Classic (keshikan, v0.46) | Yedi parçalı dijital saat | OFL 1.1, ayrılmış ad "DSEG" | Yok; yalnızca rakam ve birkaç işaret için uygun |
-| `TERMINAL` | VT323 (Peter Hull) | Eski terminal ekranı | OFL 1.1 | `latin-ext` var |
-| `PIXEL` | Press Start 2P (CodeMan38) | 8 bit oyun | OFL 1.1, ayrılmış ad "Press Start 2P" | `latin-ext` var |
+| `SEGMENT` | DSEG7 Classic Bold (keshikan, v0.46) | Yedi parçalı dijital saat | OFL 1.1, ayrılmış ad "DSEG" | Yok; rakam, boşluk, `.`, `:` ve `-` |
+| `TERMINAL` | VT323 (Peter Hull) | Eski terminal ekranı | OFL 1.1 | Hepsi var, `/` ve `'` da |
+| `PIXEL` | Press Start 2P (CodeMan38) | 8 bit oyun | OFL 1.1, ayrılmış ad "Press Start 2P" | Hepsi var, `/` ve `'` da |
 
-- Lisanslar 2026-12-26'da projelerin kendi lisans dosyalarından okundu. Dosyalar henüz indirilmedi: boyutları, Ğ, Ş, İ harfleri ve
-  DSEG7'de `-`, `/`, `'` işaretlerinin olup olmadığı eklenirken denetlenecek. DSEG7'de olduğu belgeli olanlar: rakamlar, boşluk, `:` ve `.`.
+- Lisanslar 2026-12-26'da projelerin kendi lisans dosyalarından okundu. Karakterleri Mert dosyalarda denetledi: DSEG7'de `/`, `'`
+  ve virgül yok. Dosyalar eklenirken bir test bunu yeniden denetler.
+- **`SEGMENT`'te aralıkları köprü verir.** Yazı tipinin kendi genişlikleriyle nokta sıfır yer kaplar, "1" de hanesinin sağına yaslanır, "26.12.2026"
+  yamuk durur. Köprü her karakteri çizilen kısmının sınırlarına göre yerleştirir ve aralarına eşit boşluk koyar: boşluk = 8'in hane
+  genişliği eksi çizilen genişliği. Metindeki boşluk karakteri hane genişliğinin 0,55'i kadardır. Ölçüyü Mert denedi. Diğer iki yazı tipi kendi
+  aralıklarıyla çizilir.
 - Ayrılmış ad yüzünden dosyalar değiştirilmeden eklenir; karakter ayıklayıp küçültmek, adı da değiştirmeyi gerektirirdi.
 - Dosyalar ve lisans metinleri `apps/colorcanyy-ffi/fonts/` altında durur; `assets/ATTRIBUTION.md`'ye satırları eklenir, `cargo xtask assets`
   denetler. Lisans metinleri uygulamadaki lisans ekranında da görünmeli (`COLORCANYY.md`).
@@ -726,7 +731,7 @@ kütüphane açılmadan önce ekler. `builtIn = true` olur: adları değiştiril
 | `cc.digital.low-light` | Low Light | Soluk siyah, yoğun gren, vinyet | Var, hafif |
 
 - Kullanılacak ayarlar: `light` (beyazlar, kontrast, siyahlar), `grading`, `vignette`, `grain`, `detail` ve radyal maske. Kesin sayılar kodla
-  birlikte önerilir, telefonda gerçek fotoğraflarla birlikte ayarlanır.
+  birlikte önerilir, her presetten aynı fotoğrafta önce/sonra örneği PR'a eklenir; görünüşe birlikte karar verilir.
 - Soğuk ton `wb` ile değil `grading` ile verilir. `wb.temp` RAW'da kelvindir ve kullanıcının beyaz dengesini ezer; akşam ışığında çekilmiş
   RAW ile JPEG'de aynı preset farklı görünürdü.
 
@@ -736,24 +741,27 @@ kütüphane açılmadan önce ekler. `builtIn = true` olur: adları değiştiril
 - Başka bir preset seçilince flaş da gider, geri al da onu kaldırır.
 - **Presetten sonra başka bir ayar değişirse** sonraki preset şimdiki ayarların üstüne uygulanır (6.2) ve eski flaş yerinde kalır. Aynı preset
   %50 ile yeniden seçilince flaş eski gücünde kalırdı, çünkü motor aynı maskeyi ikinci kez eklemez; flaşı farklı bir preset seçilince de iki
-  flaş üst üste binerdi. Öneri: köprü, yeri ve biçimi değiştirilmemiş eski "Digital" flaşını yeni preset uygulanırken kaldırır. Kullanıcının
+  flaş üst üste binerdi. Bu yüzden köprü, yeri ve biçimi değiştirilmemiş eski "Digital" flaşını yeni preset uygulanırken kaldırır. Kullanıcının
   taşıdığı ya da kendi yaptığı maskeye dokunmaz.
 - **Kopyala/yapıştır flaşı taşımaz:** `develop.copy` maskeleri varsayılan olarak almaz. Kullanıcı presetli bir fotoğrafın ayarlarını
-  yapıştırırsa renkler gelir, flaş gelmez. `preset.create` için de böyledir.
+  yapıştırırsa renkler gelir, flaş gelmez; isteyen kopyalama penceresinde "Maskeler"i işaretler. `preset.create` de maskeleri kendiliğinden almaz.
 - Maskenin yeri kırpılmamış fotoğrafa göredir: yana kırpılmış fotoğrafta flaş ortada durmaz.
 - Denenecek: %200'de flaşın görünümü, `appliedPreset`'in beş presetin hepsinde doğru dönmesi, küçük resim ve taslak kare süresi.
 
-#### Mert'ten istenen kararlar
+#### Kararlar (2026-12-26, Mert)
 
-1. `capturedAt` metin olsun mu? (Öneri: evet; dosyada saat dilimi çoğu zaman yok, epoch saniye uydurma bir dilim gerektirirdi.)
-2. Yazı tipleri DSEG7 Classic, VT323 ve Press Start 2P olsun mu? (Öneri: evet.)
-3. DSEG7'de harf işe yaramadığı için, o seçiliyken arayüz metin kutusunu rakam ve işaretle sınırlasın mı? (Öneri: evet; köprü yine de denetler.)
-4. Presetli fotoğraf kopyalanınca flaş da taşınsın mı? (Öneri: hayır, kopyalama kuralı değişmesin. Aynı görünüm birden çok fotoğrafa isteniyorsa
-   arayüz her birine `applyPreset` çağırsın.)
-5. Presetten sonra ayar değişmişse eski flaş, yeni preset seçilince kalksın mı? (Öneri: evet, yukarıdaki kuralla.)
-6. Beş presetin adları ve hangilerinin flaşlı olduğu uygun mu?
+| Konu | Karar |
+|---|---|
+| `capturedAt` | Metin |
+| Yazı tipleri | DSEG7 Classic Bold, VT323, Press Start 2P. DSEG7'nin ince hâli fotoğrafta zor okunuyor |
+| `SEGMENT` aralıkları | Çizilen kısma göre, yukarıdaki ölçüyle |
+| `SEGMENT` metni | Arayüz rakam ve işaretle sınırlar |
+| Renk | Üç yazı tipinde de serbest, `color` alanı yeterli |
+| Kopyalama | Kural değişmez, flaş kendiliğinden taşınmaz |
+| Eski flaş | Yeni preset seçilince kalkar; kullanıcının taşıdığı ya da kendi yaptığı maskeye dokunulmaz |
+| Presetler | Beş ad ve flaşlı olanlar uygun |
 
-Onaydan sonra iki ayrı dal ve PR: önce "Dijital" presetler (küçük, yeni dosya yok), sonra tarih damgası.
+Sıra: önce "Dijital" presetler, sonra tarih damgası; ikisi ayrı dal ve PR.
 
 ## 7. Sürümler (2026-12-18'de resmi depolardan okundu)
 
