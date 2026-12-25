@@ -269,6 +269,15 @@
     <string name="error_no_browser">No app on this phone can open the link.</string>
     <string name="settings_about">About</string>
     <string name="settings_engine_version">Engine version %1$s</string>
+    <string name="settings_licenses">Open source licenses</string>
+    <string name="licenses_search">Search</string>
+    <string name="licenses_search_clear">Clear search</string>
+    <string name="licenses_none">No matches.</string>
+    <string name="licenses_app">App</string>
+    <string name="licenses_rust">Rust libraries</string>
+    <string name="licenses_android">Android libraries</string>
+    <string name="licenses_fonts">Fonts</string>
+    <string name="license_source">Source code</string>
     <!-- The wording the licence rules allow (COLORCANYY.md section 5), so it stays as it is in every language. -->
     <string name="settings_based_on" translatable="false">Based on LightCraft by the ArtCraft team</string>
 

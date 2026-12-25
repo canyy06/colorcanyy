@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,6 +45,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mertcan.colorcanyy.R
+import com.mertcan.colorcanyy.data.LIGHTCRAFT
+import com.mertcan.colorcanyy.data.SOURCE_CODE
 import com.mertcan.colorcanyy.engine.ExportFormat
 import com.mertcan.colorcanyy.engine.engineVersion
 import com.mertcan.colorcanyy.ui.ChoiceChip
@@ -62,12 +65,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val SOURCE_CODE = "https://github.com/canyy06/colorcanyy"
-private const val LIGHTCRAFT = "https://github.com/storytold/lightcraft"
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(store: SettingsStore, onBack: () -> Unit) {
+fun SettingsScreen(store: SettingsStore, onLicenses: () -> Unit, onBack: () -> Unit) {
     val settings by store.state.collectAsStateWithLifecycle()
     val snackbars = remember { SnackbarHostState() }
     Scaffold(
@@ -88,7 +88,7 @@ fun SettingsScreen(store: SettingsStore, onBack: () -> Unit) {
                 Appearance(settings, store::update)
                 Editing(settings, store::update)
                 ExportDefaults(settings, store::update)
-                About(snackbars)
+                About(snackbars, onLicenses)
             }
         }
     }
@@ -158,7 +158,7 @@ private fun ExportDefaults(settings: Settings, update: ((Settings) -> Settings) 
 }
 
 @Composable
-private fun About(snackbars: SnackbarHostState) {
+private fun About(snackbars: SnackbarHostState, onLicenses: () -> Unit) {
     val context = LocalContext.current
     // the first call loads the engine library, so it stays off the UI thread
     val engine by produceState<String?>(null) { value = withContext(Dispatchers.IO) { engineVersion() } }
@@ -168,39 +168,42 @@ private fun About(snackbars: SnackbarHostState) {
     Text(stringResource(R.string.settings_version, version))
     engine?.let { Text(stringResource(R.string.settings_engine_version, it)) }
     Note(stringResource(R.string.settings_based_on))
+    ActionRow(onClick = onLicenses) { Text(stringResource(R.string.settings_licenses), color = MaterialTheme.colorScheme.primary) }
+    Link(R.string.source_code, SOURCE_CODE, snackbars)
+    Link(R.string.source_code_lightcraft, LIGHTCRAFT, snackbars)
+}
 
+/** Opens [address] in the browser; the app itself has no way to the internet. */
+@Composable
+internal fun Link(@StringRes name: Int, address: String, snackbars: SnackbarHostState) {
     val uris = LocalUriHandler.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-
-    @Composable
-    fun Link(@StringRes name: Int, address: String) = Box(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .focusRing()
-            .clickable(role = Role.Button) {
-                try {
-                    uris.openUri(address)
-                } catch (_: IllegalArgumentException) {
-                    scope.launch { snackbars.showSnackbar(resources.getString(R.string.error_no_browser)) }
-                }
-            },
-        contentAlignment = Alignment.CenterStart,
+    ActionRow(
+        onClick = {
+            try {
+                uris.openUri(address)
+            } catch (_: IllegalArgumentException) {
+                scope.launch { snackbars.showSnackbar(resources.getString(R.string.error_no_browser)) }
+            }
+        },
     ) {
-        Column {
-            Text(stringResource(name), color = MaterialTheme.colorScheme.primary)
-            Note(address.removePrefix("https://"))
-        }
+        Text(stringResource(name), color = MaterialTheme.colorScheme.primary)
+        Note(address.substringAfter("://"))
     }
-    Link(R.string.source_code, SOURCE_CODE)
-    Link(R.string.source_code_lightcraft, LIGHTCRAFT)
 }
 
 @Composable
-private fun Section(@StringRes name: Int) = Text(
+internal fun ActionRow(modifier: Modifier = Modifier, onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.focusRing().clickable(role = Role.Button, onClick = onClick).then(modifier).fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
+    verticalArrangement = Arrangement.Center,
+    content = content,
+)
+
+@Composable
+internal fun Section(@StringRes name: Int, modifier: Modifier = Modifier) = Text(
     stringResource(name),
-    Modifier.padding(top = Spacing.medium).semantics { heading() },
+    modifier.padding(top = Spacing.medium).semantics { heading() },
     color = MaterialTheme.colorScheme.primary,
     style = MaterialTheme.typography.titleMedium,
 )

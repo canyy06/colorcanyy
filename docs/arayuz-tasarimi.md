@@ -449,7 +449,7 @@ Düzenle'deki "Dışa aktar" düğmesiyle açılan modal alt sayfa. Değerler he
 - Karar (2026-12-24): seçenekler segmentli düğme yerine çiptir; büyük yazıda alt satıra geçerler, kelime bölünmez. Dinamik renk yalnızca
   vurguyu duvar kâğıdından alır, griler bizim paletimizde kalır. Dışa aktarma varsayılanlarında Özel boyut yoktur, çünkü fotoğrafa
   bağlıdır; seçilen boyut fotoğraftan büyükse sayfa Tam boyutla açılır. Dokunsal geri bildirim kapalıyken uygulama hiç titreşmez.
-- Uygulama dili ve lisanslar ekranı henüz yok: ikisi yeni kütüphane kararı bekliyor. Hazır olana kadar Ayarlar'da görünmezler.
+- Uygulama dili henüz yok: yeni kütüphane kararı bekliyor. Hazır olana kadar Ayarlar'da görünmez.
 - Kaynak kod bağlantıları: `github.com/canyy06/colorcanyy` ve `github.com/storytold/lightcraft`. Bağlantıyı açacak uygulama yoksa:
   EN "No app on this phone can open the link." / TR "Bu telefonda bağlantıyı açabilecek bir uygulama yok."
 - Gizlilik notu: EN "Your photos never leave this phone. ColorCanyy has no internet permission." /
@@ -467,6 +467,13 @@ Düzenle'deki "Dışa aktar" düğmesiyle açılan modal alt sayfa. Değerler he
   - `uniffi` ve `uniffi_*`: MPL-2.0 ve kaynak bağlantısı.
   - `jpeg-encoder`: "This software is based in part on the work of the Independent JPEG Group."
 - Bütün metinler uygulamanın içindedir; ağ gerekmez.
+- Karar (2026-12-25): arama, bileşen ve lisans adında geçen harflere bakar, büyük küçük harf ayırmaz; yeni arama listeyi başa alır.
+  Bölüm başlıkları EN "App", "Rust libraries", "Android libraries", "Fonts" / TR "Uygulama", "Rust kütüphaneleri", "Android
+  kütüphaneleri", "Yazı tipleri". Bir bölümde sonuç yoksa başlığı da görünmez.
+- Lisans metni ekranında sürüm, lisans adı, varsa özel not ve kaynak kod bağlantısı, altında lisansın kendi metni vardır. Lisans metinleri
+  ve özel notlar her dilde İngilizce kalır. Ekran okuyucu metni paragraf paragraf okur.
+- Crate'in birden çok lisansı varsa uygulamanın kullandığı yazar ("MIT OR Apache-2.0" yerine "Apache-2.0").
+- JNA'nın içindeki `libffi` ve motora gömülü Inter kendi satırlarıyla görünür.
 
 ## 8. Görsel dil
 

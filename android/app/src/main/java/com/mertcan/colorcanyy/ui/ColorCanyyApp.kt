@@ -1,10 +1,12 @@
 package com.mertcan.colorcanyy.ui
 
+import android.net.Uri
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
@@ -19,6 +21,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.mertcan.colorcanyy.ColorCanyyApplication
+import com.mertcan.colorcanyy.data.LicenseEntry
 import com.mertcan.colorcanyy.ui.editor.EditorScreen
 import com.mertcan.colorcanyy.ui.editor.EditorViewModel
 import com.mertcan.colorcanyy.ui.editor.PresetsViewModel
@@ -26,14 +29,21 @@ import com.mertcan.colorcanyy.ui.editor.Section
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
 import com.mertcan.colorcanyy.ui.library.LibraryScreen
 import com.mertcan.colorcanyy.ui.library.LibraryViewModel
+import com.mertcan.colorcanyy.ui.settings.LicenseTextScreen
+import com.mertcan.colorcanyy.ui.settings.LicensesScreen
 import com.mertcan.colorcanyy.ui.settings.LocalSettings
 import com.mertcan.colorcanyy.ui.settings.SettingsScreen
 import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
 import com.mertcan.colorcanyy.ui.theme.colorScheme
 import com.mertcan.colorcanyy.ui.theme.isDark
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val LIBRARY = "library"
 private const val SETTINGS = "settings"
+private const val LICENSES = "settings/licenses"
+private const val ENTRY_ID = "entryId"
+private const val LICENSE = "$LICENSES/{$ENTRY_ID}"
 private const val PHOTO_ID = "photoId"
 private const val EDITOR = "editor/{$PHOTO_ID}"
 
@@ -73,9 +83,27 @@ fun ColorCanyyApp() {
                 )
             }
         }
-        composable(SETTINGS) { SettingsScreen(app.settings, onBack = backToLibrary) }
+        composable(SETTINGS) {
+            SettingsScreen(app.settings, onLicenses = { navController.navigate(LICENSES) { launchSingleTop = true } }, onBack = backToLibrary)
+        }
+        composable(LICENSES) {
+            LicensesScreen(
+                licenses(app),
+                onOpen = { navController.navigate("$LICENSES/${Uri.encode(it.id)}") { launchSingleTop = true } },
+                onBack = { navController.popBackStack(SETTINGS, inclusive = false) },
+            )
+        }
+        composable(LICENSE) { entry ->
+            val id = checkNotNull(entry.arguments).getString(ENTRY_ID)
+            LicenseTextScreen(licenses(app)?.firstOrNull { it.id == id }, onBack = { navController.popBackStack(LICENSES, inclusive = false) })
+        }
     }
 }
+
+/** Null while they are read. */
+@Composable
+private fun licenses(app: ColorCanyyApplication): List<LicenseEntry>? =
+    produceState<List<LicenseEntry>?>(null) { value = withContext(Dispatchers.IO) { app.licenses } }.value
 
 /** What Android draws around the app: its icons must stand out, and its background shows while screens change. */
 @Composable

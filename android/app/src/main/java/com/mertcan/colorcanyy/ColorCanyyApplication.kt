@@ -13,7 +13,9 @@ import com.mertcan.colorcanyy.data.PickedFiles
 import com.mertcan.colorcanyy.data.PresetImporter
 import com.mertcan.colorcanyy.data.PresetPictures
 import com.mertcan.colorcanyy.data.Thumbnails
+import com.mertcan.colorcanyy.data.readLicenses
 import com.mertcan.colorcanyy.engine.Editor
+import com.mertcan.colorcanyy.engine.engineVersion
 import com.mertcan.colorcanyy.ui.settings.SettingsStore
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -57,6 +59,9 @@ class ColorCanyyApplication : Application() {
     val presetPictures = PresetPictures(editor, edits)
 
     val settings by lazy { SettingsStore(getSharedPreferences("settings", MODE_PRIVATE)) }
+
+    /** Reading them takes a moment, so not on the UI thread. */
+    val licenses by lazy { readLicenses(resources, packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(), engineVersion()) }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)

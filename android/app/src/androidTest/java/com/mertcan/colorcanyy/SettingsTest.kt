@@ -123,7 +123,7 @@ class SettingsTest {
                 CompositionLocalProvider(LocalSettings provides settings, LocalUriHandler provides noBrowser) {
                     ColorCanyyTheme {
                         scheme = MaterialTheme.colorScheme
-                        SettingsScreen(store, onBack = {})
+                        SettingsScreen(store, onLicenses = {}, onBack = {})
                     }
                 }
             }
