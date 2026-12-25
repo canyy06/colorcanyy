@@ -29,6 +29,7 @@ import com.mertcan.colorcanyy.data.USER_GROUP
 import com.mertcan.colorcanyy.data.typedName
 import com.mertcan.colorcanyy.engine.PresetInfo
 import com.mertcan.colorcanyy.ui.Sheet
+import com.mertcan.colorcanyy.ui.isCramped
 import com.mertcan.colorcanyy.ui.theme.Spacing
 
 /** Asks for the name of a new preset, its group and what goes into it. */
@@ -48,7 +49,19 @@ fun SavePresetSheet(onSave: (name: String, group: String, parts: Set<CopyGroup>)
         return typedName(text)?.let { typed -> groups.entries.firstOrNull { it.value.equals(typed, ignoreCase = true) }?.key ?: typed }
     }
 
+    val save: @Composable () -> Unit = {
+        Button(
+            onClick = {
+                onSave(typedName(name) ?: return@Button, groupTyped() ?: return@Button, parts)
+                onClose()
+            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.medium, vertical = Spacing.small),
+            enabled = typedName(name) != null && groupTyped() != null && parts.isNotEmpty(),
+        ) { Text(stringResource(R.string.save)) }
+    }
+
     Sheet(onClose) {
+        val cramped = isCramped()
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             val padding = Modifier.fillMaxWidth().padding(horizontal = Spacing.medium, vertical = Spacing.small)
             Text(stringResource(R.string.preset_create_title), padding.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
@@ -64,15 +77,9 @@ fun SavePresetSheet(onSave: (name: String, group: String, parts: Set<CopyGroup>)
             )
             Text(stringResource(R.string.preset_include), padding.semantics { heading() }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
             CopyGroups(parts, onChange = { parts = it })
+            if (cramped) save()
         }
-        Button(
-            onClick = {
-                onSave(typedName(name) ?: return@Button, groupTyped() ?: return@Button, parts)
-                onClose()
-            },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.medium, vertical = Spacing.small),
-            enabled = typedName(name) != null && groupTyped() != null && parts.isNotEmpty(),
-        ) { Text(stringResource(R.string.save)) }
+        if (!cramped) save()
     }
 }
 

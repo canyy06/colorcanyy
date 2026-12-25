@@ -261,6 +261,27 @@ class PresetsTest : EditorOnScreen() {
         assertEquals(1.5, value("light.exposure"), 0.0)
     }
 
+    /** The keyboard takes most of a turned phone's screen. */
+    @Test
+    fun theNameIsSeenWhileItIsTypedOnATurnedPhone() {
+        open(Section.Presets)
+        Screen.turned {
+            Screen.awaitThat("the app to have been started again for it") { true.takeIf { Screen.find("Settings") != null } }
+            show()
+            addPresets("Create preset")
+            Screen.await("New preset")
+            Screen.assertSeenWhileTyped()
+            type("My look")
+            // below the rest then, instead of taking the room from it
+            while (Screen.find("Save") == null) {
+                assertTrue("there is no Save", Screen.scroll(forward = true))
+                Screen.awaitStill()
+            }
+            awaitButton("Save").click()
+            awaitOwn("one preset") { it.size == 1 }
+        }
+    }
+
     /** A group can be one of the app's, by the word for it here, or a new one: that opens then. */
     @Test
     fun aPresetGoesIntoTheGroupThatIsNamed() {
