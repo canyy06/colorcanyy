@@ -392,6 +392,35 @@
     <string name="preset_delete_question">Delete “%1$s”?</string>
     <string name="preset_delete_explanation">Photos that have it keep their look.</string>
     <string name="preset_deleted">Preset deleted</string>
+    <string name="preset_import">Import presets</string>
+    <plurals name="preset_import_added">
+        <item quantity="one">%1$d preset imported</item>
+        <item quantity="other">%1$d presets imported</item>
+    </plurals>
+    <string name="preset_import_none">No presets imported</string>
+    <plurals name="preset_import_already_there">
+        <item quantity="one">%1$d was already in your list</item>
+        <item quantity="other">%1$d were already in your list</item>
+    </plurals>
+    <plurals name="preset_import_failed">
+        <item quantity="one">%1$d file couldn\'t be imported</item>
+        <item quantity="other">%1$d files couldn\'t be imported</item>
+    </plurals>
+    <plurals name="preset_import_all_already_there">
+        <item quantity="one">This preset is already in your list.</item>
+        <item quantity="other">These presets are already in your list.</item>
+    </plurals>
+    <plurals name="preset_import_incomplete">
+        <item quantity="one">%1$d of them needs something ColorCanyy doesn\'t have. The rest of it works.</item>
+        <item quantity="other">%1$d of them need something ColorCanyy doesn\'t have. The rest of each works.</item>
+    </plurals>
+    <string name="preset_incomplete">Needs something ColorCanyy doesn\'t have. The rest of it works.</string>
+    <string name="preset_import_details_title">About the import</string>
+    <string name="preset_error_unsupported">This file can\'t be used as a preset. Choose a preset file that ends in .lcpreset or .xmp.</string>
+    <string name="preset_error_too_large">This file is too large for a preset.</string>
+    <string name="preset_error_corrupt">This preset file is damaged or can\'t be read.</string>
+    <string name="preset_error_storage_full">Not enough storage to import presets. Free up some space and try again.</string>
+    <string name="preset_error_source_unavailable">The file couldn\'t be opened.</string>
     <string name="history_preset">%1$s, %2$d%%</string>
     <string name="preset_warm_glow">Warm Glow</string>
     <string name="preset_cool_morning">Cool Morning</string>

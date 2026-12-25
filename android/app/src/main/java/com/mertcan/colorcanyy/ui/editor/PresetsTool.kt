@@ -118,6 +118,8 @@ fun PresetStrip(
     added: PresetInfo?,
     onAddedShown: () -> Unit,
     onCreate: () -> Unit,
+    /** Null while an import runs. */
+    onImport: (() -> Unit)?,
     onOpen: (String) -> Unit,
     onApply: (String) -> Unit,
     onAction: (PresetInfo, PresetAction) -> Unit,
@@ -149,6 +151,7 @@ fun PresetStrip(
             items(names, key = { it }) { ChoiceChip(it.groupTitle, it == open, onSelect = { onOpen(it) }) }
         }
         IconAction(R.drawable.ic_add, R.string.preset_create, onClick = onCreate)
+        IconAction(R.drawable.ic_file_open, R.string.preset_import, enabled = onImport != null, onClick = { onImport?.invoke() })
     }
     val presets = groups[open].orEmpty()
     if (presets.isEmpty()) {

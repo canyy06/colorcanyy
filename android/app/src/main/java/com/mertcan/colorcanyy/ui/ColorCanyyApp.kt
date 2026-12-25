@@ -66,7 +66,7 @@ fun ColorCanyyApp() {
                 EditorScreen(
                     viewModel = viewModel { EditorViewModel(id, app.editor, app.thumbnails, app.edits, app.copied) },
                     exportViewModel = viewModel { ExportViewModel(id, app.exporter) },
-                    presetsViewModel = viewModel { PresetsViewModel(id, app.editor, app.edits, app.presetPictures) },
+                    presetsViewModel = viewModel { PresetsViewModel(id, app.editor, app.edits, app.presetPictures, app.presetImporter) },
                     sections = sections,
                     onSections = { sections = it },
                     onBack = backToLibrary,

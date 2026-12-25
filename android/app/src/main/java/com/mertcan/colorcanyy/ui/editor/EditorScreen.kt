@@ -1,6 +1,8 @@
 package com.mertcan.colorcanyy.ui.editor
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -105,6 +107,9 @@ fun EditorScreen(
     /** The group of presets that is open; null until there are any. */
     var presetGroup by rememberSaveable { mutableStateOf<String?>(null) }
     var savingPreset by rememberSaveable { mutableStateOf(false) }
+    // of any type: Android does not know these files, and shows them as unknown ones
+    val presetPicker = rememberLauncherForActivityResult(OpenMultipleDocuments(), presetsViewModel::import)
+    val pickPresets = { presetPicker.launch(arrayOf("*/*")) }
     /** What was asked for with a preset, by its id. */
     var askedOfPreset by rememberSaveable { mutableStateOf<Pair<String, PresetAction>?>(null) }
     val onPreset = { preset: PresetInfo, action: PresetAction ->
@@ -161,21 +166,7 @@ fun EditorScreen(
         }
     }
 
-    presets.notice?.let { notice ->
-        val message = stringResource(
-            when (notice) {
-                is PresetNotice.Failed -> notice.error.text
-                is PresetNotice.Done -> notice.text
-            },
-        )
-        LaunchedEffect(notice) {
-            try {
-                snackbars.showSnackbar(message)
-            } finally {
-                presetsViewModel.noticeShown(notice)
-            }
-        }
-    }
+    PresetNoticeHost(presets.notice, snackbars, presetsViewModel::noticeShown)
 
     state.done?.let { done ->
         val message = stringResource(done.text)
@@ -255,7 +246,7 @@ fun EditorScreen(
                     if (section == Section.Presets) {
                         PresetStrip(
                             presetGroups, presetGroup, state.preset?.presetId, state.version, presetsViewModel.photoId, presetsViewModel.pictures,
-                            presets.added, presetsViewModel::addedShown, onCreate = { savingPreset = true }, onOpen = { presetGroup = it }, onApply = viewModel::applyPreset, onPreset,
+                            presets.added, presetsViewModel::addedShown, onCreate = { savingPreset = true }, onImport = pickPresets.takeUnless { presets.importing }, onOpen = { presetGroup = it }, onApply = viewModel::applyPreset, onPreset,
                         )
                     }
                     if (section == Section.Crop) CropRatios(state.crop, viewModel, say)

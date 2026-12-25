@@ -22,7 +22,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.FailureReason
-import com.mertcan.colorcanyy.data.ImportFailure
 import com.mertcan.colorcanyy.data.ImportSummary
 import com.mertcan.colorcanyy.ui.text
 import com.mertcan.colorcanyy.ui.theme.Spacing
@@ -56,7 +55,7 @@ fun NoticeHost(notice: Notice?, snackbars: SnackbarHostState, onShown: (Notice) 
         onShown(notice)
     }
     when {
-        summary != null && details -> DetailsDialog(summary.failures, close)
+        summary != null && details -> DetailsDialog(stringResource(R.string.import_details_title), summary.failures.map { it.fileName to stringResource(it.reason.message) }, close)
         summary != null && summary.failures.any { it.reason == FailureReason.StorageFull } -> StorageFullDialog(summary, close)
         onlyFailure != null && !onlyFailure.passes -> MessageDialog(stringResource(onlyFailure.message), close)
         else -> {
@@ -91,7 +90,7 @@ private fun StorageFullDialog(summary: ImportSummary, onClose: () -> Unit) {
 }
 
 @Composable
-private fun MessageDialog(message: String, onClose: () -> Unit) {
+fun MessageDialog(message: String, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         text = { Text(message) },
@@ -99,17 +98,18 @@ private fun MessageDialog(message: String, onClose: () -> Unit) {
     )
 }
 
+/** What became of each: its name, and why. */
 @Composable
-private fun DetailsDialog(failures: List<ImportFailure>, onClose: () -> Unit) {
+fun DetailsDialog(title: String, items: List<Pair<String, String>>, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.import_details_title)) },
+        title = { Text(title) },
         text = {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
-                items(failures) { failure ->
+                items(items) { (name, why) ->
                     Column {
-                        Text(failure.fileName, color = MaterialTheme.colorScheme.onSurface)
-                        Text(stringResource(failure.reason.message), style = MaterialTheme.typography.bodyMedium)
+                        Text(name, color = MaterialTheme.colorScheme.onSurface)
+                        Text(why, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

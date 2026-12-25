@@ -1,5 +1,11 @@
 package com.mertcan.colorcanyy
 
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.ClipData
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import com.mertcan.colorcanyy.data.BuiltInGroups
@@ -18,6 +24,7 @@ import com.mertcan.colorcanyy.engine.PreviewRequest
 import com.mertcan.colorcanyy.ui.editor.PresetGroups
 import com.mertcan.colorcanyy.ui.editor.PresetNames
 import com.mertcan.colorcanyy.ui.editor.Section
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.runBlocking
@@ -317,6 +324,57 @@ class PresetsTest : EditorOnScreen() {
         assertNull(Screen.find("Preset saved"))
         Screen.click("My presets")
         tile("My look")
+    }
+
+    /** As Android's list of files gives them back. */
+    private fun pick(vararg files: Pair<String, String>) {
+        val uris = files.map { (name, content) -> Uri.fromFile(File(dir, name).apply { writeText(content) }) }
+        val picked = Intent().apply {
+            if (uris.isNotEmpty()) clipData = ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+        }
+        val filter = IntentFilter(Intent.ACTION_OPEN_DOCUMENT).apply { addDataType("*/*") }
+        val monitor = instrumentation.addMonitor(filter, Instrumentation.ActivityResult(Activity.RESULT_OK, picked), true)
+        try {
+            awaitButton("Import presets").click()
+            Screen.awaitThat("the list of files") { monitor.hits.takeIf { it > 0 } }
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
+    }
+
+    /** Each outcome has its own words. The group of the first new preset opens. */
+    @Test
+    fun presetsCanBeImportedFromFiles() {
+        open(Section.Presets)
+        pick("warm.lcpreset" to presetFile("Warm"), "cool.lcpreset" to presetFile("Cool", """{"light":{"exposure":-0.5}}"""))
+        tile("Cool")
+        Screen.await("2 presets imported.")
+        assertTrue(chip("Imported").checked)
+
+        pick("warm.lcpreset" to presetFile("Warm"))
+        Screen.await("This preset is already in your list.")
+
+        pick("damaged.lcpreset" to "[{")
+        Screen.await("This preset file is damaged or can't be read.")
+        awaitButton("Close").click()
+        pick("photo.jpg" to "")
+        Screen.await("This file can't be used as a preset. Choose a preset file that ends in .lcpreset or .xmp.")
+        awaitButton("Close").click()
+        pick("film.xmp" to " ".repeat(5 shl 20))
+        Screen.await("This file is too large for a preset.")
+        awaitButton("Close").click()
+
+        pick("stock.lcpreset" to presetFile("Stock", OTHER_PROFILE, group = "Film"), "warm.lcpreset" to presetFile("Warm"), "damaged.lcpreset" to "[{")
+        Screen.await("1 preset imported, 1 was already in your list, 1 file couldn't be imported. 1 of them needs something ColorCanyy doesn't have. The rest of it works.")
+        awaitButton("Details").click()
+        Screen.await("Stock")
+        Screen.await("Needs something ColorCanyy doesn't have. The rest of it works.")
+        Screen.await("damaged.lcpreset")
+        awaitButton("Close").click()
+        Screen.awaitGone("About the import")
+        tile("Stock")
+        // the message was shown once
+        assertNull(presets.state.value.notice)
     }
 
     @Test

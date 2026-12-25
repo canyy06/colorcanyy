@@ -24,6 +24,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.PhotoImporter
+import com.mertcan.colorcanyy.data.PickedFiles
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.data.copySettings
 import com.mertcan.colorcanyy.data.history
@@ -74,7 +75,7 @@ class LibraryScreenTest {
     private val ids = mutableMapOf<String, ULong>()
 
     private fun newViewModel() =
-        LibraryViewModel(host, PhotoImporter(context.contentResolver, File(dir, "cache"), host), EditQueue(CoroutineScope(SupervisorJob())), copied)
+        LibraryViewModel(host, PhotoImporter(PickedFiles(context.contentResolver, File(dir, "cache")), host), EditQueue(CoroutineScope(SupervisorJob())), copied)
 
     /** With the photos one.png, two.png, …; [prepare] changes them before the library is read. */
     private fun show(wrap: (EditorInterface) -> EditorInterface = { it }, photos: List<String> = listOf("one.png"), language: String = "en", prepare: (EditorInterface) -> Unit = {}) {

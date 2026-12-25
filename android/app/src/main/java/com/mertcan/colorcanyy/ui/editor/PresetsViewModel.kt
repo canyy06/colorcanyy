@@ -1,11 +1,14 @@
 package com.mertcan.colorcanyy.ui.editor
 
+import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
+import com.mertcan.colorcanyy.data.PresetImportSummary
+import com.mertcan.colorcanyy.data.PresetImporter
 import com.mertcan.colorcanyy.data.PresetPictures
 import com.mertcan.colorcanyy.data.createPreset
 import com.mertcan.colorcanyy.data.deletePreset
@@ -24,6 +27,7 @@ data class PresetsState(
     val all: List<PresetInfo>? = null,
     /** Came into the list just now, to be brought into sight once. */
     val added: PresetInfo? = null,
+    val importing: Boolean = false,
     val notice: PresetNotice? = null,
 )
 
@@ -31,10 +35,17 @@ data class PresetsState(
 sealed interface PresetNotice {
     class Failed(val error: EditorException) : PresetNotice
     class Done(@StringRes val text: Int) : PresetNotice
+    class Imported(val summary: PresetImportSummary) : PresetNotice
 }
 
 /** The list of presets, and what each makes of the photo. Applying one is an edit: see [EditorViewModel]. */
-class PresetsViewModel(val photoId: ULong, private val editor: EditorHost, private val edits: EditQueue, val pictures: PresetPictures) : ViewModel() {
+class PresetsViewModel(
+    val photoId: ULong,
+    private val editor: EditorHost,
+    private val edits: EditQueue,
+    val pictures: PresetPictures,
+    private val importer: PresetImporter,
+) : ViewModel() {
     private val _state = MutableStateFlow(PresetsState())
     val state = _state.asStateFlow()
 
@@ -76,6 +87,23 @@ class PresetsViewModel(val photoId: ULong, private val editor: EditorHost, priva
             val failure = load()
             _state.update { state -> state.copy(added = state.all?.firstOrNull { it.id == added } ?: state.added) }
             tell(if (notice is PresetNotice.Done) failure ?: notice else notice)
+        }
+    }
+
+    fun import(files: List<Uri>) {
+        if (files.isEmpty() || _state.value.importing) return
+        _state.update { it.copy(importing = true) }
+        viewModelScope.launch {
+            val notice = try {
+                PresetNotice.Imported(importer.import(files))
+            } catch (e: EditorException) {
+                PresetNotice.Failed(e)
+            }
+            val added = (notice as? PresetNotice.Imported)?.summary?.added.orEmpty()
+            added.forEach { pictures.forget(it.id) } // of a deleted one that had the same id
+            val failure = load()
+            _state.update { it.copy(importing = false, added = added.firstOrNull() ?: it.added) }
+            tell(if (added.isEmpty()) notice else failure ?: notice)
         }
     }
 

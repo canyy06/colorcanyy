@@ -16,6 +16,8 @@ import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
+import com.mertcan.colorcanyy.data.PickedFiles
+import com.mertcan.colorcanyy.data.PresetImporter
 import com.mertcan.colorcanyy.data.PresetPictures
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.data.history
@@ -45,7 +47,11 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 
 /** The presets as the app has them, on the photo with this [id]. */
-fun presetsOf(id: ULong, host: EditorHost, edits: EditQueue) = PresetsViewModel(id, host, edits, PresetPictures(host, edits))
+fun presetsOf(id: ULong, host: EditorHost, edits: EditQueue): PresetsViewModel {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val picked = PickedFiles(context.contentResolver, File(context.cacheDir, "preset-test"))
+    return PresetsViewModel(id, host, edits, PresetPictures(host, edits), PresetImporter(picked, host))
+}
 
 /** The editing screen on a photo in the real engine. */
 abstract class EditorOnScreen {

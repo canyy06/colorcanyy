@@ -10,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.FailureReason
 import com.mertcan.colorcanyy.data.PhotoImporter
+import com.mertcan.colorcanyy.data.PickedFiles
 import com.mertcan.colorcanyy.data.safeFileName
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.engine.EditorException
@@ -50,7 +51,7 @@ class PhotoImporterTest {
     }
 
     private fun importer(write: (File) -> OutputStream = ::FileOutputStream, wrap: (EditorInterface) -> EditorInterface = { it }) =
-        PhotoImporter(context.contentResolver, cache, EditorHost { wrap(Editor.open(dir.path, (4L shl 30).toULong())) }, write = write)
+        PhotoImporter(PickedFiles(context.contentResolver, cache, write = write), EditorHost { wrap(Editor.open(dir.path, (4L shl 30).toULong())) })
 
     private fun photo(name: String, color: Int): Uri {
         val file = File(dir, name)
@@ -68,14 +69,14 @@ class PhotoImporterTest {
     fun aPhotoWhoseAppFailsToCloseItIsStillAdded() = runBlocking {
         val host = EditorHost { Editor.open(dir.path, (4L shl 30).toULong()) }
         for ((color, error) in listOf(Color.RED to IOException("close"), Color.BLUE to IllegalStateException("close"))) {
-            val importer = PhotoImporter(context.contentResolver, cache, host, read = { uri ->
+            val importer = PhotoImporter(PickedFiles(context.contentResolver, cache, read = { uri ->
                 object : FilterInputStream(context.contentResolver.openInputStream(uri)) {
                     override fun close() {
                         super.close()
                         throw error
                     }
                 }
-            })
+            }), host)
             assertEquals(1, importer.import(listOf(photo("$color.png", color))) {}.added)
         }
         assertNothingCached()

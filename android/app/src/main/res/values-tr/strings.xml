@@ -379,6 +379,35 @@
     <string name="preset_delete_question">“%1$s” silinsin mi?</string>
     <string name="preset_delete_explanation">Uygulandığı fotoğrafların görünümü değişmez.</string>
     <string name="preset_deleted">Preset silindi</string>
+    <string name="preset_import">Preset içe aktar</string>
+    <plurals name="preset_import_added">
+        <item quantity="one">%1$d preset içe aktarıldı</item>
+        <item quantity="other">%1$d preset içe aktarıldı</item>
+    </plurals>
+    <string name="preset_import_none">Preset içe aktarılmadı</string>
+    <plurals name="preset_import_already_there">
+        <item quantity="one">%1$d tanesi zaten listende</item>
+        <item quantity="other">%1$d tanesi zaten listende</item>
+    </plurals>
+    <plurals name="preset_import_failed">
+        <item quantity="one">%1$d dosya içe aktarılamadı</item>
+        <item quantity="other">%1$d dosya içe aktarılamadı</item>
+    </plurals>
+    <plurals name="preset_import_all_already_there">
+        <item quantity="one">Bu preset zaten listende.</item>
+        <item quantity="other">Bu presetler zaten listende.</item>
+    </plurals>
+    <plurals name="preset_import_incomplete">
+        <item quantity="one">%1$d tanesi ColorCanyy\'de olmayan bir şey de istiyor. Gerisi çalışır.</item>
+        <item quantity="other">%1$d tanesi ColorCanyy\'de olmayan bir şey de istiyor. Gerisi çalışır.</item>
+    </plurals>
+    <string name="preset_incomplete">ColorCanyy\'de olmayan bir şey de istiyor. Gerisi çalışır.</string>
+    <string name="preset_import_details_title">İçe aktarma ayrıntıları</string>
+    <string name="preset_error_unsupported">Bu dosya preset olarak kullanılamaz. .lcpreset ya da .xmp ile biten bir preset dosyası seç.</string>
+    <string name="preset_error_too_large">Bu dosya bir preset için çok büyük.</string>
+    <string name="preset_error_corrupt">Bu preset dosyası bozuk ya da okunamıyor.</string>
+    <string name="preset_error_storage_full">Preset içe aktarmak için yeterli yer yok. Biraz yer açıp tekrar dene.</string>
+    <string name="preset_error_source_unavailable">Dosya açılamadı.</string>
     <string name="history_preset">%1$s, %%%2$d</string>
     <string name="preset_warm_glow">Sıcak Işıltı</string>
     <string name="preset_cool_morning">Serin Sabah</string>

@@ -9,6 +9,8 @@ import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
 import com.mertcan.colorcanyy.data.PhotoImporter
+import com.mertcan.colorcanyy.data.PickedFiles
+import com.mertcan.colorcanyy.data.PresetImporter
 import com.mertcan.colorcanyy.data.PresetPictures
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.engine.Editor
@@ -43,7 +45,9 @@ class ColorCanyyApplication : Application() {
     /** The engine has settings to paste. */
     val copied = MutableStateFlow(false)
 
-    val importer by lazy { PhotoImporter(contentResolver, importCache, editor) }
+    private val picked by lazy { PickedFiles(contentResolver, importCache) }
+    val importer by lazy { PhotoImporter(picked, editor) }
+    val presetImporter by lazy { PresetImporter(picked, editor) }
 
     val exporter by lazy {
         Exporter(scope, editor, edits, gallery, exportCache, shareCache) { FileProvider.getUriForFile(this, "$packageName.share", it) }
