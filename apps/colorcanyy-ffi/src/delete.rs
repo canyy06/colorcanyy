@@ -17,7 +17,8 @@ impl Editor {
         // The log has a thread of its own: the records leave the disk before their files do, or closing the app now
         // would bring them back without one.
         session.persist()?;
-        session.flush_log()?;
+        // What the log's thread could not write it holds and tries again: that is unsaved, not failed.
+        session.flush_log().map_err(|e| EditorError::NotSaved(e.to_string()))?;
         // Check every remaining catalog record (including trashed and local ones) before removing any file.
         let still_used: HashSet<PathBuf> = session
             .catalog

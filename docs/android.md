@@ -13,6 +13,7 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | Faz 2 köprüsü (Enes) | Sözleşme Bölüm 6'da (Mert onayladı, 2026-12-22). Kod yazıldı ve telefonda denendi (2026-12-23), ölçümler 6.8'de. RAW ve 4 GB cihaz ölçülmedi; dışa aktarma ve paylaşma arayüzü Mert'te |
 | Faz 6 köprüsü (Enes) | Kırmızı maske katmanı, `toPhoto` ve `toScreen`, `mask.rename`, `mask.component`; sözleşmesi 6.2 "Maskeler" (Mert onayladı, 2026-12-24) |
 | Faz 5 köprüsü (Enes) | Preset listesi, küçük resim, Miktar ile uygulama, kendi preseti, dosyadan içe aktarma; sözleşmesi 6.2 "Presetler" (Mert taslağı onayladı, 2026-12-24). Kod yazıldı ve telefonda denendi (S24 FE, 2026-12-25) |
+| Faz 7 köprüsü (Enes) | Albüm listesi ve fotoğrafları, albüm adını değiştirme ve silme, son düzenleme zamanı; sözleşmesi 6.2 "Albümler ve son düzenlenenler" (Mert taslağı onayladı, 2026-12-24). Kod yazıldı ve telefonda denendi (S24 FE, 2026-12-26) |
 | Faz 2 arayüzü (Mert) | Birinci parça `mert/faz2-kutuphane` dalında: gezinme, Photo Picker ile ekleme, ızgara, silme, tam ekran fotoğraf. İkinci parça `mert/faz2-disa-aktar` dalında: dışa aktarma sayfası, galeriye kaydetme, paylaşma. İkisi de sahte motorla yazıldı; `mert/faz2-kopru` dalında sahte motor silindi, uygulama gerçek köprüyle çalışıyor. Emülatörde Android 9 ve 15'te test edildi; Android 8, gerçek telefon ve RAW dosyalar henüz denenmedi |
 | Faz 3 arayüzü (Mert) | Birinci parça `mert/faz3-ayarlar` dalında (2026-12-24, push edildi): ortak slider, araç paneli ve sekmeler, Işık, Canlılık, Doygunluk, Efektler ve Detay slider'ları gerçek motorla. İkinci parça `mert/faz3-renk` dalında: parametrik Eğri, Karıştırıcı, Derecelendirme ve Parlaklık. Üçüncü parça `mert/faz3-menu` dalında: ⋮ menüsü (ayarları kopyala ve yapıştır, geçmiş, tümünü sıfırla, favori). Faz 8'in bir kısmı `mert/faz8-ayarlar` dalında: Ayarlar ekranı (tema, vurgu rengi, dinamik renk, panel yüksekliği, titreşim, dışa aktarma varsayılanları, Hakkında). Dil seçimi ve lisanslar ekranı yeni kütüphane kararı bekliyor. Dördüncü parça `mert/faz3-kalan` dalında: slider'lar `controls()`'tan okunuyor; beyaz dengesi ve damlalık, geri al ve yinele, önce/sonra, siyah-beyaz ve gri tonu karıştırıcısı, `renderRegion` ile yakınlaştırma. Nokta eğrisi henüz yok |
 | Faz 4 arayüzü (Mert) | Yerel `mert/faz4-kirpma` dalında (2026-12-24): serbest ve oranlı kırpma, düzleştirme, döndürme, çevirme, sıfırlama. Gerçek telefonda denenmedi |
@@ -115,7 +116,7 @@ Her işlem `Session::execute(id, params)` ile çalışan bir komuttur. Önizleme
 | Presetler | `preset.create`, `preset.favorite`, `preset.rename`, `preset.delete`; küçük resim için `variant_job`. `preset.apply` ve `preset.import` köprüde kapalı, yerlerine 6.2 "Presetler" |
 | Maskeler | `mask.add`, `mask.addComponent` (add, subtract, intersect), `mask.brushStroke`, `mask.adjust`, `mask.update`, `mask.delete` |
 | Rötuş | `spot.add` (remove, heal, clone, fill), `spot.update`, `spot.refreshSource`, `spot.delete`, `redeye.add`, `redeye.delete` |
-| Kütüphane | `album.create`, `album.addPhotos`, `album.removePhotos`, `photo.flag`, `library.filter`, `library.sort` |
+| Kütüphane | `album.create`, `album.addPhotos`, `album.removePhotos`, `album.rename`, `album.delete`, `photo.flag`, `library.filter`, `library.sort` |
 | Genel | `history.previous`, `history.next` (geri al ve yinele, 6.3), `history.list`, `history.restore`, `develop.copy`, `develop.paste`, `develop.resetControl`, `develop.reset` |
 | Dışa aktarma | `export::export_photo` (bayt döndürür), `ExportOptions` |
 
@@ -173,6 +174,9 @@ interface EditorInterface {
     fun appliedPreset(photoId: ULong): PresetAmount?
     fun importPresets(path: String): PresetImportResult
 
+    fun albums(): List<AlbumInfo>
+    fun albumPhotos(albumId: ULong): List<PhotoInfo>
+
     fun execute(photoId: ULong?, command: String, paramsJson: String): String
 }
 
@@ -192,6 +196,16 @@ data class PhotoInfo(
     /** Size after cropping and turning. */
     var outputWidth: UInt = 0u,
     var outputHeight: UInt = 0u,
+    /** Seconds since 1970 (UTC); null for a photo that is not edited. */
+    var editedAt: ULong? = null,
+)
+
+data class AlbumInfo(
+    var id: ULong,
+    var name: String,
+    var photoCount: UInt,
+    /** The first photo of albumPhotos; null in an empty album. */
+    var coverPhotoId: ULong?,
 )
 
 data class ImportResult(
@@ -488,6 +502,26 @@ sealed class EditorException(message: String) : Exception(message) {
 - Bilinen sınır: kırpma grubuyla kaydedilmiş bir preset fotoğrafı döndürüyorsa, fotoğrafta zaten olan maske ve lekeler küçük resimde ve
   `preset`li önizlemede döndürülmeden görünür. Preset uygulanınca doğru yerdedirler.
 
+**Albümler ve son düzenlenenler**
+
+- `albums()` yalnızca kullanıcının albümlerini verir; akıllı albüm, klasör ve hızlı koleksiyon görünmez ve albüm komutları onlarda
+  `InvalidRequest` verir. Aynı adla ikinci albüm olabilir.
+- Liste ada göredir, büyük ve küçük harf ayrılmaz; ama Ç, Ş, ı gibi harfler Z'den sonra gelir. Telefonun dilindeki sıra için Kotlin
+  `java.text.Collator` ile yeniden sıralar.
+- `albumPhotos` `photos()` ile aynı kayıtları aynı sırayla verir: kütüphaneye eklenme, yeniden eskiye. Albüme eklenme sırası kullanılmaz.
+  Kapak bu listenin ilk fotoğrafıdır; silinen ya da albümden çıkarılan fotoğraf sayılmaz ve kapak olmaz. Olmayan albümde `InvalidRequest`.
+- `album.create` yanıtında `id` vardır. Ad kuralı presetle aynıdır: 1-100 karakter, baştaki ve sondaki boşluk atılır, uymayan ad
+  `InvalidRequest` verir. `album.rename` için de geçerlidir: `{"id": 3, "name": "..."}`.
+- `album.delete` (`{"id": 3}`) yalnızca albümü siler, fotoğraflar kütüphanede kalır. Geri alması yoktur; silmeden önce onay sorulur. Her çağrı
+  tek albüm alır, `ids` `InvalidRequest` verir.
+- Favoriler: `photos().filter { it.favorite }`. Son düzenlenenler:
+  `photos().filter { it.editedAt != null }.sortedByDescending { it.editedAt }`.
+- `editedAt` her düzenlemede değişir: ayar, preset, kırpma, döndürme, maske, rötuş ve düzenlenmiş hâle dönen geri al ya da yinele. Favori ve
+  albüm onu değiştirmez. Bütün düzenlemeler sıfırlanınca ya da geri alınınca `null` olur; `edited` ile her zaman birlikte değişir.
+- Ayarlarını dosyanın içinde getiren fotoğraf (6.2 "İçe aktarma") düzenlenmiş sayılır ve `editedAt` eklenme zamanıdır.
+- Bilinen sınır: motor zamanı telefonun gösterdiği saatle, dilimsiz saklar. Telefonun saat dilimi değişirse eski zamanlar kayar; başka
+  dilimde ya da kış saatine geçilen saatte yapılmış düzenlemelerin sırası şaşabilir.
+
 **Komutlar (`execute`)**
 
 - Yalnızca izin listesindeki komutlar çalışır, gerisi `InvalidRequest` verir. İndirme komutlarına köprüden ulaşılamaz; listeyi bir Rust
@@ -532,7 +566,7 @@ Komutların hepsi motorda var; yazıldıkları fazda izin listesine girer.
 | 4 | `PreviewRequest.applyCrop`, `crop.rotateAspect` |
 | 5 | Eklendi: `presets`, `presetThumbnail`, `applyPreset`, `appliedPreset`, `importPresets`, `PreviewRequest.preset`, `RegionRequest.preset`, `preset.rename`, `preset.delete` (6.2 "Presetler") |
 | 6 | Eklendi: `maskOverlay`, `toPhoto`, `toScreen`, `mask.rename`, `mask.component` (6.2 "Maskeler") |
-| 7 | `albums.list` (ad, kapak, sayı), `catalog.query` (albümün fotoğrafları, favoriler, son düzenlenenler), `album.rename`, `album.delete` |
+| 7 | Eklendi: `albums`, `albumPhotos`, `PhotoInfo.editedAt`, `album.rename`, `album.delete` (6.2 "Albümler ve son düzenlenenler") |
 
 Yeni kayıt alanları varsayılan değerle eklenir, var olan Kotlin çağrıları bozulmaz.
 
