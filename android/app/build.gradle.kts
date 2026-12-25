@@ -1,4 +1,5 @@
 import com.android.build.api.artifact.SingleArtifact
+import com.mikepenz.aboutlibraries.plugin.StrictMode
 import javax.inject.Inject
 import javax.xml.parsers.DocumentBuilderFactory
 import org.gradle.process.ExecOperations
@@ -6,6 +7,7 @@ import org.gradle.process.ExecOperations
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.aboutlibraries.android)
 }
 
 val appId = "com.mertcan.colorcanyy"
@@ -49,6 +51,21 @@ dependencies {
 
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(libs.test.junit)
+}
+
+// The Kotlin libraries of the licences screen. A licence that is not named here stops the build: check it against
+// COLORCANYY.md section 5, and give the screen its text (Licenses.kt).
+aboutLibraries {
+    offlineMode = true
+    collect { includePlatform = false }
+    export { excludeFields = setOf("description", "developers", "funding", "organization", "tag") }
+    library { requireLicense = true }
+    license {
+        strictMode = StrictMode.FAIL
+        allowedLicenses = setOf("Apache-2.0")
+        // JNA may be used under either of its two licences; the app uses it under Apache-2.0
+        allowedLicensesMap = mapOf("LGPL-2.1-or-later" to listOf("net.java.dev.jna:jna"))
+    }
 }
 
 /** Builds the Rust engine bridge, one `libcolorcanyy.so` per ABI. */
