@@ -78,6 +78,17 @@ fn base(photo: &Photo) -> &Arc<DevelopSettings> {
     before.map_or(&photo.develop, |step| &step.settings)
 }
 
+/// Give the colours the preset grades with their own hue. The engine scales it by the amount like any other number, and
+/// half of a blue is a green.
+fn keep_hues(next: &mut DevelopSettings, preset: &Preset) {
+    let g = &mut next.grading;
+    for (name, wheel) in [("shadows", &mut g.shadows), ("midtones", &mut g.midtones), ("highlights", &mut g.highlights), ("global", &mut g.global)] {
+        if let Some(hue) = preset.settings.pointer(&format!("/grading/{name}/hue")).and_then(Value::as_f64) {
+            wheel.hue = hue.clamp(0.0, 360.0);
+        }
+    }
+}
+
 /// The photo's settings with `preset` in place of the applied one.
 fn compose(photo: &Photo, info: &SourceInfo, preset: &Preset, amount: u32) -> DevelopSettings {
     let mut base = base(photo).clone();
@@ -87,6 +98,9 @@ fn compose(photo: &Photo, info: &SourceInfo, preset: &Preset, amount: u32) -> De
     }
     let added = photo.import_look.as_ref().map(|_| photo.import_defaults());
     let mut next = apply_preset_to_photo(preset, &base, added.as_ref(), f64::from(amount) / 100.0, info);
+    if amount > 0 {
+        keep_hues(&mut next, preset);
+    }
     // What an automatic perspective worked out holds for one photo and one kind of it: a preset can bring another's.
     if !matches!(next.geometry.upright, Upright::Off | Upright::Guided) {
         next.geometry.upright_transform = base.geometry.upright_transform.filter(|_| base.geometry.upright == next.geometry.upright);

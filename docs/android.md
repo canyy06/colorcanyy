@@ -458,6 +458,10 @@ sealed class EditorException(message: String) : Exception(message) {
   yenisi gelene kadar eskisi durur; aynı kalanlar önbellekten gelir.
 - **Miktar:** sürüklerken `renderPreview(preset = PresetAmount(id, amount), draft = true)`, parmak kalkınca bir kez `applyPreset`. `preset`
   fotoğrafı değiştirmeden, `applyPreset`ten sonra görünecek hâli verir; `renderRegion`da da çalışır. `before = true` iken etkisizdir.
+- Miktar renk derecelendirmenin (`grading`) renk açısını değiştirmez: presetin `hue` verdiği her bölgede (`shadows`, `midtones`, `highlights`,
+  `global`) açı %1'den %200'e kadar presetinkidir, yalnızca `sat` ve `lum` ölçeklenir. Motor açıyı da ölçeklediği için bunu köprü düzeltir; hazır,
+  kullanıcının ve dosyadan gelen presetlerde aynıdır. %0 hiçbir şeyi değiştirmez. Fotoğrafın o bölgede kendi rengi varsa açısı hemen presetinkine
+  geçer, `sat` ve `lum` ise fotoğrafın değerinden presetinkine Miktar kadar yaklaşır: turuncu (40, `sat` 30) üstüne mavi (215, `sat` 20) %50'de mavi, `sat` 25 olur.
 - `applyPreset` hep presetten önceki ayarların üstüne uygular, başka bir preset öncekinin yerine geçer. Dokunma ve ardından gelen Miktar
   değişiklikleri geçmişte tek adımdır, geri al presetten öncesine döner. Uygulanmış preset aynı miktarla yeniden uygulanınca hiçbir şey değişmez.
   Süren bir sürükleme önce biter ve kendi adımı olur. 200'den büyük miktar, bilinmeyen fotoğraf ya da preset `InvalidRequest`.
@@ -735,8 +739,8 @@ kütüphane açılmadan önce ekler. `builtIn = true` olur: adları değiştiril
 - Kullanılan ayarlar: `light`, `curve`, `color`, `vignette`, `grain`, `detail` ve radyal maske. Her presetten aynı fotoğrafta önce/sonra örneği
   PR'a eklenir; görünüşe birlikte karar verilir.
 - Soğuk ton `wb` ile değil, kırmızı ve mavi kanalın eğrisiyle verilir. `wb.temp` RAW'da kelvindir ve kullanıcının beyaz dengesini ezer; akşam ışığında çekilmiş
-  RAW ile JPEG'de aynı preset farklı görünürdü. `grading` da kullanılmaz: motor Miktar'ı renk açısına (`hue`) da uygular, mavi %50'de ve
-  %200'de başka bir renge döner. **Bilinen sınır:** motorun `grading` kullanan 19 hazır presetinde bu olur, düzeltmek `crates/*`'ı değiştirmek demektir.
+  RAW ile JPEG'de aynı preset farklı görünürdü. `grading` da kullanılmaz: presetler yazılırken Miktar onun renk açısını kaydırıyordu (artık
+  kaydırmıyor, 6.2 "Presetler").
 
 **Arayüzde görülecekler ve sınırlar**
 

@@ -175,6 +175,61 @@ fn an_untouched_photo_gets_the_settings_the_engines_own_command_gives() {
     }
 }
 
+/// The amount makes a preset's colour stronger or weaker, never another colour.
+#[test]
+fn the_amount_scales_the_grading_and_leaves_its_hue() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let a = import(&editor, &dir, "a.png", 1);
+    let wheels =
+        json!({"shadows": {"hue": 215.0, "sat": 20.0, "lum": -10.0}, "midtones": {"hue": 30, "sat": 8.0}, "global": {"hue": 400.0, "sat": 5.0}});
+    let file = json!([{"id": "", "name": "Blue", "group": "", "settings": {"grading": wheels}}]).to_string();
+    let from_file = import_file(&editor, &dir, "blue.lcpreset", file.as_bytes()).unwrap().imported[0].id.clone();
+    apply(&editor, a, &from_file, 100);
+    let own = create(&editor, a, json!({"name": "Mine", "groups": ["colorGrading"]}));
+    undo(&editor, a);
+
+    // the photo's own colours: one in a region the presets name, one that only the user's own names
+    set(&editor, a, "grading.midtones.lum", 12.0);
+    set(&editor, a, "grading.highlights.hue", 90.0);
+    let before = develop(&editor, a);
+    for (amount, sat, lum) in [(1, 0.2, -0.1), (50, 10.0, -5.0), (100, 20.0, -10.0), (200, 40.0, -20.0)] {
+        for preset in [&from_file, &own] {
+            apply(&editor, a, preset, amount);
+            let g = develop(&editor, a).grading;
+            assert_eq!((g.shadows.hue, g.midtones.hue, g.global.hue), (215.0, 30.0, 360.0), "{amount}");
+            assert!((g.shadows.sat - sat).abs() < 1e-9 && (g.shadows.lum - lum).abs() < 1e-9, "{amount}: {:?}", g.shadows);
+            assert_eq!(applied(&editor, a), Some((preset.clone(), amount)));
+            let shown = preview(&editor, a, false, None).unwrap();
+            undo(&editor, a);
+            assert_eq!(preview(&editor, a, false, some(preset, amount)).unwrap().rgba, shown.rgba);
+        }
+        apply(&editor, a, &from_file, amount);
+        let g = develop(&editor, a).grading;
+        assert_eq!((g.highlights, g.midtones.lum), (before.grading.highlights, 12.0), "not named");
+        undo(&editor, a);
+    }
+    apply(&editor, a, &from_file, 0);
+    assert_eq!(develop(&editor, a), before);
+}
+
+/// The photo's own colour gives way to the preset's at once; how strong it is moves with the amount.
+#[test]
+fn a_photo_with_its_own_grading_gets_the_presets_hue() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let a = import(&editor, &dir, "a.png", 1);
+    set(&editor, a, "grading.shadows.hue", 40.0);
+    set(&editor, a, "grading.shadows.sat", 30.0);
+    let file = json!([{"id": "", "name": "Blue", "group": "", "settings": {"grading": {"shadows": {"hue": 215.0, "sat": 20.0}}}}]).to_string();
+    let blue = import_file(&editor, &dir, "blue.lcpreset", file.as_bytes()).unwrap().imported[0].id.clone();
+    for (amount, hue, sat) in [(0, 40.0, 30.0), (50, 215.0, 25.0), (100, 215.0, 20.0), (200, 215.0, 10.0)] {
+        apply(&editor, a, &blue, amount);
+        let shadows = develop(&editor, a).grading.shadows;
+        assert_eq!((shadows.hue, shadows.sat), (hue, sat), "{amount}");
+    }
+}
+
 /// A preset file whose white balance names only one of its two numbers: the other one is the photo's.
 fn import_warmer(editor: &Editor, dir: &Scratch) -> String {
     let file = json!([{"id": "", "name": "Warmer", "group": "", "settings": {"wb": {"temp": 7600.0}}}]).to_string();
