@@ -36,6 +36,9 @@ sealed interface ExportState {
 
     /** Stays until it was shown, see [Exporter.resultShown]. */
     data class Done(val photoId: ULong, val result: ExportResult) : ExportState
+
+    /** The engine is at it, or can still be. */
+    val isBusy get() = this is Running || this is Cancelling
 }
 
 /**
@@ -47,6 +50,7 @@ sealed interface ExportState {
 class Exporter(
     private val scope: CoroutineScope,
     private val editor: EditorHost,
+    private val edits: EditQueue,
     private val gallery: Gallery,
     private val work: File,
     private val shared: File,
@@ -55,13 +59,17 @@ class Exporter(
     private val _state = MutableStateFlow<ExportState>(ExportState.Idle)
     val state = _state.asStateFlow()
 
-    /** False when another export is not finished yet. */
+    /** Exports the photo with every edit made before this call. False when another export is not finished yet. */
     fun start(photoId: ULong, settings: ExportSettings, target: ExportTarget): Boolean {
         val before = _state.getAndUpdate { if (it.isBusy) it else ExportState.Running(photoId, ExportStep.Rendering) }
         if (before.isBusy) return false
         scope.launch(Dispatchers.IO) {
             val result = try {
-                export(photoId, settings, target)
+                // the engine takes the photo's settings before the first step: an edit in between would be in the file, or half of one
+                edits.runBefore { goOn ->
+                    if (!proceed()) throw EditorException.Cancelled("cancelled")
+                    export(photoId, settings, target, onSettingsTaken = goOn)
+                }
             } catch (_: EditorException.Cancelled) {
                 null
             } catch (_: EditorException.OutOfMemory) {
@@ -90,13 +98,19 @@ class Exporter(
 
     fun resultShown(result: ExportResult) = _state.update { if (it is ExportState.Done && it.result == result) ExportState.Idle else it }
 
-    private suspend fun export(photoId: ULong, settings: ExportSettings, target: ExportTarget): ExportResult {
+    /** The longest edge the memory lets the photo have, with every edit made before this call; null when full size fits. */
+    suspend fun maxLongEdge(photoId: ULong): Int? = edits.run { editor.call { it.maxExportLongEdge(photoId) }?.toInt() }
+
+    private suspend fun export(photoId: ULong, settings: ExportSettings, target: ExportTarget, onSettingsTaken: () -> Unit): ExportResult {
         // opens the library first, because opening empties the folders below
         editor.call { }
         work.deleteRecursively()
         work.mkdirs()
         val listener = object : ExportListener {
-            override fun onStage(stage: ExportStage) = enter(if (stage == ExportStage.RENDERING) ExportStep.Rendering else ExportStep.Saving)
+            override fun onStage(stage: ExportStage): Boolean {
+                onSettingsTaken()
+                return enter(if (stage == ExportStage.RENDERING) ExportStep.Rendering else ExportStep.Saving)
+            }
         }
         val file = editor.call { it.exportPhoto(photoId, settings, work.path, listener) }
         return when (target) {
@@ -122,5 +136,4 @@ class Exporter(
         return proceed()
     }
 
-    private val ExportState.isBusy get() = this is ExportState.Running || this is ExportState.Cancelling
 }

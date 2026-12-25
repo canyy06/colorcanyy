@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.LocaleList
 import androidx.activity.compose.setContent
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,6 +15,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.ExportState
 import com.mertcan.colorcanyy.data.Exporter
@@ -21,12 +23,17 @@ import com.mertcan.colorcanyy.data.Gallery
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.EditorInterface
+import com.mertcan.colorcanyy.engine.ExportFormat
 import com.mertcan.colorcanyy.engine.ExportListener
 import com.mertcan.colorcanyy.engine.ExportSettings
 import com.mertcan.colorcanyy.engine.ExportStage
 import com.mertcan.colorcanyy.engine.ExportedFile
+import com.mertcan.colorcanyy.ui.export.ExportChoice
 import com.mertcan.colorcanyy.ui.export.ExportHost
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
+import com.mertcan.colorcanyy.ui.export.SizeOption
+import com.mertcan.colorcanyy.ui.settings.LocalSettings
+import com.mertcan.colorcanyy.ui.settings.Settings
 import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -64,7 +71,7 @@ class ExportSheetTest {
     }
 
     /** Opens the sheet for a photo of 1200 x 600 pixels on a phone with [ram] bytes of memory. */
-    private fun show(language: String = "en", ram: Long = 4L shl 30, wrap: (EditorInterface) -> EditorInterface = { it }): ExportViewModel {
+    private fun show(language: String = "en", ram: Long = 4L shl 30, settings: Settings = Settings(), wrap: (EditorInterface) -> EditorInterface = { it }): ExportViewModel {
         languages.applicationLocales = LocaleList.forLanguageTags(language)
         opened?.close()
         val host = EditorHost { wrap(Editor.open(dir.path, ram.toULong()).also { opened = it }) }
@@ -72,10 +79,14 @@ class ExportSheetTest {
         source.outputStream().use { Bitmap.createBitmap(1200, 600, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it) }
         val photo = runBlocking { host.call { it.importPhoto(source.path) } }.photo
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val exporter = Exporter(scope, host, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) }
-        val viewModel = ExportViewModel(photo.id, host, exporter)
+        val exporter = Exporter(scope, host, EditQueue(scope), Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) }
+        val viewModel = ExportViewModel(photo.id, exporter)
         scenario = ActivityScenario.launch(MainActivity::class.java).onActivity {
-            it.setContent { ColorCanyyTheme { ExportHost(photo, viewModel, open, SnackbarHostState(), onClose = { open = false }) } }
+            it.setContent {
+                CompositionLocalProvider(LocalSettings provides settings) {
+                    ColorCanyyTheme { ExportHost(photo, viewModel, open, SnackbarHostState(), onClose = { open = false }) }
+                }
+            }
         }
         return viewModel
     }
@@ -96,6 +107,22 @@ class ExportSheetTest {
         Screen.await("Too large for this phone's memory")
         assertFalse(Screen.await("Full size").control().enabled)
         assertTrue(Screen.await("Custom").control().checked)
+    }
+
+    @Test
+    fun theSheetStartsFromTheSettings() {
+        show(settings = Settings(export = ExportChoice(ExportFormat.PNG, SizeOption.Small, removeLocation = false, removeCamera = true)))
+        assertTrue(Screen.await("PNG").control().checked)
+        assertTrue(Screen.await("Small").control().checked)
+        assertFalse(Screen.await("Remove location").control().checked)
+        assertTrue(Screen.await("Remove camera info").control().checked)
+    }
+
+    /** 1200 pixels: the size from the settings would only be full size under another name. */
+    @Test
+    fun aSizeLargerThanThePhotoIsFullSize() {
+        show(settings = Settings(export = ExportChoice(size = SizeOption.Large)))
+        assertTrue(Screen.await("Full size").control().checked)
     }
 
     /** The engine answers 0 when not even the smallest picture fits. */

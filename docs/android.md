@@ -14,6 +14,8 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | Faz 6 köprüsü (Enes) | Kırmızı maske katmanı, `toPhoto` ve `toScreen`, `mask.rename`, `mask.component`; sözleşmesi 6.2 "Maskeler" (Mert onayladı, 2026-12-24) |
 | Faz 5 köprüsü (Enes) | Preset listesi, küçük resim, Miktar ile uygulama, kendi preseti, dosyadan içe aktarma; sözleşmesi 6.2 "Presetler" (Mert taslağı onayladı, 2026-12-24). Kod yazıldı ve telefonda denendi (S24 FE, 2026-12-25) |
 | Faz 2 arayüzü (Mert) | Birinci parça `mert/faz2-kutuphane` dalında: gezinme, Photo Picker ile ekleme, ızgara, silme, tam ekran fotoğraf. İkinci parça `mert/faz2-disa-aktar` dalında: dışa aktarma sayfası, galeriye kaydetme, paylaşma. İkisi de sahte motorla yazıldı; `mert/faz2-kopru` dalında sahte motor silindi, uygulama gerçek köprüyle çalışıyor. Emülatörde Android 9 ve 15'te test edildi; Android 8, gerçek telefon ve RAW dosyalar henüz denenmedi |
+| Faz 3 arayüzü (Mert) | Birinci parça `mert/faz3-ayarlar` dalında (2026-12-24, push edildi): ortak slider, araç paneli ve sekmeler, Işık, Canlılık, Doygunluk, Efektler ve Detay slider'ları gerçek motorla. İkinci parça `mert/faz3-renk` dalında: parametrik Eğri, Karıştırıcı, Derecelendirme ve Parlaklık. Üçüncü parça `mert/faz3-menu` dalında: ⋮ menüsü (ayarları kopyala ve yapıştır, geçmiş, tümünü sıfırla, favori). Faz 8'in bir kısmı `mert/faz8-ayarlar` dalında: Ayarlar ekranı (tema, vurgu rengi, dinamik renk, panel yüksekliği, titreşim, dışa aktarma varsayılanları, Hakkında). Dil seçimi ve lisanslar ekranı yeni kütüphane kararı bekliyor. Dördüncü parça `mert/faz3-kalan` dalında: slider'lar `controls()`'tan okunuyor; beyaz dengesi ve damlalık, geri al ve yinele, önce/sonra, siyah-beyaz ve gri tonu karıştırıcısı, `renderRegion` ile yakınlaştırma. Nokta eğrisi henüz yok |
+| Faz 4 arayüzü (Mert) | Yerel `mert/faz4-kirpma` dalında (2026-12-24): serbest ve oranlı kırpma, düzleştirme, döndürme, çevirme, sıfırlama. Gerçek telefonda denenmedi |
 
 **Enes'in bilgisayarı:** Rust 1.100.1, Android hedefleri, NDK 28.2.13676358, `cargo-ndk`, `cargo-deny` ve `cargo-about` kurulu; `ANDROID_HOME` ve `ANDROID_NDK_HOME` ayarlı.
 SDK platformu `android-37.1`, build-tools 37.0.0 ve `platform-tools` 37.0.4 de kurulu. Gradle, Eclipse Temurin JDK 21 ile komut satırından
@@ -125,7 +127,7 @@ Notlar:
 - Gökyüzü ve konu maskesinin SAM'siz klasik yolu `crates/pipeline/src/masks.rs` içindedir. Kalitesi Faz 6'da test edilecek.
 - `spot.findBlemishes` indirilen bir yüz modeli istiyor; v1'de kullanılmayacak.
 - `ExportOptions::remove_location` her dışa aktarmada köprü tarafından açıkça ayarlanacak, varsayılanı açık olacak.
-- Parlaklık için ayrı motor ayarı yok. Ton eğrisine eşleme Faz 3'te tasarlanacak.
+- Parlaklık için ayrı motor ayarı yok; arayüz `curve.lights` ve `curve.darks`'ı birlikte kaydırır (Bölüm 6.10).
 
 ## 6. Köprü API'si (Faz 2)
 
@@ -589,6 +591,14 @@ küçültülür, diğerleri önce tam boy çözülür:
 | JPEG XL ve ölçülmeyen diğerleri | 44-69 | 69 |
 
 Ekranda açmak bunun üstüne küçültme payı ekler (JPEG ve RAW dışında; 24 MP'de hesapça yaklaşık 175 MB). JPEG XL'in boyutu artık pikseller çözülmeden okunur.
+
+### 6.10 Faz 3 kararları (2026-12-24, Mert Can ve Enes)
+
+| Konu | Karar | Kim |
+|---|---|---|
+| Parlaklık | `curve.lights` ve `curve.darks` birlikte kayar, motorda ayrı ayar açılmaz. Eğri'deki slider'larla ilişkisi: `docs/arayuz-tasarimi.md` Bölüm 12 | Mert |
+| Üst veride "Software" | Dışa aktarılan dosyada "LightCraft" yerine "ColorCanyy" yazacak | Enes |
+| Dışa aktarma belleği | Bellek hesabı ve sınır düzeltilecek; arayüz `maxExportLongEdge`'i olduğu gibi kullanır | Enes |
 
 ## 7. Sürümler (2026-12-18'de resmi depolardan okundu)
 

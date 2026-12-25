@@ -103,7 +103,8 @@ Geçiş kuralları:
 
 Dikey tutuş, yukarıdan aşağıya:
 
-1. **Üst çubuk (56dp):** Geri · Geri al · Yinele · Önce/Sonra · ⋮ menü · **Dışa aktar** (vurgu renkli, metinli düğme).
+1. **Üst çubuk (56dp):** Geri · Geri al · Yinele · Önce/Sonra · ⋮ menü · **Dışa aktar** (vurgu renkli, metinli düğme; büyük
+   yazıyla dar ekrana sığmazsa aynı adla ikon düğmesi).
    ⋮ menü: Ayarları kopyala, Ayarları yapıştır, Geçmiş, Tümünü sıfırla, Favori yap/kaldır.
 2. **Tuval:** fotoğraf ekrana sığdırılmış, koyu tuval rengi üzerinde. Kalan alanın tamamı.
 3. **Araç paneli:** sabit yükseklik; içerik sığmazsa panel kendi içinde dikey kayar. Yükseklik Ayarlar'dan:
@@ -114,13 +115,15 @@ Dikey tutuş, yukarıdan aşağıya:
    | Standart (varsayılan) | %35 | 360dp |
    | Geniş | %45 | 420dp |
 
-   Hangi ayarda olursa olsun panel en az iki slider satırını gösterecek kadar yüksek tutulur.
+   Hangi ayarda olursa olsun panel en az iki slider satırını gösterecek kadar yüksek tutulur ve fotoğraftan fazla yer almaz:
+   sekmelerin üstündeki alanın en çok yarısıdır, yani küçük ekranda Geniş %45'e ulaşmayabilir.
 4. **Araç sekmeleri (64dp):** 8 sekme, ikon + etiket. Telefon dar ise yatay kayar ve seçili sekme görünür tutulur.
    Seçili sekme: vurgu renkli ikon ve etiket, altında kısa bir çizgi; yani renk tek işaret değildir.
 
 Yatay tutuş ve tablet: tuval solda; panel sağda (genişliği yukarıdaki tablodan); sekmeler en sağda dikey bir şerit (navigation rail).
 
-Düzenle açıldığında son kullanılan sekme seçilidir; ilk kullanımda Presetler.
+Düzenle açıldığında son kullanılan sekme seçilidir; ilk kullanımda Presetler. Hazır olmayan sekme hiç gösterilmez: her biri kendi
+fazında gelir. Presetler gelene kadar ilk kullanımda Işık açılır (Mert, 2026-12-24).
 
 ### 3.2 Araç sekmeleri
 
@@ -135,7 +138,11 @@ Düzenle açıldığında son kullanılan sekme seçilidir; ilk kullanımda Pres
 | Masks / Maske | `ink_highlighter` | Maske listesi; Şekil \| Ayarlar |
 | Retouch / Rötuş | `healing` | Leke sil, İyileştir, Klonla, Kırmızı göz |
 
-Birden fazla alt bölümü olan panellerin üstünde Material 3 segmentli düğme durur. Böylece panel kısa kalır ve uzun kaydırma gerekmez.
+Motorda olup bu belgede olmayan kontroller (ör. Vinyet "Açık tonlar") v1'de gösterilmez. Bunları kullanan bir preset yine doğru
+görünür, yalnızca ayrı slider'ı olmaz (Mert, 2026-12-24).
+
+Birden fazla alt bölümü olan panellerin üstünde Material 3 segmentli düğme durur; büyük yazıda ya da dar ekranda kelimeler
+bölünmez, düğmeler yatay kayar. Böylece panel kısa kalır ve uzun kaydırma gerekmez.
 İngilizce etiketler motorun kendi bölüm adlarıyla aynıdır (`crates/develop/src/controls.rs`: Light, Tone Curve, Color, Color Mixer,
 Color Grading, Effects, Vignette, Grain, Detail). Yeni eklediğimiz adlar (Presets, Crop, Masks, Retouch, Brightness) sıradan,
 betimleyici kelimelerdir; başka bir ürünün özellik adı kullanılmaz (`AGENTS.md` 22. madde, `docs/feature-names.md`).
@@ -153,8 +160,11 @@ Arayüzde sabit sayı yazılmaz.
   Parmak inince `develop.beginInteraction`, sürüklerken `develop.set` ("son istek kazanır", taslak kalitede önizleme), parmak kalkınca
   `develop.endInteraction` ve tam kalitede önizleme. Bir sürükleme tek bir geri alma adımıdır.
 - **Çift dokunma = sıfırla:** varsayılana döner (`develop.resetControl`), hafif titreşim; TalkBack duyurusu
-  EN "Exposure reset to 0" / TR "Pozlama 0'a sıfırlandı".
+  EN "Exposure reset to 0.00" / TR "Pozlama sıfırlandı: 0,00" (değer değişken olduğu için Türkçe ek almayan bir cümle).
 - **Değere dokunma = sayı girişi:** değer metnine dokununca küçük bir sayı alanı açılır; aralık dışı değer motorun sınırına çekilir.
+  Değere çift dokunmak da sıfırlar; bu yüzden alan, çift dokunma süresi (yaklaşık 0,3 sn) dolunca açılır.
+- **Aynı anda tek slider:** biri tutulurken diğerleri yerinde kalır ve bırakılınca sıçramaz.
+- **Ekran kenarı:** ray şeridinde sistemin geri hareketi kapalıdır; en uçtaki tutamak sürüklenebilir.
 - **Titreşim:** sürüklerken varsayılan değerden geçerken ve uçlara gelince tek kısa tık. Ayarlar'dan kapatılabilir.
 - **Erişilebilirlik:** rolü slider, adı etiketiyle başlar, durum metni biçimli değerdir; TalkBack ile yukarı/aşağı kaydırma motorun
   adımı kadar değiştirir.
@@ -165,10 +175,20 @@ Arayüzde sabit sayı yazılmaz.
   "Önce / Before" etiketi çıkar; bırakınca geri döner. Kırp, Maske ve Rötuş sekmelerinde tuvaldeki dokunuşlar düzenleme yaptığı için
   uzun basma orada kapalıdır; üst çubuktaki düğme her sekmede çalışır.
 - **Üst çubuktaki Önce/Sonra düğmesi:** dokununca karşılaştırma açılıp kapanır (TalkBack kullanıcıları için de erişilebilir yol).
-  Açıkken herhangi bir düzenleme yapılırsa kendiliğinden kapanır.
-- **Yakınlaştırma:** iki parmakla 1×–8×. Çift dokunma: sığdır ↔ dokunulan noktada %100 (`region_job` ile tam ayrıntı).
-  Yakınlaşmışken tek parmak kaydırır. Fırça ve rötuş araçlarında tek parmak boyadığı için kaydırma iki parmakla yapılır.
-- **Geri al / yinele:** üst çubukta; yapılacak bir şey yoksa pasiftir. Her fotoğrafın kendi geçmişi vardır: geri al, yinele ve Geçmiş
+  Açıkken herhangi bir düzenleme yapılırsa ya da damlalık açılırsa kendiliğinden kapanır. Önce görüntüsü kırpmayı geri almaz, iki görüntü üst üste oturur
+  (Mert, 2026-12-24).
+- **Yakınlaştırma:** iki parmakla 1×–8×; %100'ü 8×'ten ileride olan çok büyük fotoğrafta %100'e kadar. Çift dokunma: sığdır ↔ dokunulan
+  noktada %100. %100 ekrana sığmış hâlin 1,5 katından yakın değilse 2×'e gider.
+  - Ekrandaki parça, fotoğraf durduktan 0,15 saniye sonra köprüden tam ayrıntıyla istenir (`renderRegion`). Gelene kadar eldeki önizleme
+    büyütülmüş hâlde durur, ekran hiç boş kalmaz. Slider sürüklenirken yeni parça istenmez; taslak büyütülerek gösterilir.
+  - Bellek yetmediği için ayrıntı eksik geldiyse (`reduced`) sağ üstte EN "Not all detail fits in memory right now" / TR "Ayrıntının
+    tamamı şu an belleğe sığmıyor" yazar; dışa aktarma bitince ayrıntı yeniden istenir.
+  - %100, telefon dönünce de %100 kalır.
+  - Kırp aracına geçince ve fotoğrafın boyutu değişince (kırpma, geri alma) sığdırılmış hâle döner. Önce/sonra yakınken de çalışır.
+  - Klavyede + ve − ile oklar, çift dokunma yerine Enter ya da boşluk, TalkBack'te çift dokunma ve taşıma eylemleri aynı işi görür; yakınlık yüzde olarak okunur.
+  - Yakınlaşmışken tek parmak kaydırır. Fırça ve rötuş araçlarında tek parmak boyadığı için kaydırma iki parmakla yapılır.
+- **Geri al / yinele:** üst çubukta; yapılacak bir şey yoksa pasiftir ve klavye odağı diğerine geçer. O sırada bir slider'ı tutan parmak
+  kalkana kadar bir şey değiştirmez, yoksa geri alınan düzenleme hemen geri gelirdi. Her fotoğrafın kendi geçmişi vardır: geri al, yinele ve Geçmiş
   yalnızca açık fotoğrafın adımlarında çalışır. Başka bir fotoğrafa geçip geri dönünce o fotoğrafın geçmişi kaldığı yerden devam eder;
   bir fotoğrafta geri almak başka bir fotoğrafı asla değiştirmez. Motor bu geçmişi fotoğraf başına katalogda tutar; düğmeler
   `history.previous` ve `history.next` komutlarını çağırır. Motorun `edit.undo` / `edit.redo` komutları kullanılmaz: onlar tek bir
@@ -225,11 +245,20 @@ Arayüzde sabit sayı yazılmaz.
   Sürükleme sırasında yalnızca yerel çizim değişir; parmak kalkınca tek `crop.set`, tek geri alma adımı.
 - **Kılavuz çizgileri:** sürüklerken görünür. Panelden seçilir: Üçler (varsayılan) / Izgara / Kapalı.
 - **Panel:**
-  1. Oran çipleri: Serbest, Orijinal, 1:1, 4:5, 5:7, 2:3, 3:4, 9:16, 16:9. Yanında "Yönü değiştir" düğmesi (ör. 4:5 ↔ 5:4).
-     Oranlar yazıldığı gibi uygulanır (`crop.aspect`, `orientation: "given"`).
+  1. Oran çipleri: Serbest, Orijinal, 1:1, 4:5, 5:7, 2:3, 3:4, 9:16, 16:9. Yanında, satır kaydırılınca da görünen "Yönü değiştir" düğmesi (ör. 4:5 ↔ 5:4;
+     yalnızca sayısal oranlarda açık). Oranlar yazıldığı gibi uygulanır (`crop.aspect`, `orientation: "given"`).
   2. Düzleştir: −45°…+45° slider (motorun `crop.angle` kontrolü, standart slider davranışı) ve "Otomatik" düğmesi (`crop.autoStraighten`).
   3. Düğmeler: 90° döndür (saat yönünün tersine), Yatay çevir, Dikey çevir, Sıfırla (`crop.reset`).
 - "Uygula / İptal" yok; her adım geri alınabilir.
+- **Ayrıntılar (2026-12-24):**
+  - Kenar ortaları da tutulur; oran kilitliyken onlar da oranı korur. En küçük çerçeve, fotoğrafın kısa kenarının %5'idir.
+  - Düzleştirirken fotoğraf çerçevenin arkasında döner. Çerçeve fotoğrafın dışına taşacaksa kendi ortasına doğru küçülür;
+    en küçük hâlinde de sığmıyorsa fotoğrafın ortasına kayar.
+  - Düğmeler ekranda görünene göre çalışır: çevrilmiş bir fotoğrafta da "Sola döndür" sola döndürür.
+  - Kırp ilk sekmedir ama ekran Işık ile açılır.
+  - TalkBack ve klavye: çerçevenin Büyüt, Küçült ve dört yöne Taşı eylemleri var. Ok tuşları taşır, + ve − boyutlandırır.
+    Kenara dayanmış çerçevede ok tuşu odağı çerçeveden çıkarır. Döndürme, çevirme, sıfırlama, yön değiştirme ve Otomatik'in sonucu sesli okunur.
+  - Çerçeve parmak altındayken bir düğmeye basılırsa sürükleme orada biter; parmağın devamı yeni kırpmayı değiştirmez.
 
 ### 4.3 Işık
 
@@ -238,7 +267,7 @@ Arayüzde sabit sayı yazılmaz.
 | EN | TR | Motor |
 |---|---|---|
 | Exposure | Pozlama | `light.exposure` |
-| Brightness | Parlaklık | Motorda yok; ton eğrisinin orta tonlarına eşlenen kolaylık kontrolü (Bölüm 12) |
+| Brightness | Parlaklık | Motorda ayrı ayar yok: `curve.lights` ve `curve.darks` birlikte kayar (Bölüm 12) |
 | Contrast | Kontrast | `light.contrast` |
 | Highlights | Açık tonlar | `light.highlights` |
 | Shadows | Gölgeler | `light.shadows` |
@@ -252,24 +281,31 @@ Arayüzde sabit sayı yazılmaz.
 - Nokta eğrisi: kare düzenleme alanı (panel yüksekliğine göre en az 160dp; sığmazsa panel kayar), köşegen taban çizgisi, ızgara.
   Boş yere dokunmak nokta ekler; nokta sürüklenir; noktaya çift dokunmak ya da kutunun dışına sürüklemek siler. Seçili noktanın giriş
   ve çıkış değeri sayı olarak yazılır. "Eğriyi sıfırla" düğmesi.
+- Köprü eğrinin noktalarını ve çizimini henüz vermiyor (2026-12-24). O gelene kadar yalnızca dört parametrik slider görünür; kanal
+  çipleri, eğri resmi ve nokta eğrisi görünmez.
 
 ### 4.4 Renk
 
 **Temel:**
 
-- Siyah-beyaz anahtarı (`develop.treatment`), en üstte.
+- Siyah-beyaz anahtarı (`develop.treatment`), en üstte; o anki durum `develop.get`'ten okunur. Canlılık ve Doygunluk siyah-beyazda da
+  durur: tek başlarına bir şey değiştirmezler ama gri tonu karıştırıcısının ne kadar etkili olduğunu belirlerler.
 - Beyaz dengesi: Sıcaklık, Renk tonu ve damlalık düğmesi. RAW'da sıcaklık Kelvin'dir (2000–50000 K); JPEG ve PNG'de motorun göreli
-  ölçeği kullanılır. Bu fark arayüzde birimle görünür ("5500 K" ya da "+12").
-  - Damlalık: düğmeye basınca tuvalde büyüteç açılır, parmak kalkınca o nokta nötr kabul edilir (`develop.wbPick`). Geri ya da düğmeye
-    tekrar basmak iptal eder. Yardım satırı: EN "Tap something that should be neutral grey" / TR "Nötr gri olması gereken bir yere dokun".
+  ölçeği kullanılır. Bu fark arayüzde birimle görünür ("5500 K" ya da "+12"). Kelvin rayı eşit aralıklı değildir: en çok kullanılan
+  2000–7000 K rayın yarısıdır (motorun masaüstü uygulamasıyla aynı).
+  - Damlalık: düğmeye basınca bir nokta sorulur. Parmak fotoğraftayken büyüteç açılır, kalkınca o nokta nötr kabul edilir
+    (`develop.wbPick`); fotoğrafın dışında kalkarsa ya da ikinci bir parmak değerse bir şey seçilmez. Geri, başka bir bölüme geçmek ya da düğmeye tekrar basmak iptal
+    eder. Klavyede ok tuşları ve Enter, TalkBack'te taşıma eylemleri ve çift dokunma aynı işi görür. Yardım satırı: EN "Tap something that should be neutral grey" / TR "Nötr gri olması gereken bir yere dokun".
 - Canlılık, Doygunluk.
 
-**Karıştırıcı:** 8 bant seçici: Kırmızı, Turuncu, Sarı, Yeşil, Su yeşili, Mavi, Mor, Macenta. Her bant renkli bir daire ve altında adın
-kısaltmasıdır; seçili olanın etrafında halka vardır. Seçili bandın üç slider'ı: Ton, Doygunluk, Parlaklık (`mixer.<bant>.hue|sat|lum`).
-Siyah-beyaz açıksa bu bölüm aynı bantlarla gri tonu karıştırıcısına döner (`bw.<bant>`), başlık "Gri tonu karıştırıcı" olur.
+**Karıştırıcı:** 8 bant seçici: Kırmızı, Turuncu, Sarı, Yeşil, Su yeşili, Mavi, Mor, Macenta. Her bant renkli bir daire ve altında tam
+adıdır (kısaltma yok; dar ekranda ve büyük yazıda sıra yatay kayar); seçili olanın etrafında halka vardır. Seçili bandın üç slider'ı: Ton, Doygunluk, Parlaklık (`mixer.<bant>.hue|sat|lum`).
+Siyah-beyaz açıksa bu bölümde bant seçici yerine her bant için bir slider durur (`bw.<bant>`), başlık "Gri tonu karıştırıcı / Grey mixer"
+olur. İki karıştırıcının değerleri ayrı saklanır; siyah-beyaz kapanınca renkler eskisi gibidir.
 
 **Derecelendirme:** bölge çipleri: Gölgeler / Orta tonlar / Açık tonlar. Seçili bölge için renk tekerleği: açı tonu, merkeze uzaklık
-doygunluğu belirler; puck sürüklenir, çift dokunma bölgeyi sıfırlar. Tekerleğin altında aynı bölgenin Ton, Doygunluk ve Parlaklık
+doygunluğu belirler. Puck, slider'lar gibi göreli sürüklenir: dokunmak onu atlatmaz. Bir sürükleme ton ve doygunluğu tek geri alma
+adımında değiştirir; doygunluk sıfıra inince ton korunur. Çift dokunma bölgenin üç değerini birlikte sıfırlar. Tekerleğin altında aynı bölgenin Ton, Doygunluk ve Parlaklık
 slider'ları durur; bunlar hem hassas ayar hem de erişilebilir yoldur. En altta bütün bölgeler için Karışım ve Denge
 (`grading.blending`, `grading.balance`).
 
@@ -284,6 +320,7 @@ slider'ları durur; bunlar hem hassas ayar hem de erişilebilir yoldur. En altta
 - **Keskinlik:** Miktar (0–150), Yarıçap (0,5–3,0), Detay, Maskeleme.
 - **Gürültü:** Parlaklık gürültüsü: Miktar, Detay, Kontrast. Renk gürültüsü: Miktar, Detay, Yumuşaklık.
 - Panelin üstünde ipucu ve düğme: EN "Judge detail at 100%" + "Zoom to 100%" / TR "Ayrıntıyı %100'de değerlendir" + "%100'e yakınlaştır".
+  %100'deyken düğme "Zoom to fit" / "Ekrana sığdır" olur. Ekrandan küçük fotoğrafta ikisi de görünmez.
 
 ### 4.7 Maske
 
@@ -366,6 +403,12 @@ Düzenle'deki "Dışa aktar" düğmesiyle açılan modal alt sayfa. Değerler he
 | Hakkında | Sürüm, motor sürümü (`engine_version()`), gizlilik notu, kaynak kod bağlantısı | | |
 | | Açık kaynak lisansları | Lisanslar ekranına gider | |
 
+- Karar (2026-12-24): seçenekler segmentli düğme yerine çiptir; büyük yazıda alt satıra geçerler, kelime bölünmez. Dinamik renk yalnızca
+  vurguyu duvar kâğıdından alır, griler bizim paletimizde kalır. Dışa aktarma varsayılanlarında Özel boyut yoktur, çünkü fotoğrafa
+  bağlıdır; seçilen boyut fotoğraftan büyükse sayfa Tam boyutla açılır. Dokunsal geri bildirim kapalıyken uygulama hiç titreşmez.
+- Uygulama dili ve lisanslar ekranı henüz yok: ikisi yeni kütüphane kararı bekliyor. Hazır olana kadar Ayarlar'da görünmezler.
+- Kaynak kod bağlantıları: `github.com/canyy06/colorcanyy` ve `github.com/storytold/lightcraft`. Bağlantıyı açacak uygulama yoksa:
+  EN "No app on this phone can open the link." / TR "Bu telefonda bağlantıyı açabilecek bir uygulama yok."
 - Gizlilik notu: EN "Your photos never leave this phone. ColorCanyy has no internet permission." /
   TR "Fotoğrafların bu telefondan çıkmaz. ColorCanyy'nin internet izni yok."
 - Kaynak notu, düz metin: "Based on LightCraft by the ArtCraft team" ve repo bağlantısı (`COLORCANYY.md` Bölüm 5 madde 3). Bağlantı
@@ -465,7 +508,7 @@ Sistemdeki yazı boyutu %200'e kadar desteklenir: slider satırı uzar, etiket v
 - İkonlar: Material Symbols, Outlined, 24dp. Yalnızca kullanılanlar vektör olarak eklenir ve her biri `assets/ATTRIBUTION.md`'ye yazılır.
   Uygulama ikonu kendi tasarımımızdır (Faz 1'de yer tutucu).
 - Hareket: 150–250ms, standart Material easing. Sistemde animasyonlar kapalıysa geçişler anında olur.
-- Titreşim: çift dokunmayla sıfırlama, varsayılandan geçiş, preset uygulama, kaydetme başarısı. Ayarlar'dan kapatılabilir.
+- Titreşim: çift dokunmayla sıfırlama, varsayılandan geçiş, slider'ın ucu; henüz olmayanlar: preset uygulama, kaydetme başarısı. Ayarlar'dan kapatılabilir.
 
 ## 9. Boş durumlar ve yükleme
 
@@ -539,10 +582,16 @@ Sayılar ve çoğullar `plurals` kaynağıyla yazılır.
 
 | Konu | Ne gerekiyor | Kim / ne zaman |
 |---|---|---|
-| Parlaklık eşlemesi | Slider'ın ton eğrisine nasıl eşleneceği (ör. `curve.lights` ve `curve.darks` birlikte) ve değerinin nerede saklanacağı. Motorda ayrı alan olmadığı için Eğri'deki slider'larla çakışma çözülmeli | Faz 3, Mert ve Enes |
+| Parlaklık eşlemesi | **Karar verildi.** Parlaklık, Eğri'deki Açıklar ile Koyular'ın ortalamasıdır ve ikisini aynı miktarda kaydırır; ayrıca saklanmaz. **Çakışma:** aralarındaki fark Eğri'de yapıldığı gibi kalır; Eğri'de biri oynayınca Parlaklık da değişir. Uca gelen değer orada bekler, diğeri devam eder; aynı sürüklemede geri dönünce fark geri gelir, parmak kalktıktan sonra gelmez. Sıfırlama ortalamayı sıfıra getirir, farkı silmez. Bir sürükleme tek geri alma adımıdır | Mert ve Enes, 2026-12-24 |
 | Preset Miktarı | `preset.apply` o anki ayarların üstüne uygular. Miktar değişince preset, uygulanmadan önceki ayarlara yeniden uygulanmalı ve tek geri alma adımı olmalı | Faz 5, köprü (Enes) |
 | Uygulama içi dil seçimi | Android 13 altında `androidx.appcompat` (Apache-2.0) gerekir; onaylı kütüphane listesinde yok | Faz 8 öncesi, ekip kararı |
-| Geçmiş kayıt adları | `history.list` yalnızca İngilizce etiket veriyor, komut ya da kontrol kimliği vermiyor. `strings.xml` tablosu İngilizce etiket metninden yapılacak; tabloda olmayan etiket İngilizce gösterilir | Faz 3 |
+| Geçmiş kayıt adları | Karar (2026-12-24): uygulama her düzenlemeyi kendi etiketiyle kaydeder; etikette kontrol kimlikleri yazar, ekranda onların çevirisi ve altında araç ile bölüm görünür ("Miktar", "Efektler · Gren"). Motorun kendi etiketlerinden yalnızca başlangıç, yapıştırma ve tümünü sıfırlama çevrilir. Tanınmayan ya da eski sürümde yapılmış adım "Düzenleme / Edit" yazar | Faz 3 |
+| Kopyalanan ayarlar | Karar (2026-12-24): listede yalnızca araçları hazır olan gruplar var. Kırpma dışında hepsi seçili gelir: kırpma her fotoğrafa uymaz. Maske ve rötuş araçlarıyla birlikte eklenir. Kopya motorun belleğinde durur: başka fotoğrafa yapıştırılabilir, uygulama kapanınca kaybolur | Faz 6 |
+| Parlaklık ve kopyalama | Karar (2026-12-24): Parlaklık eğride saklandığı için yalnızca "Eğri ve Parlaklık" grubuyla kopyalanır; Işık grubu tek başına onu taşımaz. Ayırmak için motorun eğriyi parça parça kopyalaması gerekir | Uygulandı, Mert değiştirebilir |
+| Açılış ekranı | Çözüldü (2026-12-24): Android 12 ve üstünde uygulama seçilen temanın renginde açılır. Daha eski sürümler açılışta seçimi bilmediği için orada her temada koyu açılır | Kapandı |
+| Açık tema, Android 8.0 | Kod okununca sorun çıkmadı: sistem düğmelerini koyu çizme isteği API 26'dan beri var ve kullandığımız kütüphane API 26-29'da aynı yolu izliyor. Bu yol Android 9'da testle denendi, API 26 cihazda denenmedi | Kapandı |
+| Kırpılmamış önizleme | Çerçeve artık `develop.get` ile motordan okunuyor. Kırpılmamış önizleme için komut yok: uygulama kırpmayı tek etkileşim içinde kaldırıp geri koyarak alıyor, geçmişte iz kalmıyor. Seçilen oranı motor saklamadığı için oran geçmişteki adım adında yazar | Köprü (Enes) |
+| Material ölçüleri | Üst çubuk 64 dp ve sayfa köşesi 28 dp, Material'ın varsayılanları; Bölüm 3.1 ve 8.4'te 56 dp ve 16 dp yazıyor. Biri diğerine uydurulacak | Mert |
 | Gökyüzü / Konu maskesi | Gömülü maske (DNG matte) yoksa motor basit bir sezgisele düşüyor: Konu kabaca ortadaki oval, Gökyüzü üstteki parlak alan. "Bulunamadı" sonucu vermediği için Bölüm 10'daki o mesaj çıkmaz. Gerçek fotoğraflarla denenip v1'de kalıp kalmayacağına karar verilecek | Faz 6, Mert ve Enes |
 | İkinci preset | `preset.apply` o anki ayarların üstüne uyguladığı için ikinci preset ilkinin üstüne ekleniyor. İlkinin yerine mi geçmeli? | Faz 5, Mert ve Enes |
 | Gezinme iskeleti | Faz 1 iskeletindeki üç hedefli gezinme bu belgedeki yapıya (Kütüphane ana ekran) çevrilecek | Faz 1 sonrası, Mert; Enes'e haber verilir |

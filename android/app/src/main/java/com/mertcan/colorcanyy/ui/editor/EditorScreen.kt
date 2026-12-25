@@ -1,15 +1,25 @@
 package com.mertcan.colorcanyy.ui.editor
 
-import androidx.compose.foundation.Image
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -27,30 +37,85 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.coerceAtMost
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mertcan.colorcanyy.R
+import com.mertcan.colorcanyy.data.CROP_ANGLE
+import com.mertcan.colorcanyy.data.CropEdit
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.ui.IconAction
+import com.mertcan.colorcanyy.ui.SwitchRow
 import com.mertcan.colorcanyy.ui.export.ExportHost
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
+import com.mertcan.colorcanyy.ui.focusRing
+import com.mertcan.colorcanyy.ui.settings.LocalSettings
 import com.mertcan.colorcanyy.ui.text
 import com.mertcan.colorcanyy.ui.theme.Spacing
 import kotlinx.coroutines.delay
 
-/** The photo, as large as fits. The tools come in the later phases. */
+/** The photo, as large as fits, and the tools that edit it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditorScreen(viewModel: EditorViewModel, exportViewModel: ExportViewModel, onBack: () -> Unit) {
+fun EditorScreen(
+    viewModel: EditorViewModel,
+    exportViewModel: ExportViewModel,
+    /** In the order they were last used, see [open]. */
+    sections: List<Section>,
+    onSections: (List<Section>) -> Unit,
+    onBack: () -> Unit,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val exports by exportViewModel.exports.collectAsStateWithLifecycle()
+    LaunchedEffect(exports.isBusy) { if (!exports.isBusy) viewModel.completeDetail() }
     val snackbars = remember { SnackbarHostState() }
     var exporting by rememberSaveable { mutableStateOf(false) }
+    /** The slider whose number is being typed. */
+    var typing by rememberSaveable { mutableStateOf<String?>(null) }
+    /** The band or region that is open in a section with a choice of them. */
+    var chosen by rememberSaveable { mutableStateOf(mapOf<Section, Int>()) }
+    var guides by rememberSaveable { mutableStateOf(Guides.Thirds) }
+    /** The next touch on the photo says what is grey. */
+    var picking by rememberSaveable { mutableStateOf(false) }
+    /** What was done to the photo, for a screen reader that is not at it. */
+    var said by remember { mutableStateOf("") }
+    val zoom = rememberPhotoZoom(state.full)
+    val say = { text: String -> said = if (text == said) "$text\u00A0" else text } // the same words again would be no change
+    LaunchedEffect(said) {
+        delay(3000)
+        said = ""
+    }
+    val leveledTo = state.controls[CROP_ANGLE]?.let { stringResource(R.string.leveled, it.spec.format(it.value, LocalConfiguration.current.locales[0])) }
+    val leveledBefore = remember(viewModel) { state.leveled }
+    LaunchedEffect(state.leveled) { if (state.leveled > leveledBefore) leveledTo?.let(say) }
+    val actions = remember(viewModel) {
+        object : SliderActions {
+            override fun drag(values: Map<String, Double>) = viewModel.drag(values)
+            override fun endDrag(ids: Set<String>) = viewModel.endDrag(ids)
+            override fun set(id: String, value: Double) = viewModel.set(id, value)
+            override fun reset(ids: Set<String>) = viewModel.reset(ids)
+            override fun type(id: String) {
+                typing = id
+            }
+        }
+    }
 
     val startExport = {
         snackbars.currentSnackbarData?.dismiss() // the sheet waits for the message about the last export
@@ -58,32 +123,218 @@ fun EditorScreen(viewModel: EditorViewModel, exportViewModel: ExportViewModel, o
     }
 
     if (state.gone) LaunchedEffect(Unit) { onBack() }
+    // the app can be ended any time once it is not in front: what a held slider changed is saved before
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.endDrag() }
+    state.notice?.let { notice ->
+        val message = stringResource(notice.text)
+        LaunchedEffect(notice) {
+            try {
+                snackbars.showSnackbar(message)
+            } finally {
+                viewModel.noticeShown(notice)
+            }
+        }
+    }
+
+    state.done?.let { done ->
+        val message = stringResource(done.text)
+        LaunchedEffect(done) {
+            try {
+                if (done.quiet) say(message) else snackbars.showSnackbar(message)
+            } finally {
+                viewModel.doneShown(done)
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {},
                 navigationIcon = { IconAction(R.drawable.ic_arrow_back, R.string.back, onClick = onBack) },
-                actions = { TextButton(startExport, enabled = state.photo != null) { Text(stringResource(R.string.export)) } },
+                actions = {
+                    UndoAndRedo(state, viewModel)
+                    IconToggleButton(
+                        state.comparing,
+                        {
+                            viewModel.compare(it)
+                            picking = false
+                        },
+                        Modifier.focusRing(),
+                        enabled = state.opened,
+                    ) { Icon(painterResource(R.drawable.ic_compare), stringResource(R.string.compare)) }
+                    EditorMenu(state, viewModel)
+                    ExportButton(enabled = state.photo != null, startExport)
+                },
             )
         },
-        snackbarHost = { SnackbarHost(snackbars) },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        // also behind the system's buttons, next to the panel
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) { padding ->
-        Box(
-            Modifier.fillMaxSize().padding(padding).onSizeChanged { viewModel.fit(it.width, it.height) },
-            contentAlignment = Alignment.Center,
-        ) {
-            state.image?.let {
-                Image(it.asImageBitmap(), state.photo?.fileName, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-            }
-            if (state.loading && !state.opened) Loading(isRaw = state.photo?.isRaw == true)
-            if (state.loading && state.opened) Refreshing(Modifier.align(Alignment.TopCenter))
+        val section = sections.lastOrNull() ?: Section.Light
+        LaunchedEffect(viewModel, section == Section.Crop) { viewModel.openCrop(section == Section.Crop) }
+        // again once the frame is there: until then the photo can be zoomed
+        LaunchedEffect(section == Section.Crop, state.crop?.image == null) { if (section == Section.Crop) zoom.reset() }
+        LaunchedEffect(section) { if (section != Section.Color) picking = false }
+        BackHandler(picking) { picking = false }
+        val help = stringResource(R.string.pick_neutral_help)
+        val onPick: ((Double, Double) -> Unit)? = if (!picking || section != Section.Color) null else { x, y ->
+            if (viewModel.pickNeutral(x, y)) picking = false
         }
+        val onTool = { tool: Tool -> onSections(sections.open(sections.latestOf(tool))) }
+        val panel = @Composable { modifier: Modifier ->
+            ToolPanel(
+                section, state.controls, actions, onSection = { onSections(sections.open(it)) }, modifier,
+                state.blackAndWhite, chosen = chosen[section] ?: 0, onChosen = { chosen = chosen + (section to it) },
+                above = {
+                    if (section == Section.Crop) CropRatios(state.crop, viewModel, say)
+                    if (section.tool == Tool.Detail) DetailHeader(zoom, say)
+                    if (section == Section.Color) {
+                        Box(Modifier.padding(horizontal = Spacing.medium)) {
+                            SwitchRow(R.string.black_and_white, state.blackAndWhite, enabled = state.opened, onChange = viewModel::setBlackAndWhite)
+                        }
+                        WhiteBalanceHeader(picking, enabled = state.full != null, onPicking = {
+                            picking = it
+                            if (it) {
+                                viewModel.compare(false)
+                                say(help)
+                            }
+                        })
+                    }
+                },
+                below = { if (section == Section.Crop) CropButtons(state.crop, viewModel, say, guides, onGuides = { guides = it }) },
+                said = said,
+            )
+        }
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            val size = LocalSettings.current.panel
+            // the panel never takes more than the photo has: half of what the tabs leave
+            if (maxWidth > maxHeight) {
+                Row {
+                    BoxWithConstraints(Modifier.weight(1f)) {
+                        // a color wheel and room to scroll beside it at least
+                        val width = min(size.width, (maxWidth / 2).coerceAtLeast(160.dp))
+                        Row {
+                            Photo(state, snackbars, viewModel, guides, zoom, onPick, Modifier.weight(1f).fillMaxHeight())
+                            panel(Modifier.width(width).fillMaxHeight())
+                        }
+                    }
+                    ToolRail(section.tool, onTool, Modifier.fillMaxHeight())
+                }
+            } else {
+                val screen = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+                Column {
+                    BoxWithConstraints(Modifier.weight(1f)) {
+                        // two sliders under the section buttons at least
+                        val height = (screen * size.heightShare).coerceAtLeast(200.dp).coerceAtMost(maxHeight / 2)
+                        Column {
+                            Photo(state, snackbars, viewModel, guides, zoom, onPick, Modifier.weight(1f).fillMaxWidth())
+                            panel(Modifier.height(height).fillMaxWidth())
+                        }
+                    }
+                    ToolTabs(section.tool, onTool, Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+
+    typing?.let { id ->
+        val control = state.controls[id]
+        if (control != null) NumberDialog(control, onDone = { viewModel.set(id, it) }, onClose = { typing = null })
     }
 
     state.photo?.let { ExportHost(it, exportViewModel, open = exporting, snackbars, onClose = { exporting = false }) }
     state.error?.let { ErrorDialog(it, onRetry = viewModel::retry, onBack = onBack) }
+}
+
+/** When the last step is undone the keyboard goes on to the other button: this one cannot have it any more. And the other way round. */
+@Composable
+private fun UndoAndRedo(state: EditorState, viewModel: EditorViewModel) {
+    val (toUndo, toRedo) = remember { FocusRequester() to FocusRequester() }
+    var focused by remember { mutableStateOf<FocusRequester?>(null) }
+    /** The button that a key was pressed on. */
+    var pressed by remember { mutableStateOf<FocusRequester?>(null) }
+    LaunchedEffect(state.canUndo, state.canRedo) {
+        if (pressed == toUndo && !state.canUndo && state.canRedo) toRedo.requestFocus()
+        if (pressed == toRedo && !state.canRedo && state.canUndo) toUndo.requestFocus()
+    }
+    fun Modifier.follows(button: FocusRequester) = focusRequester(button).onFocusChanged { if (it.isFocused) focused = button else if (focused == button) focused = null }
+    IconAction(R.drawable.ic_undo, R.string.undo, enabled = state.canUndo, Modifier.follows(toUndo)) {
+        pressed = focused
+        viewModel.undo()
+    }
+    IconAction(R.drawable.ic_redo, R.string.redo, enabled = state.canRedo, Modifier.follows(toRedo)) {
+        pressed = focused
+        viewModel.redo()
+    }
+}
+
+/** A word, or an icon where there is no room for it beside the other buttons: with large text on a narrow phone. */
+@Composable
+private fun ExportButton(enabled: Boolean, onClick: () -> Unit) {
+    val text = stringResource(R.string.export)
+    val measured = rememberTextMeasurer().measure(text, MaterialTheme.typography.labelLarge, softWrap = false).size.width
+    val (needed, width) = with(LocalDensity.current) { measured.toDp() + 24.dp to LocalWindowInfo.current.containerSize.width.toDp() }
+    if (needed <= width - 8.dp - 48.dp * OTHER_BUTTONS) TextButton(onClick, enabled = enabled) { Text(text) } else IconAction(R.drawable.ic_file_export, R.string.export, enabled, onClick = onClick)
+}
+
+/** In the top bar, beside the one that exports. */
+private const val OTHER_BUTTONS = 5
+
+/** The part of the screen that belongs to the photo; messages come up here, clear of the tools. */
+@Composable
+private fun Photo(
+    state: EditorState,
+    snackbars: SnackbarHostState,
+    viewModel: EditorViewModel,
+    guides: Guides,
+    zoom: PhotoZoom,
+    /** Takes a point of the photo, from 0 to 1, while one is asked for. */
+    onPick: ((x: Double, y: Double) -> Unit)?,
+    modifier: Modifier,
+) {
+    val part = zoom.takeIf { it.isClose }?.run { area?.part(now) }
+    LaunchedEffect(viewModel, part) { viewModel.look(part) }
+    Box(
+        modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).onSizeChanged {
+            viewModel.fit(it.width, it.height)
+            zoom.fit(it.width, it.height)
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        val (crop, uncropped) = state.crop?.crop to state.crop?.image
+        val hasFrame = crop != null && uncropped != null
+        val before = state.before?.takeIf { state.comparing && it.whole == hasFrame }?.image
+        val detail = if (before == null) state.detail else state.detailBefore
+        if (crop != null && uncropped != null) {
+            CropFrame(
+                before ?: uncropped, crop, viewModel.size(crop), guides, moving = state.crop?.straightening == true,
+                onMove = { gesture, change -> viewModel.moveCrop(CropEdit.Frame, gesture, change) }, onEnd = { viewModel.endCrop(CropEdit.Frame) }, Modifier.fillMaxSize(),
+            )
+        } else state.image?.let {
+            var held by remember { mutableStateOf(false) }
+            PhotoView(
+                before ?: it, detail, state.photo?.fileName, zoom,
+                onHold = { holds ->
+                    // switched on by the button in the top bar, it stays on
+                    val changes = if (holds) !state.comparing else held
+                    held = holds && changes
+                    if (changes) viewModel.compare(holds)
+                },
+                Modifier.fillMaxSize(),
+            )
+            if (onPick != null) PointPicker(it, zoom, onPick, Modifier.fillMaxSize())
+        }
+        if (state.loading && !state.opened) Loading(isRaw = state.photo?.isRaw == true)
+        if ((state.loading && state.opened) || (state.comparing && before == null) || state.detailing) Refreshing(Modifier.align(Alignment.TopCenter))
+        // below each other where there is no room for both
+        FlowRow(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
+            if (before != null) PhotoNote(stringResource(R.string.before), announced = true)
+            Spacer(Modifier.weight(1f))
+            if (detail?.reduced == true && !hasFrame) PhotoNote(stringResource(R.string.detail_reduced), announced = true)
+        }
+        SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter))
+    }
 }
 
 @Composable

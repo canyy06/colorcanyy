@@ -4,16 +4,19 @@ import android.app.ActivityManager
 import android.app.Application
 import android.content.ComponentCallbacks2
 import androidx.core.content.FileProvider
+import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
 import com.mertcan.colorcanyy.data.PhotoImporter
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.engine.Editor
+import com.mertcan.colorcanyy.ui.settings.SettingsStore
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /** Holds what the whole app shares: there is one editor for as long as the process lives. */
@@ -34,13 +37,20 @@ class ColorCanyyApplication : Application() {
         Editor.open(filesDir.path, memory.totalMem.toULong())
     }
 
+    val edits = EditQueue(scope)
+
+    /** The engine has settings to paste. */
+    val copied = MutableStateFlow(false)
+
     val importer by lazy { PhotoImporter(contentResolver, importCache, editor) }
 
     val exporter by lazy {
-        Exporter(scope, editor, gallery, exportCache, shareCache) { FileProvider.getUriForFile(this, "$packageName.share", it) }
+        Exporter(scope, editor, edits, gallery, exportCache, shareCache) { FileProvider.getUriForFile(this, "$packageName.share", it) }
     }
 
-    val thumbnails = Thumbnails(editor)
+    val thumbnails = Thumbnails(editor, edits)
+
+    val settings by lazy { SettingsStore(getSharedPreferences("settings", MODE_PRIVATE)) }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)

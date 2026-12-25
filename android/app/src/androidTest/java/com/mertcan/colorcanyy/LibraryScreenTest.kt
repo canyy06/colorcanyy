@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.PhotoImporter
 import com.mertcan.colorcanyy.data.Thumbnails
@@ -21,6 +22,8 @@ import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,7 +47,7 @@ class LibraryScreenTest {
         outputStream().use { Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun newViewModel() = LibraryViewModel(host, PhotoImporter(context.contentResolver, File(dir, "cache"), host))
+    private fun newViewModel() = LibraryViewModel(host, PhotoImporter(context.contentResolver, File(dir, "cache"), host), EditQueue(CoroutineScope(SupervisorJob())))
 
     private fun show(wrap: (EditorInterface) -> EditorInterface = { it }) {
         host = EditorHost { wrap(Editor.open(dir.path, (4L shl 30).toULong())) }
@@ -55,7 +58,7 @@ class LibraryScreenTest {
     }
 
     private fun launch() {
-        val thumbnails = Thumbnails(host)
+        val thumbnails = Thumbnails(host, EditQueue(CoroutineScope(SupervisorJob())))
         scenario = ActivityScenario.launch(MainActivity::class.java).onActivity {
             it.setContent { ColorCanyyTheme { viewModel?.let { shown -> LibraryScreen(shown, thumbnails, {}, {}) } } }
         }

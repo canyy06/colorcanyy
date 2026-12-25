@@ -10,6 +10,7 @@ import android.media.ExifInterface
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.data.toBitmap
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.ExportFormat
@@ -19,6 +20,8 @@ import com.mertcan.colorcanyy.engine.ExportSettings
 import com.mertcan.colorcanyy.engine.ExportStage
 import com.mertcan.colorcanyy.engine.PixelImage
 import com.mertcan.colorcanyy.engine.PreviewRequest
+import com.mertcan.colorcanyy.engine.RegionImage
+import com.mertcan.colorcanyy.engine.RegionRequest
 import java.io.File
 import java.nio.ByteBuffer
 import kotlin.system.measureNanoTime
@@ -45,6 +48,42 @@ class MemoryBenchmark {
             }
             measure("24 MP JPEG taken upright", jpeg(6000, 4000, ExifInterface.ORIENTATION_ROTATE_90))
             InstrumentationRegistry.getArguments().getString("dng")?.let { measure("DNG", File(it)) }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    /** The ways of a finger in a photo at 100 %: the first part opens it at full size, the others are beside it or far away. */
+    @Test
+    fun zoomedInto24Megapixels() {
+        val memory = ActivityManager.MemoryInfo()
+        context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+        try {
+            val photo = jpeg(6000, 4000)
+            for ((name, settings) in listOf("no edits" to "{}", "noise reduction" to """{"detail.nrLuminance": 40, "detail.nrColor": 40}""")) {
+                val library = File(dir, "zoom-${settings.length}").apply { mkdirs() }
+                Editor.open(library.path, memory.totalMem.toULong()).use { editor ->
+                    val id = editor.importPhoto(photo.path).photo.id
+                    if (settings != "{}") editor.execute(id, "develop.set", """{"values": $settings}""")
+                    editor.renderPreview(PreviewRequest(id, 1080u, 1500u, false))
+                    val info = editor.photo(id)
+                    val (width, height) = info.outputWidth.toDouble() to info.outputHeight.toDouble()
+                    var reduced = 0
+                    val places = listOf(2460 to 1250, 2760 to 1250, 3060 to 1400, 3060 to 1700, 200 to 100, 4800 to 2400, 2460 to 1250)
+                    val millis = peak("$name, 24 MP at 100 % (RAM ${memory.totalMem shr 20} MiB)") {
+                        places.map { (x, y) ->
+                            lateinit var region: RegionImage
+                            val render = measureNanoTime {
+                                region = editor.renderRegion(RegionRequest(id, x / width, y / height, (x + 1080) / width, (y + 1500) / height, 1080u, 1500u))
+                                region.image.toBitmap()
+                            }
+                            if (region.reduced) reduced++
+                            render / 1e6
+                        }
+                    }
+                    Log.i(TAG, "$name, 24 MP at 100 %%: first %.0f ms, then %s ms, reduced %d of %d".format(millis[0], millis.drop(1).joinToString { "%.0f".format(it) }, reduced, places.size))
+                }
+            }
         } finally {
             dir.deleteRecursively()
         }

@@ -3,6 +3,7 @@ package com.mertcan.colorcanyy.ui.library
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.ImportSummary
 import com.mertcan.colorcanyy.data.PhotoImporter
@@ -31,7 +32,7 @@ sealed interface Notice {
     data class Failed(val error: EditorException) : Notice
 }
 
-class LibraryViewModel(private val editor: EditorHost, private val importer: PhotoImporter) : ViewModel() {
+class LibraryViewModel(private val editor: EditorHost, private val importer: PhotoImporter, private val edits: EditQueue) : ViewModel() {
     private val _state = MutableStateFlow(LibraryState())
     val state = _state.asStateFlow()
 
@@ -43,6 +44,8 @@ class LibraryViewModel(private val editor: EditorHost, private val importer: Pho
         // trying again shows as loading, or a second failure would look as if nothing happened
         _state.update { if (it.photos == null) it.copy(error = null) else it }
         try {
+            // the photo that was just left can still have an edit on its way
+            edits.awaitEarlier()
             val photos = editor.call { it.photos() }
             _state.update { it.copy(photos = photos, error = null) }
         } catch (e: EditorException) {
@@ -80,7 +83,8 @@ class LibraryViewModel(private val editor: EditorHost, private val importer: Pho
         if (ids.isEmpty()) return
         viewModelScope.launch {
             val failed = try {
-                editor.call { it.deletePhotos(ids) }
+                // it ends a drag in the engine, the one that shows a photo without its crop too
+                edits.run { editor.call { it.deletePhotos(ids) } }
                 null
             } catch (e: EditorException) {
                 Notice.Failed(e)

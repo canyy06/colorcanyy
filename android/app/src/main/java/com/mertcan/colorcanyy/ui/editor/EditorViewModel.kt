@@ -1,70 +1,760 @@
 package com.mertcan.colorcanyy.ui.editor
 
 import android.graphics.Bitmap
+import androidx.annotation.StringRes
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mertcan.colorcanyy.R
+import com.mertcan.colorcanyy.data.CROP_ANGLE
+import com.mertcan.colorcanyy.data.Control
+import com.mertcan.colorcanyy.data.Crop
+import com.mertcan.colorcanyy.data.CropEdit
+import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
+import com.mertcan.colorcanyy.data.History
+import com.mertcan.colorcanyy.data.Ratio
 import com.mertcan.colorcanyy.data.Thumbnails
+import com.mertcan.colorcanyy.data.beginDrag
+import com.mertcan.colorcanyy.data.copySettings
+import com.mertcan.colorcanyy.data.crop
+import com.mertcan.colorcanyy.data.editLabel
+import com.mertcan.colorcanyy.data.endDrag
+import com.mertcan.colorcanyy.data.engineControls
+import com.mertcan.colorcanyy.data.engineValues
+import com.mertcan.colorcanyy.data.flip
+import com.mertcan.colorcanyy.data.history
+import com.mertcan.colorcanyy.data.isBlackAndWhite
+import com.mertcan.colorcanyy.data.levelAngle
+import com.mertcan.colorcanyy.data.mirrored
+import com.mertcan.colorcanyy.data.pasteSettings
+import com.mertcan.colorcanyy.data.pickNeutral
+import com.mertcan.colorcanyy.data.redo
+import com.mertcan.colorcanyy.data.resetAll
+import com.mertcan.colorcanyy.data.resetCrop
+import com.mertcan.colorcanyy.data.restoreStep
+import com.mertcan.colorcanyy.data.rotate
+import com.mertcan.colorcanyy.data.setBlackAndWhite
+import com.mertcan.colorcanyy.data.setControls
+import com.mertcan.colorcanyy.data.setCrop
+import com.mertcan.colorcanyy.data.setFavorite
+import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.data.toBitmap
+import com.mertcan.colorcanyy.data.turned
+import com.mertcan.colorcanyy.data.uncropped
+import com.mertcan.colorcanyy.data.undo
+import com.mertcan.colorcanyy.data.withBrightness
 import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.engine.EditorInterface
 import com.mertcan.colorcanyy.engine.PhotoInfo
 import com.mertcan.colorcanyy.engine.PreviewRequest
+import com.mertcan.colorcanyy.engine.RegionRequest
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class EditorState(
     val photo: PhotoInfo? = null,
     /** The thumbnail until the preview is there. */
     val image: Bitmap? = null,
+    /** The size the photo of [image] has with all of its pixels. Null until the preview is there. */
+    val full: IntSize? = null,
+    /** More of a photo that is zoomed in. It goes with the [image], or with [before]. */
+    val detail: Detail? = null,
+    val detailBefore: Detail? = null,
+    val detailing: Boolean = false,
+    /** The photo before its edits is wanted instead: until it is there the other one stays. */
+    val comparing: Boolean = false,
+    val before: Before? = null,
     /** The preview has been there: loading only makes a new one, for another size. */
     val opened: Boolean = false,
     val loading: Boolean = true,
     val error: EditorException? = null,
     /** The library does not have this photo any more. */
     val gone: Boolean = false,
+    /** The adjustments by their id, empty until the photo is there. A drag shows here before the engine has it. */
+    val controls: Map<String, Control> = emptyMap(),
+    val blackAndWhite: Boolean = false,
+    /** The photo's history has a step before this one, or after it. */
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+    /** An edit went wrong, to be told once. */
+    val notice: EditorException? = null,
+    /** Something was done, to be told once. */
+    val done: Done? = null,
+    /** While the Crop tool is open. */
+    val crop: CropView? = null,
+    /** How often the lines in the photo have levelled it: the screen reader is not at the slider. */
+    val leveled: Int = 0,
 )
 
-class EditorViewModel(private val photoId: ULong, private val editor: EditorHost, private val thumbnails: Thumbnails) : ViewModel() {
-    private data class Request(val width: Int, val height: Int, val attempt: Int)
+/** The photo before its crop, and the crop. Both are null until they are read. */
+data class CropView(
+    val crop: Crop? = null,
+    /** All of the photo, upright and not mirrored. */
+    val image: Bitmap? = null,
+    /** Something else has changed the crop: this is shown until the new one is read, and cannot be moved. */
+    val outdated: Boolean = false,
+    /** Its slider is held. */
+    val straightening: Boolean = false,
+)
+
+/** The photo as it was added, in the crop it has now, or [whole] while the Crop tool shows all of it. */
+class Before(val image: Bitmap, val whole: Boolean)
+
+/** The photo between these edges, from 0 to 1, with more in it than the preview has; made for [part] after so many edits. */
+class Detail(
+    val image: Bitmap, val left: Double, val top: Double, val right: Double, val bottom: Double,
+    /** Not all there is: it would not have fit in memory. */
+    val reduced: Boolean,
+    val part: Part, val edit: Int,
+)
+
+/** Not a data class: the same words again are a new message. A [quiet] one is for screen readers only: the photo shows it. */
+class Done(@StringRes val text: Int, val quiet: Boolean = false)
+
+/** The open photo: its preview and its adjustments. The functions are called on the UI thread. */
+class EditorViewModel(
+    private val photoId: ULong,
+    private val editor: EditorHost,
+    private val thumbnails: Thumbnails,
+    private val edits: EditQueue,
+    /** The engine has copied settings: from any photo, until the app ends. */
+    private val copied: MutableStateFlow<Boolean> = MutableStateFlow(false),
+) : ViewModel() {
+    /** [edit] counts the edits, so that each asks for a new preview. */
+    private data class Request(val width: Int, val height: Int, val attempt: Int = 0, val edit: Int = 0, val draft: Boolean = false)
+
+    private class Drag(val controls: Set<String>, val from: Map<String, Control>) {
+        val engineControls = controls.flatMap(::engineControls)
+
+        /** The newest value the engine does not have yet. Null when no edit is waiting to take it. */
+        val next = AtomicReference<Map<String, Double>?>(null)
+
+        // these two are used by the edits only, which run one after the other
+        var number: Long? = null
+        var failed = false
+    }
 
     private val _state = MutableStateFlow(EditorState())
     val state = _state.asStateFlow()
+    val canPaste = copied.asStateFlow()
 
     /** Holds only the newest request, and one coroutine works on it: requests that come in during a render replace each other. */
     private val request = MutableStateFlow<Request?>(null)
 
+    @Volatile
+    private var drag: Drag? = null
+
+    /** What a finger held when something else ended its drag: until it lifts, the rest of its way changes nothing. */
+    private var cut: Set<String>? = null
+
+    /** This photo's edits that are not done yet, the running one included. Counted before their value shows. */
+    private val waiting = AtomicInteger()
+
+    /** Commands on their way that change any adjustment. Until the sliders show what came of it, an edit would start from old values. */
+    private val replacing = AtomicInteger()
+
+    /** The edits after the last command that can have changed the crop too, and those the [EditorState.image] has. */
+    @Volatile
+    private var replacedAt = 0
+    private var shownEdit = 0
+
+    /** An edit went wrong and the sliders have not been brought back yet. Used by the edits only. */
+    private var astray = false
+
+    /** What a finger or key changes in the crop until it is let go, and the crop it began with. */
+    private class CropDrag(val edit: CropEdit, val from: Crop, val gesture: Any?)
+
+    private var cropDrag: CropDrag? = null
+
+    /** The gesture on the frame that is over for the crop, also when the finger is still down. */
+    private var endedGesture: Any? = null
+
+    /** The crop the engine has; null until it is read. Used by the edits only. */
+    private var engineCrop: Crop? = null
+
+    /** An edit came too fast for the uncropped photo to be shown. Used by the edits only. */
+    private var cropMissed = false
+
+    /** The Crop tool is open. Its view stays until the photo is there without it. */
+    @Volatile
+    private var cropping = false
+
+    private var beforeJob: Job? = null
+
+    /** The [part] is what is on the screen of a photo that is zoomed in; null while all of it is. Another [attempt] asks for it again. */
+    private data class Look(val part: Part?, val attempt: Int = 0)
+
+    private val look = MutableStateFlow(Look(null))
+
     init {
+        viewModelScope.launch {
+            combine(look, request.filterNotNull(), state.map { it.comparing }.distinctUntilChanged(), ::Triple).collectLatest { (look, request, before) -> showDetail(look.part, request, before) }
+        }
         viewModelScope.launch { request.filterNotNull().collect { render(it) } }
     }
 
     /** Asks for a preview that fits [width] x [height] pixels. */
     fun fit(width: Int, height: Int) {
-        if (width > 0 && height > 0) request.update { Request(width, height, it?.attempt ?: 0) }
+        if (width <= 0 || height <= 0) return
+        val last = request.getAndUpdate { it?.copy(width = width, height = height) ?: Request(width, height) }
+        if (last?.width != width || last.height != height) forgetBefore()
     }
 
-    fun retry() = request.update { it?.copy(attempt = it.attempt + 1) }
+    /** The photo is zoomed in, and [part] of it is on the screen. */
+    fun look(part: Part?) {
+        look.update { it.copy(part = part) }
+    }
+
+    /** What needed the memory is over: detail that was made without enough of it is made again. */
+    fun completeDetail() {
+        if (state.value.run { detail?.reduced == true || detailBefore?.reduced == true }) look.update { it.copy(attempt = it.attempt + 1) }
+    }
+
+    /**
+     * Once the photo rests, the part of it that is on the screen comes with all of its detail; until then the preview is there,
+     * enlarged. A started one cannot be stopped and is shown even when the photo has moved on, but not when it was edited.
+     */
+    private suspend fun showDetail(part: Part?, request: Request, before: Boolean) {
+        if (part == null) return _state.update { it.copy(detail = null, detailBefore = null) }
+        // while a slider is dragged the processor is needed for the drafts
+        if (request.draft) return
+        delay(150)
+        val loaded = state.first { !it.loading }
+        val shown = if (before) loaded.detailBefore else loaded.detail
+        if (shown?.part == part && shown.edit == request.edit && !shown.reduced) return
+        // the preview has it all already
+        if (loaded.full.let { it == null || it.width <= (loaded.image?.width ?: 0) }) return
+        // meanwhile the photo can be without its crop
+        edits.awaitEarlier()
+        if (cropping || drag != null) return
+        withContext(NonCancellable) {
+            _state.update { it.copy(detailing = true) }
+            try {
+                val size = RegionRequest(photoId, part.left, part.top, part.right, part.bottom, part.width.toUInt(), part.height.toUInt(), before)
+                val detail = editor.call { it.renderRegion(size).run { Detail(image.toBitmap(), left, top, right, bottom, reduced, part, request.edit) } }
+                _state.update {
+                    when {
+                        this@EditorViewModel.request.value?.edit != request.edit || look.value.part == null -> it
+                        before -> it.copy(detailBefore = detail)
+                        else -> it.copy(detail = detail)
+                    }
+                }
+            } catch (_: EditorException.InvalidRequest) {
+                // the photo is gone, which its preview tells
+            } catch (e: EditorException) {
+                _state.update { it.copy(notice = e) }
+            } finally {
+                _state.update { it.copy(detailing = false) }
+            }
+        }
+    }
+
+    /** Shows the photo before its edits until this is turned off or something is edited. The crop stays: the two lie on each other. */
+    fun compare(on: Boolean) {
+        _state.update { it.copy(comparing = on) }
+        if (on) renderBefore()
+    }
+
+    private fun renderBefore() {
+        val size = request.value ?: return
+        if (state.value.before != null || beforeJob?.isActive == true) return
+        val whole = cropping
+        beforeJob = viewModelScope.launch {
+            try {
+                val look = PreviewRequest(photoId, size.width.toUInt(), size.height.toUInt(), draft = false, before = true)
+                val image = if (whole) {
+                    edits.run { editor.call { it.wholePhoto(engineCrop ?: it.crop(photoId), look) } }
+                } else {
+                    edits.awaitEarlier()
+                    editor.call { it.renderPreview(look).toBitmap() }
+                }
+                _state.update { it.copy(before = Before(image, whole)) }
+            } catch (e: EditorException) {
+                _state.update { it.copy(comparing = false, notice = e) }
+            }
+        }
+    }
+
+    /** It is of another size or crop now. */
+    private fun forgetBefore() {
+        beforeJob?.cancel()
+        beforeJob = null
+        _state.update { it.copy(before = null, detailBefore = null) }
+        if (state.value.comparing) renderBefore()
+    }
+
+    /** What is edited has to be seen. */
+    private fun endCompare() {
+        if (!state.value.comparing && state.value.before == null && beforeJob == null) return
+        _state.update { it.copy(comparing = false) }
+        forgetBefore()
+    }
+
+    fun retry() = request.update { it?.copy(attempt = it.attempt + 1, draft = false) }
+
+    /**
+     * A slider moves, or a color wheel with its two [values]. All of it up to [endDrag] is one step in the history; meanwhile
+     * the other sliders stand still: false, as while all adjustments are replaced.
+     */
+    fun drag(values: Map<String, Double>): Boolean {
+        if (values.keys == cut) return false
+        if (CROP_ANGLE in values) return moveCrop(CropEdit.Straighten) { it.straightened(values.getValue(CROP_ANGLE), size(it)) }
+        if (replacing.get() > 0 || values.keys.any { it !in state.value.controls }) return false
+        val label = editLabel(values.keys)
+        val drag = drag ?: Drag(values.keys.toSet(), state.value.controls).also { drag = it }
+        if (drag.controls != values.keys) return false
+        endCompare()
+        val moved = engineValues(values, drag.from)
+        waiting.incrementAndGet()
+        show(moved)
+        // an edit that is waiting takes this value along instead of the one it was made for
+        if (drag.next.getAndSet(moved) != null) {
+            waiting.decrementAndGet()
+            return true
+        }
+        add {
+            val newest = drag.next.getAndSet(null) ?: moved
+            val failure = attempt { editor ->
+                fun begin() = editor.beginDrag(photoId, label).also { drag.number = it }
+                val running = drag.number
+                if (running == null) begin()
+                try {
+                    editor.setControls(photoId, newest, running)
+                } catch (e: EditorException.InvalidRequest) {
+                    // removing another photo ends the drag; without a new one every move would be a step of its own
+                    if (running == null) throw e
+                    begin()
+                    editor.setControls(photoId, newest)
+                }
+            }
+            if (failure != null) drag.failed = true
+            preview(draft = true)
+        }
+        return true
+    }
+
+    fun drag(control: String, value: Double) = drag(mapOf(control to value))
+
+    /** Lets go of the slider or wheel for [controls], or of whatever is held. */
+    fun endDrag(controls: Set<String>? = null) {
+        if (controls != null && controls == cut) cut = null
+        if (controls == null) endCrop() else if (controls == setOf(CROP_ANGLE)) endCrop(CropEdit.Straighten)
+        val drag = drag?.takeIf { controls == null || it.controls == controls } ?: return
+        this.drag = null
+        waiting.incrementAndGet()
+        add {
+            val failure = attempt { if (drag.number != null) it.endDrag(photoId) }
+            settle(reload = drag.failed || failure != null)
+        }
+    }
+
+    fun endDrag(control: String) = endDrag(setOf(control))
+
+    /** Before a command that changes what is held. */
+    private fun cutDrag() {
+        (drag?.controls ?: setOf(CROP_ANGLE).takeIf { cropDrag?.edit == CropEdit.Straighten })?.let { cut = it }
+        endDrag()
+    }
+
+    fun set(control: String, value: Double) {
+        if (control == CROP_ANGLE) changeCrop(CropEdit.Straighten) { it.straightened(value, size(it)) } else change(mapOf(control to value))
+    }
+
+    /** Brings [controls] back in one step. False while a slider is held or all adjustments are replaced. */
+    fun reset(controls: Set<String>): Boolean {
+        if (controls == setOf(CROP_ANGLE)) return changeCrop(CropEdit.Straighten) { it.straightened(0.0, size(it)) }
+        if (drag != null || replacing.get() > 0) return false
+        val defaults = controls.associateWith { state.value.controls[it]?.spec?.default ?: return false }
+        change(defaults, editLabel(controls, reset = true))
+        return true
+    }
+
+    fun reset(control: String) = reset(setOf(control))
+
+    /** Keeps the settings in [groups] for [paste], here or on another photo. */
+    fun copy(groups: Set<CopyGroup>) = tell(R.string.copy_done) { editor ->
+        editor.copySettings(photoId, groups.map { it.id })
+        copied.value = true
+    }
+
+    fun paste() = replace(R.string.paste_done) { it.pasteSettings(photoId) }
+
+    /**
+     * What shows at [x], [y] of the photo is meant to be grey; both from 0 to 1. False when it shows a crop that is not there any
+     * more, as just after an undo: it would be another place.
+     */
+    fun pickNeutral(x: Double, y: Double): Boolean {
+        if (replacing.get() > 0 || shownEdit < replacedAt) return false
+        replace(R.string.neutral_picked, quiet = true) { it.pickNeutral(photoId, x, y) }
+        return true
+    }
+
+    /** Shows on the switch at once. */
+    fun setBlackAndWhite(on: Boolean) {
+        _state.update { it.copy(blackAndWhite = on) }
+        replace(null) { it.setBlackAndWhite(photoId, on) }
+    }
+
+    fun resetAll() = replace(R.string.reset_all_done) { it.resetAll(photoId) }
+
+    /** What is held is a step first, and that one is undone. */
+    fun undo() = replace(R.string.undone, quiet = true) { it.undo(photoId) }
+
+    fun redo() = replace(R.string.redone, quiet = true) { it.redo(photoId) }
+
+    /** Goes to a step of [history]. */
+    fun restore(step: Int) = replace(null) { it.restoreStep(photoId, step) }
+
+    fun setFavorite(favorite: Boolean) = tell(if (favorite) R.string.favorite_added else R.string.favorite_removed) { editor ->
+        try {
+            editor.setFavorite(photoId, favorite)
+        } finally {
+            // the engine keeps what it could not save yet
+            val photo = editor.photo(photoId)
+            _state.update { it.copy(photo = photo) }
+        }
+    }
+
+    /** With every edit made before this call, the one that is held included. Null when it could not be read, which is told as a notice. */
+    suspend fun history(): History? {
+        endDrag()
+        edits.awaitEarlier()
+        var history: History? = null
+        attempt { history = it.history(photoId) }
+        return history
+    }
+
+    fun doneShown(done: Done) = _state.update { if (it.done == done) it.copy(done = null) else it }
+
+    /** Runs a [command] that leaves the adjustments as they are. */
+    private fun tell(@StringRes done: Int, command: (EditorInterface) -> Unit) {
+        endDrag()
+        edits.add { if (attempt(command) == null) _state.update { it.copy(done = Done(done)) } }
+    }
+
+    /** Runs a [command] after which any adjustment can be another. */
+    private fun replace(@StringRes done: Int?, quiet: Boolean = false, command: (EditorInterface) -> Unit) {
+        cutDrag()
+        endCompare()
+        replacing.incrementAndGet()
+        waiting.incrementAndGet()
+        add {
+            if (attempt(command) == null && done != null) _state.update { it.copy(done = Done(done, quiet)) }
+            forgetCrop()
+            settle(reload = true)
+            replacedAt = request.value?.edit ?: 0
+            replacing.decrementAndGet()
+        }
+    }
+
+    fun noticeShown(notice: EditorException) = _state.update { if (it.notice == notice) it.copy(notice = null) else it }
+
+    /** The photo was left with a finger still on a slider. */
+    override fun onCleared() {
+        endDrag()
+        cropping = false
+    }
+
+    private fun change(values: Map<String, Double>, label: String = editLabel(values.keys)) {
+        val now = state.value.controls
+        if (drag != null || replacing.get() > 0 || values.keys.any { it !in now } || values.all { (control, value) -> now[control]?.value == value }) return
+        endCompare()
+        val changed = engineValues(values, now)
+        waiting.incrementAndGet()
+        show(changed)
+        add {
+            val failure = attempt {
+                // a drag of one move: only a drag can have a label. Not by its number: removing another photo can have ended it,
+                // and then this is a step without a name
+                it.beginDrag(photoId, label)
+                try {
+                    it.setControls(photoId, changed)
+                } finally {
+                    it.endDrag(photoId)
+                }
+            }
+            settle(reload = failure != null)
+        }
+    }
+
+    private fun add(edit: suspend () -> Unit) = edits.add {
+        edit()
+        waiting.decrementAndGet()
+    }
+
+    private fun show(values: Map<String, Double>) = _state.update {
+        val changed = values.mapNotNull { (control, value) -> it.controls[control]?.let { shown -> control to shown.copy(value = value) } }
+        it.copy(controls = (it.controls + changed).withBrightness())
+    }
+
+    private suspend fun attempt(command: (EditorInterface) -> Unit): EditorException? = try {
+        editor.call(command)
+        null
+    } catch (e: EditorException) {
+        _state.update { it.copy(notice = e) }
+        e
+    }
+
+    /**
+     * After an edit: the photo has a new revision and gets a sharp preview. [reload] brings the sliders back to what the engine
+     * has. Only the engine knows that after a failure: it keeps an edit it could not save, but choosing the photo for the edit
+     * can fail with the same error, and then there was no edit.
+     */
+    private suspend fun settle(reload: Boolean, preview: Boolean = true) {
+        if (reload) astray = true
+        try {
+            val (photo, history) = editor.call { it.photo(photoId) to it.history(photoId) }
+            // with more edits to come the engine's values are old already; the last of them brings the sliders back
+            val (controls, blackAndWhite) = if (astray && waiting.get() == 1) editor.call { it.sliders(photoId) to it.isBlackAndWhite(photoId) } else null to false
+            var isBack = false
+            _state.update {
+                val current = controls?.takeIf { waiting.get() == 1 }
+                // this can run twice, and the second time an edit can have come
+                isBack = current != null
+                val held = it.controls.filterKeys { id -> drag?.engineControls?.contains(id) == true }
+                it.copy(
+                    photo = photo, canUndo = history.canUndo, canRedo = history.canRedo,
+                    controls = if (current == null) it.controls else (current + held).withBrightness(),
+                    blackAndWhite = if (current == null) it.blackAndWhite else blackAndWhite,
+                ).withCropAngle()
+            }
+            if (isBack) astray = false
+        } catch (_: EditorException) {
+            // it was told already, or the preview will
+        }
+        // with the frame the photo behind it stays the same
+        if (preview || cropMissed || !cropping || cropNow == null) preview(draft = false)
+    }
+
+    /** Opens or closes the Crop tool. */
+    fun openCrop(open: Boolean) {
+        if (open == cropping) return
+        endDrag()
+        cropping = open
+        if (open) _state.update { it.copy(crop = it.crop ?: CropView()) }
+        forgetBefore()
+        // while the photo before its edits is made for the tool, the engine has no crop: the photo without the tool comes after it
+        if (open) preview(draft = false) else edits.add { preview(draft = false) }
+    }
+
+    /**
+     * A finger or key changes the crop, always from the one it began with: one step in the history up to [endCrop]. False when
+     * it stays as it is, because something else is held or changes it. A [gesture] that has met this is over: it counts from where
+     * it began, and would do all of it again to another crop.
+     */
+    fun moveCrop(edit: CropEdit, gesture: Any? = null, change: (Crop) -> Crop): Boolean {
+        val held = cropDrag ?: cropNow?.let { CropDrag(edit, it, gesture) }
+        if (held == null || !cropping || drag != null || replacing.get() > 0 || held.edit != edit || (gesture != null && gesture === endedGesture)) {
+            if (gesture != null) endedGesture = gesture
+            return false
+        }
+        val next = change(held.from)
+        endCompare()
+        cropDrag = held
+        showCrop(next, straightening = edit == CropEdit.Straighten)
+        return true
+    }
+
+    fun endCrop(edit: CropEdit? = null) {
+        val held = cropDrag?.takeIf { edit == null || it.edit == edit } ?: return
+        cropDrag = null
+        endedGesture = held.gesture
+        val moved = state.value.crop?.crop ?: return
+        val now = if (moved.looksLike(held.from)) held.from.copy(ratio = moved.ratio) else moved
+        showCrop(now)
+        if (now.rect != held.from.rect || now.angle != held.from.angle) {
+            waiting.incrementAndGet()
+            add { settle(reload = !cropStep(held.from, now) { it.setCrop(photoId, now, held.edit) }, preview = false) }
+        } else if (now.ratio != held.from.ratio) {
+            // nothing to see in the photo, so no step: the next one takes it along
+            edits.add { engineCrop = engineCrop?.copy(ratio = now.ratio) }
+        }
+    }
+
+    /** All at once. False when something is held, or the crop stays. */
+    private fun changeCrop(edit: CropEdit, change: (Crop) -> Crop): Boolean {
+        if (cropDrag != null || !moveCrop(edit, change = change)) return false
+        endCrop(edit)
+        return true
+    }
+
+    fun setRatio(ratio: Ratio?) = changeCrop(CropEdit.Ratio) { it.withRatio(ratio, size(it)) }
+
+    /** These three are false while the crop is changed by something else. */
+    fun resetCrop() = turnCrop({ Crop(turned = it.turned) }) { editor, _ -> editor.resetCrop(photoId) }
+
+    fun rotate() = turnCrop(Crop::rotatedLeft, turnsImage = true) { editor, crop -> editor.rotate(photoId, left = !crop.mirrored) }
+
+    fun flip(horizontally: Boolean) = turnCrop({ if (horizontally) it.copy(flipH = !it.flipH) else it.copy(flipV = !it.flipV) }) { editor, _ ->
+        editor.flip(photoId, horizontally)
+    }
+
+    /** Levels the photo by the lines in it, or tells that it has none. */
+    fun autoStraighten() {
+        if (cropNow == null || replacing.get() > 0) return
+        cutDrag()
+        endCompare()
+        // the frame stands still until the angle is there
+        replacing.incrementAndGet()
+        waiting.incrementAndGet()
+        add {
+            val crop = state.value.crop?.takeIf { !it.outdated }?.crop
+            val spec = state.value.controls[CROP_ANGLE]?.spec
+            var level: Double? = null
+            val failure = if (crop == null) null else attempt { level = it.levelAngle(photoId, crop) }
+            val next = level?.let { angle -> crop?.straightened((if (crop.mirrored) -angle else angle).let { spec?.snap(it) ?: it }, size(crop)) }
+            var right = failure == null
+            when {
+                // an edit before this one went wrong, which was told
+                failure != null || crop == null -> {}
+                next == null -> _state.update { it.copy(done = Done(R.string.no_lines)) }
+                next == crop -> _state.update { it.copy(done = Done(R.string.already_level)) }
+                else -> {
+                    showCrop(next)
+                    right = cropStep(crop, next) { it.setCrop(photoId, next, CropEdit.Straighten) }
+                    if (right) _state.update { it.copy(leveled = it.leveled + 1) }
+                }
+            }
+            if (failure != null) forgetCrop()
+            settle(reload = !right, preview = false)
+            replacing.decrementAndGet()
+        }
+    }
+
+    /** The crop as it shows, where it can be changed. */
+    private val cropNow get() = state.value.crop?.takeIf { cropping && !it.outdated }?.crop
+
+    /** The photo's size as it is turned in [crop]. */
+    fun size(crop: Crop) = state.value.photo.let { crop.size(it?.width?.toInt() ?: 1, it?.height?.toInt() ?: 1) }
+
+    private fun showCrop(crop: Crop, image: Bitmap? = null, straightening: Boolean = false) =
+        _state.update { it.copy(crop = it.crop?.copy(crop = crop, image = image ?: it.crop.image, straightening = straightening)).withCropAngle() }
+
+    private fun EditorState.withCropAngle(): EditorState {
+        val (angle, control) = crop?.crop?.shownAngle to controls[CROP_ANGLE]
+        return if (angle == null || control == null) this else copy(controls = controls + (CROP_ANGLE to control.copy(value = angle)))
+    }
+
+    /** Runs the [command] that makes [after] of [before]. False when something went wrong, and the screen has to be brought back. */
+    private suspend fun cropStep(before: Crop, after: Crop, command: (EditorInterface) -> Unit): Boolean {
+        // the edit before this one went wrong: this one was made for a crop that never was
+        if (engineCrop != before) {
+            forgetCrop()
+            return false
+        }
+        var revision: ULong? = null
+        val failure = attempt { editor ->
+            revision = editor.photo(photoId).revision
+            command(editor)
+        }
+        // see settle(): with this error there can have been an edit or none
+        val kept = failure is EditorException.NotSaved && try {
+            revision != null && editor.call { it.photo(photoId).revision } != revision
+        } catch (_: EditorException) {
+            false
+        }
+        if (failure == null || kept) engineCrop = after else forgetCrop()
+        return failure == null
+    }
+
+    /** Runs a [command] of the engine that is a step of its own; it is told the crop before it. */
+    private fun turnCrop(change: (Crop) -> Crop, turnsImage: Boolean = false, command: (EditorInterface, Crop) -> Unit): Boolean {
+        if (cropNow == null || replacing.get() > 0) return false
+        cutDrag()
+        endCompare()
+        val before = cropNow ?: return false
+        val after = change(before)
+        waiting.incrementAndGet()
+        showCrop(after, state.value.crop?.image?.takeIf { turnsImage }?.turned(if (before.mirrored) 90f else -90f))
+        add {
+            val right = cropStep(before, after) { command(it, before) }
+            // turned, the photo has another size on the screen
+            settle(reload = !right, preview = turnsImage)
+        }
+        return true
+    }
+
+    private fun forgetCrop() {
+        engineCrop = null
+        _state.update { it.copy(crop = it.crop?.copy(outdated = true)) }
+    }
+
+    /** Upright and not mirrored. Used by the edits only: meanwhile the photo has no crop. */
+    private fun EditorInterface.wholePhoto(crop: Crop, size: PreviewRequest) =
+        uncropped(photoId, crop) { renderPreview(size).toBitmap() }.mirrored(crop.flipH, crop.flipV)
+
+    /** Shows the photo behind the frame. False when it is not the time for that. */
+    private suspend fun renderCrop(request: Request): Boolean = edits.run {
+        if (!cropping) return@run false
+        val size = PreviewRequest(photoId, request.width.toUInt(), request.height.toUInt(), false)
+        val (crop, image) = editor.call { editor ->
+            val crop = engineCrop ?: editor.crop(photoId)
+            crop to editor.wholePhoto(crop, size)
+        }
+        engineCrop = crop
+        cropMissed = false
+        _state.update {
+            when {
+                it.crop == null -> it
+                // what is on its way may have turned the photo again
+                waiting.get() > 0 -> it.also { cropMissed = true }
+                else -> it.copy(crop = CropView(it.crop.crop?.takeIf { _ -> !it.crop.outdated } ?: crop, image, straightening = it.crop.straightening), loading = false, opened = true, error = null).withCropAngle()
+            }
+        }
+        true
+    }
+
+    private fun preview(draft: Boolean) = request.update { it?.copy(edit = it.edit + 1, draft = draft) }
 
     private suspend fun render(request: Request) {
-        _state.update { it.copy(loading = true, error = null) }
+        if (!request.draft) _state.update { it.copy(loading = true, error = null) }
         try {
-            val photo = state.value.photo ?: find() ?: return
-            _state.update { it.copy(photo = photo, image = it.image ?: thumbnails.cached(photo)) }
-            val image = editor.call {
-                it.renderPreview(PreviewRequest(photoId, request.width.toUInt(), request.height.toUInt(), draft = false)).toBitmap()
+            if (state.value.controls.isEmpty()) load()
+            if (cropping && renderCrop(request)) return
+            // half the size is enough for what moves
+            val scale = if (request.draft) 2 else 1
+            val size = PreviewRequest(photoId, request.width.dividedBy(scale), request.height.dividedBy(scale), request.draft)
+            val (image, photo) = editor.call { it.renderPreview(size).toBitmap() to it.photo(photoId) }
+            val full = IntSize(photo.outputWidth.toInt(), photo.outputHeight.toInt())
+            shownEdit = request.edit
+            _state.update {
+                it.copy(
+                    image = image, full = full, detail = it.detail?.takeIf { it.edit == request.edit }, detailBefore = it.detailBefore?.takeIf { it.edit == request.edit },
+                    opened = true, loading = false, error = null, crop = it.crop.takeIf { cropping },
+                )
             }
-            _state.update { it.copy(image = image, opened = true, loading = false) }
+        } catch (_: EditorException.InvalidRequest) {
+            // the size is never what is wrong, see fit()
+            _state.update { it.copy(loading = false, gone = true) }
         } catch (e: EditorException) {
             _state.update { it.copy(loading = false, error = e) }
         }
     }
 
-    private suspend fun find(): PhotoInfo? = try {
-        editor.call { it.photo(photoId) }
-    } catch (_: EditorException.InvalidRequest) {
-        _state.update { it.copy(loading = false, gone = true) }
-        null
+    private fun Int.dividedBy(scale: Int) = ((this + scale - 1) / scale).toUInt()
+
+    private suspend fun load() {
+        // the last edit from before this photo was left can still be on its way
+        edits.awaitEarlier()
+        val photo = editor.call { it.photo(photoId) }
+        _state.update { it.copy(photo = photo, image = it.image ?: thumbnails.cached(photo)) }
+        val (controls, history, blackAndWhite) = editor.call { Triple(it.sliders(photoId), it.history(photoId), it.isBlackAndWhite(photoId)) }
+        _state.update { it.copy(controls = controls, blackAndWhite = blackAndWhite, canUndo = history.canUndo, canRedo = history.canRedo) }
     }
 }

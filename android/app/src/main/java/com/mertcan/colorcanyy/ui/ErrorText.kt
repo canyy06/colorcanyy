@@ -13,5 +13,6 @@ val EditorException.text: Int
         is EditorException.Corrupt -> R.string.error_corrupt
         is EditorException.OutOfMemory -> R.string.error_out_of_memory
         is EditorException.LibraryInUse -> R.string.error_library_in_use
+        is EditorException.NotSaved -> R.string.error_not_saved
         else -> R.string.error_generic
     }

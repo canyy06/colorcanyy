@@ -1,41 +1,71 @@
 package com.mertcan.colorcanyy
 
+import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.test.platform.app.InstrumentationRegistry
 
 /** What a screen reader finds on the screen, and the presses it can make. */
 object Screen {
     class Node(private val info: AccessibilityNodeInfo) {
         val texts = listOfNotNull(info.text?.toString(), info.contentDescription?.toString(), info.stateDescriptionOrNull())
-        val enabled get() = info.isEnabled
+        /** Asked again: Android's copy of the node can be from before it could be pressed. */
+        val enabled get() = info.refresh() && info.isEnabled
+        @Suppress("DEPRECATION") // the new one needs Android 16
         val checked get() = info.isChecked
 
         /** Announced by itself whenever it changes. */
         val live get() = info.liveRegion != 0
         val progress: Float? get() = info.rangeInfo?.current
 
-        val bounds get() = Rect().also(info::getBoundsInScreen)
+        /** False for one that has left the screen since. */
+        val there get() = info.refresh()
+
+        /** Asked again, as Android's copy of the node can be from before a scroll. */
+        val bounds get() = Rect().also {
+            info.refresh()
+            info.getBoundsInScreen(it)
+        }
 
         fun setProgress(value: Float) = info.performAction(
             AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id,
             Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, value) },
         )
 
+        fun perform(action: AccessibilityNodeInfo.AccessibilityAction) = action in info.actionList && info.performAction(action.id)
+
+        /** Runs one of the actions TalkBack offers in its menu. */
+        fun act(name: String) = info.performAction(checkNotNull(info.actionList.firstOrNull { it.label?.toString() == name }) { "no action $name" }.id)
+
+        fun type(text: String) = info.performAction(
+            AccessibilityNodeInfo.ACTION_SET_TEXT,
+            Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) },
+        )
+
+        val editable get() = info.isEditable
+        val checkable get() = info.isCheckable
+        val scrollable get() = info.isScrollable
+        val selected get() = info.isSelected
+        /** Asked again: Android's copy of the node can be from before the focus came. */
+        val focused get() = info.refresh() && info.isFocused
+
         /** What TalkBack says a double tap does. */
         val clickLabel get() = info.actionList.firstOrNull { it.id == AccessibilityNodeInfo.ACTION_CLICK }?.label?.toString()
 
         /** The row or button a text belongs to. */
-        fun control(): Node = generateSequence(info) { it.parent }.firstOrNull { it.isClickable || it.isCheckable || it.className == "android.widget.Button" }?.let(::Node) ?: this
+        fun control(): Node = generateSequence(info) { it.parent }.firstOrNull { it.isClickable || it.isCheckable || it.isSelected || it.className == "android.widget.Button" }?.let(::Node) ?: this
 
         fun click() = control().info.performAction(AccessibilityNodeInfo.ACTION_CLICK)
 
-        private fun AccessibilityNodeInfo.stateDescriptionOrNull() =
-            if (android.os.Build.VERSION.SDK_INT >= 30) stateDescription?.toString() else null
+        /** Before Android 11 it is where only screen readers that know of it look, as TalkBack does. */
+        private fun AccessibilityNodeInfo.stateDescriptionOrNull() = AccessibilityNodeInfoCompat.wrap(this).stateDescription?.toString()
     }
 
     fun nodes(): List<Node> {
@@ -50,14 +80,115 @@ object Screen {
     }
 
     /** Android 9 can lose track of the active window when a dialog closes: then the app's topmost one. */
-    private fun root(): AccessibilityNodeInfo? {
+    private fun root() = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow ?: topWindow()?.root
+
+    private fun topWindow(): AccessibilityWindowInfo? {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        automation.rootInActiveWindow?.let { return it }
         automation.serviceInfo = automation.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
-        return automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }?.root
+        return automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+    }
+
+    /** A finger on the screen; the touches go the way real ones do. */
+    class Finger(private var x: Float, private var y: Float) {
+        private val downTime = SystemClock.uptimeMillis()
+
+        init {
+            send(MotionEvent.ACTION_DOWN)
+        }
+
+        fun move(dx: Float, dy: Float = 0f, steps: Int = 10) = repeat(steps) {
+            x += dx / steps
+            y += dy / steps
+            SystemClock.sleep(8)
+            send(MotionEvent.ACTION_MOVE)
+        }
+
+        fun lift() = send(MotionEvent.ACTION_UP)
+
+        /** For a finger whose window is gone: the touch may arrive nowhere. */
+        fun letGo() {
+            try {
+                lift()
+            } catch (_: IllegalStateException) {
+            }
+        }
+
+        private fun send(action: Int) {
+            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            check(InstrumentationRegistry.getInstrumentation().uiAutomation.injectInputEvent(event, true)) { "the touch did not arrive" }
+            event.recycle()
+        }
+    }
+
+    /** Two fingers that are down at the same time, each at x to y. */
+    class TwoFingers(first: Pair<Float, Float>, second: Pair<Float, Float>) {
+        private val downTime = SystemClock.uptimeMillis()
+        private val x = floatArrayOf(first.first, second.first)
+        private val y = floatArrayOf(first.second, second.second)
+
+        init {
+            send(MotionEvent.ACTION_DOWN, 0)
+            send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 0, 1)
+        }
+
+        fun move(first: Float, second: Float) = repeat(10) {
+            x[0] += first / 10
+            x[1] += second / 10
+            SystemClock.sleep(8)
+            send(MotionEvent.ACTION_MOVE, 0, 1)
+        }
+
+        fun liftFirst() = send(MotionEvent.ACTION_POINTER_UP, 0, 1)
+
+        fun moveSecond(dx: Float) {
+            x[1] += dx
+            send(MotionEvent.ACTION_MOVE, 1)
+        }
+
+        fun liftSecond() = send(MotionEvent.ACTION_UP, 1)
+
+        private fun send(action: Int, vararg fingers: Int) {
+            val properties = Array(fingers.size) { MotionEvent.PointerProperties().apply { id = fingers[it]; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+            val places = Array(fingers.size) {
+                MotionEvent.PointerCoords().apply { x = this@TwoFingers.x[fingers[it]]; y = this@TwoFingers.y[fingers[it]]; pressure = 1f; size = 1f }
+            }
+            val event = MotionEvent.obtain(
+                downTime, SystemClock.uptimeMillis(), action, fingers.size, properties, places, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
+            )
+            check(InstrumentationRegistry.getInstrumentation().uiAutomation.injectInputEvent(event, true)) { "the touch did not arrive" }
+            event.recycle()
+        }
+    }
+
+    fun tap(x: Int, y: Int) = Finger(x.toFloat(), y.toFloat()).lift()
+
+    /** Moves the list that scrolls up and down by a page; false at its end. */
+    fun scroll(forward: Boolean): Boolean {
+        val action = if (forward) AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN else AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP
+        return nodes().any { it.perform(action) }
+    }
+
+    /** What scrolled by itself can still be missing from Android's copy of the screen. */
+    fun lookAgain() {
+        if (android.os.Build.VERSION.SDK_INT >= 34) InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
     }
 
     fun find(text: String): Node? = nodes().firstOrNull { node -> node.texts.any { it == text } }
+
+    /** What is only just opening can miss a touch or a press, and the picture shown while the app starts can take it. */
+    fun awaitStill() = awaitThat("a still screen") {
+        fun places() = nodes().map { it.bounds }
+        val before = places()
+        SystemClock.sleep(100)
+        // Android 9 can have an empty list of windows for a while: then what it finds on the screen is all there is to go by
+        true.takeIf { topWindow()?.isFocused != false && before.isNotEmpty() && places() == before }
+    }
+
+    fun back(): Boolean {
+        awaitStill()
+        return InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+    }
 
     fun await(text: String): Node = awaitThat("\"$text\"") { find(text) }
 

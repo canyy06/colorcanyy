@@ -19,6 +19,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
@@ -109,8 +110,9 @@ class BeforeAndroid10Test {
     fun theQuestionBeforeThePermissionCanBeAnsweredAfterTurningThePhone() {
         val host = EditorHost { Editor.open(dir.path, (4L shl 30).toULong()).also { opened = it } }
         val photo = runBlocking { host.call { it.importPhoto(photo().path) } }.photo
-        val exporter = Exporter(CoroutineScope(SupervisorJob() + Dispatchers.Default), host, gallery, File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) }
-        val viewModel = ExportViewModel(photo.id, host, exporter)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val exporter = Exporter(scope, host, EditQueue(scope), gallery, File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) }
+        val viewModel = ExportViewModel(photo.id, exporter)
         var shown by mutableStateOf(true)
         scenario = ActivityScenario.launch(MainActivity::class.java).onActivity { activity ->
             val refusing = object : ContextWrapper(activity) {
