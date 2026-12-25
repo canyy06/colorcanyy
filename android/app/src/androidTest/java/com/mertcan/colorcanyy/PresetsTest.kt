@@ -231,6 +231,8 @@ class PresetsTest : EditorOnScreen() {
 
     private fun addPresets(how: String) {
         awaitButton("Add presets").click()
+        // an empty group has buttons with the same words: only what is in front counts
+        Screen.awaitGone("Add presets")
         awaitButton(how).click()
     }
 
