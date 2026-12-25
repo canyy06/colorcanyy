@@ -33,6 +33,10 @@
         <item quantity="one">Düzenlemeleri de kalıcı olarak silinir ve bu geri alınamaz. Galerindeki orijinale dokunulmaz.</item>
         <item quantity="other">Düzenlemeleri de kalıcı olarak silinir ve bu geri alınamaz. Galerindeki orijinallere dokunulmaz.</item>
     </plurals>
+    <plurals name="remove_not_saved">
+        <item quantity="one">Fotoğraf kaldırıldı ama bu kaydedilemedi. ColorCanyy\'yi yeniden açtığında geri gelebilir.</item>
+        <item quantity="other">Fotoğraflar kaldırıldı ama bu kaydedilemedi. ColorCanyy\'yi yeniden açtığında geri gelebilirler.</item>
+    </plurals>
 
     <plurals name="import_added">
         <item quantity="one">%1$d fotoğraf eklendi</item>

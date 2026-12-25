@@ -279,6 +279,22 @@ class LibraryScreenTest {
         assertNull(Screen.find("Added to favorites"))
     }
 
+    /** The engine takes the photo out of the list also when that does not get to the disk: then it can come back. */
+    @Test
+    fun aRemovalThatIsNotSavedIsTold() {
+        show({
+            object : EditorInterface by it {
+                override fun deletePhotos(photoIds: List<ULong>) = it.deletePhotos(photoIds).also { throw EditorException.NotSaved("full") }
+            }
+        })
+        select("one.png")
+        button("Remove").click()
+        Screen.await("Remove 1 photo from ColorCanyy?")
+        button("Remove").click()
+        Screen.await("The photo was removed, but that couldn't be saved. It may be back when you open ColorCanyy again.")
+        Screen.awaitGone("one.png")
+    }
+
     @Test
     fun theNewPartsAreInTurkishToo() {
         show(photos = listOf("one.png", "two.png"), language = "tr") {

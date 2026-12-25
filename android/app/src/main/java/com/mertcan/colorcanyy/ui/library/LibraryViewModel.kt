@@ -36,6 +36,9 @@ sealed interface Notice {
     data class Imported(val summary: ImportSummary) : Notice
     data class Failed(val error: EditorException) : Notice
 
+    /** Photos left the list, but not the disk: they can come back. */
+    class RemovalNotSaved(val count: Int) : Notice
+
     /** Not a data class: the same words again are a new message. */
     class Done(@StringRes val text: Int) : Notice
 }
@@ -97,15 +100,15 @@ class LibraryViewModel(
     }
 
     // the edits run before it: removing a photo ends a drag in the engine, the one that shows a photo without its crop too
-    fun removeSelected() = withSelected(null) { editor, ids -> editor.deletePhotos(ids) }
+    fun removeSelected() = withSelected(null, notSaved = Notice::RemovalNotSaved) { editor, ids -> editor.deletePhotos(ids) }
 
     fun setSelectedFavorite(favorite: Boolean) =
         withSelected(if (favorite) R.string.favorite_added else R.string.favorite_removed) { editor, ids -> editor.setFavorite(ids, favorite) }
 
     fun pasteToSelected() = withSelected(R.string.paste_done) { editor, ids -> editor.pasteSettings(ids) }
 
-    /** Ends the selection, and says [done] or what went wrong. */
-    private fun withSelected(@StringRes done: Int?, work: (EditorInterface, List<ULong>) -> Unit) {
+    /** Ends the selection, and says [done] or what went wrong: [notSaved] of so many photos when it is not on disk. */
+    private fun withSelected(@StringRes done: Int?, notSaved: ((Int) -> Notice)? = null, work: (EditorInterface, List<ULong>) -> Unit) {
         val ids = state.value.selection.orEmpty().toList()
         endSelection()
         if (ids.isEmpty()) return
@@ -113,6 +116,8 @@ class LibraryViewModel(
             val notice = try {
                 edits.run { editor.call { work(it, ids) } }
                 done?.let(Notice::Done)
+            } catch (e: EditorException.NotSaved) {
+                notSaved?.invoke(ids.size) ?: Notice.Failed(e)
             } catch (e: EditorException) {
                 Notice.Failed(e)
             }

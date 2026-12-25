@@ -35,6 +35,10 @@
         <item quantity="one">Its edits are deleted too, and this can\'t be undone. The original in your gallery is not touched.</item>
         <item quantity="other">Their edits are deleted too, and this can\'t be undone. The originals in your gallery are not touched.</item>
     </plurals>
+    <plurals name="remove_not_saved">
+        <item quantity="one">The photo was removed, but that couldn\'t be saved. It may be back when you open ColorCanyy again.</item>
+        <item quantity="other">The photos were removed, but that couldn\'t be saved. They may be back when you open ColorCanyy again.</item>
+    </plurals>
 
     <!-- The result of adding photos is one sentence made of these parts, in this order:
          "3 photos added, 2 were already in your library, 1 couldn't be added." -->
