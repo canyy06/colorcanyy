@@ -82,7 +82,8 @@ class PresetsTest : EditorOnScreen() {
     }
 
     private fun apply(name: String, id: String) {
-        tile(name).click()
+        // again when it was the one of a group that is just closing
+        Screen.awaitThat("a tap on $name") { true.takeIf { tile(name).click() } }
         awaitApplied(PresetAmount(id, 100u))
     }
 
@@ -496,7 +497,8 @@ class PresetsTest : EditorOnScreen() {
         assertNull(Screen.find("Rename preset"))
         Screen.click("Add to favorites")
         Screen.awaitThat("the heart") { Screen.lookAgain().let { Screen.find("Soft B&W, Favorite") } }
-        assertTrue("the group that was open stays", Screen.find("Sepia Tone") != null)
+        Screen.await("Sepia Tone")
+        assertTrue("the group that was open stays", chip("Black and white").checked)
         Screen.click("Favorites")
         apply("Soft B&W", SOFT)
         // and by the button below the amount, which is not there beside presets that it is not about
