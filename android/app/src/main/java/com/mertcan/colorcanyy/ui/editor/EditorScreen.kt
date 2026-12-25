@@ -348,7 +348,12 @@ fun EditorScreen(
     }
     typing?.let { id ->
         val control = state.controls[id]
-        if (control != null) NumberDialog(control, onDone = { viewModel.set(id, it) }, onClose = { typing = null })
+        if (control != null) {
+            NumberDialog(control, onDone = { viewModel.set(id, it) }, onClose = { typing = null })
+        } else if (state.controls.isNotEmpty()) {
+            // its slider is gone, as when a preset turned out to be damaged; another one can bring it back
+            LaunchedEffect(Unit) { typing = null }
+        }
     }
 
     state.photo?.let { ExportHost(it, exportViewModel, open = exporting, snackbars, onClose = { exporting = false }) }

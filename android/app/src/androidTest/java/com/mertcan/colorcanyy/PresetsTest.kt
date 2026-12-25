@@ -398,6 +398,27 @@ class PresetsTest : EditorOnScreen() {
         awaitApplied(PresetAmount(SOFT, 150u))
     }
 
+    /** The dialog for the number goes with the slider it was about, and does not come back with another preset. */
+    @Test
+    fun aNumberIsNotAskedForAgainWhenThePresetIsRefused() {
+        open(Section.Presets)
+        val goesOn = CountDownLatch(1)
+        beforePreset = {
+            goesOn.await()
+            throw EditorException.Corrupt("damaged")
+        }
+        tile("Soft B&W").click()
+        assertTrue(amount().control().act("Type a value"))
+        Screen.await("OK")
+        goesOn.countDown()
+        Screen.awaitGone("OK")
+        beforePreset = {}
+        awaitApplied(null)
+        apply("High Contrast B&W", STRONG)
+        SystemClock.sleep(1000) // a dialog takes a moment to be the window that is read
+        assertNull(Screen.find("OK"))
+    }
+
     /** The app's own presets have no other choice. */
     @Test
     fun aFavoriteHasAHeartAndAGroupOfItsOwn() {
