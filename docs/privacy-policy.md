@@ -19,7 +19,7 @@ Everything below is processed only on your phone. None of it is sent to us or to
 | Information | What for | Where it is kept |
 | --- | --- | --- |
 | Copies of the photos you pick | To open and edit them | The app’s private folder |
-| Details inside the photo: capture date, camera and lens, and any location, title, description, keywords, photographer’s name and copyright | To show the photo correctly and, if you want, to write them into the exported file | The app’s private folder |
+| Details inside the photo: capture date, camera and lens, and any location, title, description, keywords, rating, photographer’s name and copyright | To show the photo correctly and, if you want, to write them into the exported file | The app’s private folder |
 | Your edits, history, favorites and presets | To let you continue where you left off | The app’s private folder |
 | Small previews | To open the library quickly | The app’s private folder |
 | Your settings (theme, export options) | To remember your choices | The app’s private folder |

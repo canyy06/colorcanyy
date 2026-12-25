@@ -19,7 +19,7 @@ Aşağıdakilerin hepsi yalnızca telefonunda işlenir. Bize ya da başka birine
 | Bilgi | Ne için | Nerede durur |
 | --- | --- | --- |
 | Seçtiğin fotoğrafların kopyası | Fotoğrafı açmak ve düzenlemek | Uygulamanın özel klasörü |
-| Fotoğrafın içindeki bilgiler: çekim tarihi, kamera ve lens, varsa konum, başlık, açıklama, anahtar kelimeler, fotoğrafçının adı ve telif bilgisi | Fotoğrafı doğru göstermek ve istersen dışa aktarılan dosyaya yazmak | Uygulamanın özel klasörü |
+| Fotoğrafın içindeki bilgiler: çekim tarihi, kamera ve lens, varsa konum, başlık, açıklama, anahtar kelimeler, puan, fotoğrafçının adı ve telif bilgisi | Fotoğrafı doğru göstermek ve istersen dışa aktarılan dosyaya yazmak | Uygulamanın özel klasörü |
 | Düzenlemelerin, geçmişin, favorilerin ve presetlerin | Kaldığın yerden devam etmek | Uygulamanın özel klasörü |
 | Küçük önizlemeler | Kütüphaneyi hızlı açmak | Uygulamanın özel klasörü |
 | Ayarların (tema, dışa aktarma seçenekleri) | Tercihlerini hatırlamak | Uygulamanın özel klasörü |
