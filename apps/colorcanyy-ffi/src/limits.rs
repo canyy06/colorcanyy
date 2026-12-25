@@ -11,6 +11,7 @@ pub(crate) const MAX_PRESETS_PER_FILE: usize = 1000;
 
 // shortcut: provisional, like the above. The engine draws any number of spots, parts of masks and brush strokes, one by
 // one. With the worst presets below this a thumbnail took a computer 6 to 16 seconds; 4 MiB hold over 40 000 spots.
+// A raw photo edited in another program is held to it too.
 pub(crate) const MAX_PRESET_PIECES: usize = 200;
 
 /// Disk budget for the library's thumbnail cache (in MiB).

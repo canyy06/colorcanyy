@@ -190,7 +190,12 @@ data class PhotoInfo(
     var outputHeight: UInt = 0u,
 )
 
-data class ImportResult(var photo: PhotoInfo, var alreadyInLibrary: Boolean)
+data class ImportResult(
+    var photo: PhotoInfo,
+    var alreadyInLibrary: Boolean,
+    /** The file came with too many spots and masks: the photo was added without any of them. */
+    var spotsAndMasksLeftOut: Boolean = false,
+)
 
 data class PreviewRequest(
     var photoId: ULong,
@@ -311,6 +316,11 @@ sealed class EditorException(message: String) : Exception(message) {
   başlığından okunur. Piksel verisi bozuk RAW, içindeki küçük JPEG ile açılmaz, `Corrupt` verir. Sınırın değeri düşük bellekli emülatörde ölçülerek seçilecek.
 - Şimdiki sınırlar (geçici, `limits.rs`): dosya en çok RAM/16 (en fazla 512 MiB). Piksel sayısı en çok RAM/5 ÷ biçimin bayt/pikseli
   (6.9'daki tablo) ve en fazla 150 milyon. RAW'da kırpılmış boyuta değil, sensörün tamamına bakılır.
+- Başka bir programda düzenlenmiş RAW, ayarlarını dosyanın içinde getirir ve köprü onları alır. Leke, maske bileşeni ve fırça çizgisi toplamı
+  presetteki sınırı (200; fırçanın 50 noktası bir tane sayılır, "Presetler") aşarsa fotoğraf **hiçbir lekesi ve maskesi olmadan** eklenir,
+  öbür ayarları kalır ve `spotsAndMasksLeftOut = true` döner; arayüz bunu kullanıcıya söyler. Atılanlar geçmişte de yoktur, özgün dosya değişmez.
+  Fotoğraf zaten kütüphanedeyse alan `false` gelir. Neden: motor bunları tek tek çiziyor, ilk küçük resim leke sayısıyla uzuyordu (bilgisayarda
+  640×480 DNG: 400 leke 2,8 saniye, şimdi 0,2). Yeni alanı Mert henüz onaylamadı.
 - Çoklu seçimde Kotlin dosyaları tek tek verir; ilerleme çubuğu ve hata listesi böylece Kotlin'de kalır.
 - Dosya kütüphanenin kilidi dışında okunur: büyük bir fotoğraf eklenirken `photos()` ve diğer çağrılar onu beklemez.
 - Kayıt diske yazılamazsa fotoğraf eklenmez ve `Internal` döner; `importPhoto` hiçbir zaman `NotSaved` vermez.

@@ -1,5 +1,7 @@
 //! What an import must refuse, and what it must leave behind when it does: nothing.
 
+use crate::history_tests::{develop, run};
+use crate::import_tests::dng_edited;
 use crate::tests::Scratch;
 use crate::{Editor, EditorError, ImportResult, limits};
 use lightcraft_codecs::{ChromaSubsampling, EncodeImage, EncodeMeta, JxlOptions, Samples, encode_jpeg, encode_jxl, encode_png};
@@ -366,4 +368,61 @@ fn an_import_does_not_read_the_photo_while_the_other_calls_wait() {
     editor.session.lock().unwrap().media.file_probe = Some(std::sync::Arc::new(|_| Err("read under the session's lock".into())));
     let result = import(&editor, &source(&dir, "a.png", &png(64, 48, 1)));
     assert!(result.is_ok(), "{result:?}");
+}
+
+/// `count` heal spots, as another program writes them.
+fn spots(count: usize) -> String {
+    let spot = |i: usize| {
+        let (x, y) = (0.1 + (i % 29) as f64 * 0.027, 0.1 + (i % 23) as f64 * 0.034);
+        format!(
+            r#"<rdf:li><rdf:Description crs:SpotType="heal"><crs:Masks><rdf:Seq><rdf:li crs:What="Mask/Ellipse" crs:X="{x}" crs:Y="{y}" crs:SizeX="0.01"/></rdf:Seq></crs:Masks></rdf:Description></rdf:li>"#
+        )
+    };
+    format!("<crs:RetouchAreas><rdf:Seq>{}</rdf:Seq></crs:RetouchAreas>", (0..count).map(spot).collect::<String>())
+}
+
+/// `count` masks, each with one painted line of `points` points.
+fn painted_masks(count: usize, points: usize) -> String {
+    let line: String =
+        (0..points).map(|i| format!("<rdf:li>d {} {}</rdf:li>", 0.1 + (i % 29) as f64 * 0.027, 0.1 + (i % 23) as f64 * 0.034)).collect();
+    let mask = format!(
+        r#"<rdf:li><rdf:Description crs:CorrectionActive="true" crs:LocalExposure2012="0.25"><crs:CorrectionMasks><rdf:Seq><rdf:li><rdf:Description crs:What="Mask/Paint" crs:MaskValue="1" crs:Radius="0.02"><crs:Dabs><rdf:Seq>{line}</rdf:Seq></crs:Dabs></rdf:Description></rdf:li></rdf:Seq></crs:CorrectionMasks></rdf:Description></rdf:li>"#
+    );
+    format!("<crs:MaskGroupBasedCorrections><rdf:Seq>{}</rdf:Seq></crs:MaskGroupBasedCorrections>", mask.repeat(count))
+}
+
+fn import_with_edits(editor: &Editor, dir: &Scratch, name: &str, parts: &str) -> ImportResult {
+    let bytes = dng_edited(640, 480, 0.0, r#"crs:Exposure2012="+0.50""#, parts, |x, y| (64 + (x * 7 + y * 13) % 3000) as u16);
+    import(editor, &source(dir, name, &bytes)).unwrap()
+}
+
+/// Each spot and each part of a mask is drawn on its own: the first thumbnail of such a photo could take hours.
+#[test]
+fn a_raw_with_more_spots_and_masks_than_a_phone_can_draw_comes_without_them() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let mixed = spots(150) + &painted_masks(100, 1);
+    for (name, parts) in [("spots", spots(1000)), ("masks", painted_masks(1000, 1)), ("a long line", painted_masks(1, 20_000)), ("mixed", mixed)] {
+        let imported = import_with_edits(&editor, &dir, &format!("{name}.dng"), &parts);
+        assert!(imported.spots_and_masks_left_out, "{name}");
+        let photo = imported.photo.id;
+        let left = develop(&editor, photo);
+        assert_eq!((left.spots.len(), left.masks.len()), (0, 0), "{name}");
+        assert_eq!(left.light.exposure, 0.5, "{name}: the other settings stay");
+
+        // no step of the history brings them back
+        run(&editor, photo, "develop.set", json!({"control": "light.contrast", "value": 10.0}));
+        run(&editor, photo, "history.restore", json!({"index": 0}));
+        assert_eq!(develop(&editor, photo), left, "{name}");
+    }
+}
+
+#[test]
+fn a_raw_with_as_many_spots_and_masks_as_people_make_keeps_them_all() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let imported = import_with_edits(&editor, &dir, "a.dng", &(spots(120) + &painted_masks(10, 200)));
+    assert!(!imported.spots_and_masks_left_out);
+    let all = develop(&editor, imported.photo.id);
+    assert_eq!((all.spots.len(), all.masks.len()), (120, 10));
 }

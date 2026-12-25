@@ -1,7 +1,9 @@
 //! Validated, self-cleaning photo import into the library's `Originals` folder.
 
+use crate::presets::pieces;
 use crate::{Editor, EditorError, PhotoInfo, catch, limits};
 use lightcraft_codecs::{DecodeOptions, Error, Format};
+use lightcraft_engine::Session;
 use lightcraft_engine::catalog::{Op, PhotoId, Source};
 use lightcraft_engine::develop::{DevelopSettings, Geometry, Upright};
 use lightcraft_engine::media::{SourceLevel, SourceRef};
@@ -17,6 +19,9 @@ use std::sync::{Arc, PoisonError};
 pub struct ImportResult {
     pub photo: PhotoInfo,
     pub already_in_library: bool,
+    /// The file came with more spots and masks than can be drawn: the photo was added without any of them.
+    #[uniffi(default = false)]
+    pub spots_and_masks_left_out: bool,
 }
 
 fn has_image_extension(path: &Path) -> bool {
@@ -62,6 +67,20 @@ fn single_imported_id(report: &Value) -> Option<u64> {
         return None;
     }
     imported.first()?.as_u64()
+}
+
+/// Take the spots, masks and painted lines off a photo that came with too many to draw; whether it did.
+fn leave_out_excess(session: &mut Session, id: PhotoId) -> Result<bool, EditorError> {
+    let Some((mut settings, edited)) = session.catalog.photo(id).map(|p| ((*p.develop).clone(), p.edited.clone())) else { return Ok(false) };
+    if pieces(&settings) <= limits::MAX_PRESET_PIECES {
+        return Ok(false);
+    }
+    settings.spots.clear();
+    settings.masks.clear();
+    settings.lens_blur.focus_strokes.clear();
+    settings.lens_blur.blur_strokes.clear();
+    session.commit("Import", Op::SetDevelop { id, settings: Arc::new(settings), label: "Import".into(), edited })?;
+    Ok(true)
 }
 
 /// The name and the content of the file at `path`.
@@ -222,7 +241,7 @@ impl Editor {
                     std::fs::create_dir_all(self.originals_dir.join(&content_hash))?;
                     write_synced(copy, &bytes)?;
                 }
-                return Ok(ImportResult { photo, already_in_library: true });
+                return Ok(ImportResult { photo, already_in_library: true, spots_and_masks_left_out: false });
             }
 
             // Before anything is recorded: undoing a record leaves a moment in which closing the app would keep it.
@@ -248,7 +267,7 @@ impl Editor {
 
             // The import command reads the whole file while every other call waits for it, unless it is told what is in it.
             let probed = lightcraft_engine::files::fs_hooks().1(&dest_str);
-            let report = {
+            let (report, left_out) = {
                 let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
                 session.import_probes.extend(probed.map(|info| (dest_str.clone(), info)));
                 let saved_selection = session.selection.clone();
@@ -262,7 +281,9 @@ impl Editor {
                 );
                 // `library.import` selects the imported photo; keep the caller's selection and any active drag intact.
                 session.selection = saved_selection;
-                result
+                // before anyone else can ask for a picture of it
+                let id = result.as_ref().ok().and_then(single_imported_id);
+                (result, id.map_or(Ok(false), |id| leave_out_excess(&mut session, PhotoId(id))))
             };
             let undone = |e: EditorError| {
                 self.cleanup_failed_import(&dest, &dest_dir);
@@ -278,6 +299,8 @@ impl Editor {
                 return Err(EditorError::Internal(format!("unexpected import report: {report}")));
             };
 
+            let spots_and_masks_left_out = left_out.map_err(undone)?;
+
             // The first render also corrects a raw photo's as-shot white balance, so it comes before the revision is read.
             self.run_render(|session| Ok(session.thumb_job(PhotoId(photo_id), 256))).map_err(undone)?;
             self.settle_geometry(PhotoId(photo_id)).map_err(undone)?;
@@ -290,7 +313,7 @@ impl Editor {
                 self.cleanup_failed_import(&dest, &dest_dir);
                 return Err(EditorError::Internal(format!("imported photo {photo_id} missing from catalog")));
             };
-            Ok(ImportResult { photo, already_in_library: false })
+            Ok(ImportResult { photo, already_in_library: false, spots_and_masks_left_out })
         })
     }
 }

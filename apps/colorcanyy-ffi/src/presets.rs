@@ -138,7 +138,7 @@ fn depth(settings: &Value) -> usize {
 }
 
 /// How much there is to draw one by one. Fifty points of a painted line take about as long as a spot.
-fn pieces(d: &DevelopSettings) -> usize {
+pub(crate) fn pieces(d: &DevelopSettings) -> usize {
     let parts = || d.masks.iter().flat_map(|m| &m.components);
     let painted = parts().filter_map(|c| if let MaskShape::Brush { strokes } = &c.shape { Some(strokes) } else { None }).flatten();
     let strokes = painted.chain(&d.lens_blur.focus_strokes).chain(&d.lens_blur.blur_strokes).map(|s| s.points.len());
