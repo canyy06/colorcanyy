@@ -28,6 +28,7 @@ import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.PresetAmount
 import com.mertcan.colorcanyy.engine.PresetInfo
 import com.mertcan.colorcanyy.engine.PreviewRequest
+import com.mertcan.colorcanyy.ui.editor.CopyGroup
 import com.mertcan.colorcanyy.ui.editor.PresetGroups
 import com.mertcan.colorcanyy.ui.editor.PresetNames
 import com.mertcan.colorcanyy.ui.editor.Section
@@ -417,6 +418,20 @@ class PresetsTest : EditorOnScreen() {
         apply("High Contrast B&W", STRONG)
         SystemClock.sleep(1000) // a dialog takes a moment to be the window that is read
         assertNull(Screen.find("OK"))
+    }
+
+    /** A finger on the strip keeps it from going to a new preset, which then must not be scrolled to later. */
+    @Test
+    fun aNewPresetIsScrolledToOnlyOnce() {
+        open(Section.Presets) { repeat(30) { engine.createPreset(id, "Look $it", USER_GROUP, listOf("light")) } }
+        Screen.click("My presets")
+        val strip = tile("Look 1").bounds
+        val finger = Screen.Finger(strip.exactCenterX(), strip.exactCenterY())
+        finger.move(-60 * density, 0f)
+        instrumentation.runOnMainSync { presets.create("Last one", USER_GROUP, setOf(CopyGroup.Light)) }
+        awaitOwn("the new one") { all -> all.any { it.name == "Last one" } }
+        Screen.awaitThat("an end of it") { true.takeIf { presets.state.value.run { added == null && all.orEmpty().any { it.name == "Last one" } } } }
+        finger.lift()
     }
 
     /** The app's own presets have no other choice. */

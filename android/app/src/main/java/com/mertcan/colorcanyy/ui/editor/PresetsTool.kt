@@ -169,8 +169,11 @@ fun PresetStrip(
         LaunchedEffect(added, presets) {
             val index = presets.indexOfFirst { it.id == added?.id }
             if (index < 0) return@LaunchedEffect
-            strip.animateScrollToItem(index)
-            onAddedShown()
+            try {
+                strip.animateScrollToItem(index)
+            } finally {
+                onAddedShown() // also when a finger stops it: it must not be scrolled to later
+            }
         }
         LazyRow(
             Modifier.fillMaxWidth().selectableGroup(), strip,
