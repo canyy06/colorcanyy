@@ -272,8 +272,8 @@ class PhotoToolsTest : EditorOnScreen() {
         repeat(20) { instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT) }
         Screen.await("30% from the left, 50% from the top")
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
-        Screen.awaitThat("a colder photo") { true.takeIf { value(TEMPERATURE) < -5 } }
-        assertEquals(2, steps())
+        // the engine has the color a moment before the step
+        Screen.awaitThat("a colder photo, by another step") { true.takeIf { value(TEMPERATURE) < -5 && steps() == 2 } }
     }
 
     @Test
