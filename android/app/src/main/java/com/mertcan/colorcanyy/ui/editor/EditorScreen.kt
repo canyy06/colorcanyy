@@ -46,8 +46,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.coerceAtLeast
@@ -347,7 +349,9 @@ private fun Loading(isRaw: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
         val opening = stringResource(R.string.editor_loading)
         CircularProgressIndicator(Modifier.semantics { contentDescription = opening })
-        if (isRaw && slow) Text(stringResource(R.string.editor_loading_raw), color = MaterialTheme.colorScheme.onSurface)
+        if (isRaw && slow) {
+            Text(stringResource(R.string.editor_loading_raw), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.onSurface)
+        }
     }
 }
 

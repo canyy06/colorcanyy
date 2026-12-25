@@ -5,7 +5,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -47,6 +49,10 @@ fun PhotoTile(photo: PhotoInfo, selected: Boolean?, thumbnails: Thumbnails, onCl
             Picture.Broken
         }
     }
+    val badges = buildList {
+        if (photo.favorite) add(R.drawable.ic_favorite_fill to stringResource(R.string.badge_favorite))
+        if (photo.edited) add(R.drawable.ic_tune to stringResource(R.string.badge_edited))
+    }
     val select = stringResource(if (selected == true) R.string.select_remove else R.string.select)
     Box(
         Modifier
@@ -59,7 +65,7 @@ fun PhotoTile(photo: PhotoInfo, selected: Boolean?, thumbnails: Thumbnails, onCl
                 onClick = onClick,
             )
             .semantics {
-                contentDescription = photo.fileName
+                contentDescription = (listOf(photo.fileName) + badges.map { (_, name) -> name }).joinToString()
                 if (selected != null) this.selected = selected
             },
     ) {
@@ -73,16 +79,28 @@ fun PhotoTile(photo: PhotoInfo, selected: Boolean?, thumbnails: Thumbnails, onCl
             )
             null -> Unit
         }
+        // named in the photo's own description
+        Row(Modifier.align(Alignment.BottomStart).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for ((icon) in badges) Icon(
+                painterResource(icon),
+                contentDescription = null,
+                modifier = Modifier.background(overPhoto, CircleShape).padding(4.dp).size(16.dp),
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
         if (selected != null) SelectionMark(selected)
     }
 }
+
+/** Under what is drawn on a photo, so that it shows on every one. */
+private val overPhoto @Composable get() = MaterialTheme.colorScheme.background.copy(alpha = 0.8f)
 
 @Composable
 private fun SelectionMark(selected: Boolean) {
     val accent = MaterialTheme.colorScheme.primary
     Box(if (selected) Modifier.fillMaxSize().border(3.dp, accent) else Modifier.fillMaxSize()) {
         val mark = Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp)
-            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.8f), CircleShape)
+            .background(overPhoto, CircleShape)
         if (selected) {
             Icon(painterResource(R.drawable.ic_check_circle), contentDescription = null, modifier = mark, tint = accent)
         } else {

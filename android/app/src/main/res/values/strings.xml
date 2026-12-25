@@ -8,6 +8,11 @@
     <string name="try_again">Try again</string>
 
     <string name="library_empty">No photos yet. Add some from your gallery; they stay on this phone.</string>
+    <string name="favorites_empty">No favorites yet. Select photos and tap the heart to add them here.</string>
+    <string name="filter_all">All</string>
+    <string name="filter_favorites">Favorites</string>
+    <string name="badge_favorite">Favorite</string>
+    <string name="badge_edited">Edited</string>
     <string name="library_add">Add photos</string>
     <string name="library_adding">Adding photos</string>
     <string name="library_open_photo">Open</string>

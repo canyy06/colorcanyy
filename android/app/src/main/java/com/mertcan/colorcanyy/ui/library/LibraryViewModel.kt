@@ -1,13 +1,18 @@
 package com.mertcan.colorcanyy.ui.library
 
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.ImportSummary
 import com.mertcan.colorcanyy.data.PhotoImporter
+import com.mertcan.colorcanyy.data.pasteSettings
+import com.mertcan.colorcanyy.data.setFavorite
 import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.engine.EditorInterface
 import com.mertcan.colorcanyy.engine.PhotoInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,9 +35,20 @@ data class LibraryState(
 sealed interface Notice {
     data class Imported(val summary: ImportSummary) : Notice
     data class Failed(val error: EditorException) : Notice
+
+    /** Not a data class: the same words again are a new message. */
+    class Done(@StringRes val text: Int) : Notice
 }
 
-class LibraryViewModel(private val editor: EditorHost, private val importer: PhotoImporter, private val edits: EditQueue) : ViewModel() {
+class LibraryViewModel(
+    private val editor: EditorHost,
+    private val importer: PhotoImporter,
+    private val edits: EditQueue,
+    /** The engine has copied settings: from any photo, until the app ends. */
+    copied: MutableStateFlow<Boolean> = MutableStateFlow(false),
+) : ViewModel() {
+    val canPaste = copied.asStateFlow()
+
     private val _state = MutableStateFlow(LibraryState())
     val state = _state.asStateFlow()
 
@@ -77,20 +93,28 @@ class LibraryViewModel(private val editor: EditorHost, private val importer: Pho
         it.copy(selection = if (id in selection) selection - id else selection + id)
     }
 
-    fun removeSelected() {
+    // the edits run before it: removing a photo ends a drag in the engine, the one that shows a photo without its crop too
+    fun removeSelected() = withSelected(null) { editor, ids -> editor.deletePhotos(ids) }
+
+    fun setSelectedFavorite(favorite: Boolean) =
+        withSelected(if (favorite) R.string.favorite_added else R.string.favorite_removed) { editor, ids -> editor.setFavorite(ids, favorite) }
+
+    fun pasteToSelected() = withSelected(R.string.paste_done) { editor, ids -> editor.pasteSettings(ids) }
+
+    /** Ends the selection, and says [done] or what went wrong. */
+    private fun withSelected(@StringRes done: Int?, work: (EditorInterface, List<ULong>) -> Unit) {
         val ids = state.value.selection.orEmpty().toList()
         endSelection()
         if (ids.isEmpty()) return
         viewModelScope.launch {
-            val failed = try {
-                // it ends a drag in the engine, the one that shows a photo without its crop too
-                edits.run { editor.call { it.deletePhotos(ids) } }
-                null
+            val notice = try {
+                edits.run { editor.call { work(it, ids) } }
+                done?.let(Notice::Done)
             } catch (e: EditorException) {
                 Notice.Failed(e)
             }
             load()
-            if (failed != null) _state.update { it.copy(notice = failed) }
+            if (notice != null) _state.update { it.copy(notice = notice) }
         }
     }
 
