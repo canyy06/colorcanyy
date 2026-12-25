@@ -230,10 +230,12 @@ class PresetsTest : EditorOnScreen() {
     private fun awaitOwn(what: String, condition: (List<PresetInfo>) -> Boolean) =
         Screen.awaitThat("$what, there are ${own()}") { own().takeIf { condition(it) && presets.state.value.all == engine.presets() } }
 
+    /** The screen behind a menu has some of its words too, and Android 9 can go on looking there while the menu opens. */
+    private fun awaitMenu(plus: String = "Add presets") = Screen.awaitGone(plus)
+
     private fun addPresets(how: String) {
         awaitButton("Add presets").click()
-        // an empty group has buttons with the same words: only what is in front counts
-        Screen.awaitGone("Add presets")
+        awaitMenu()
         awaitButton(how).click()
     }
 
@@ -329,6 +331,7 @@ class PresetsTest : EditorOnScreen() {
 
         // the menu of a long press has the same; the photo stays as it is
         assertTrue(tile("Second").act("Preset options"))
+        awaitMenu()
         awaitButton("Delete preset").click()
         Screen.await("Delete “Second”?")
         awaitButton("Delete").click()
@@ -348,6 +351,7 @@ class PresetsTest : EditorOnScreen() {
         open(Section.Presets)
         for ((typed, group) in listOf("FİLM" to "Film", "içe aktarılanlar" to IMPORTED_GROUP, "KENDİ PRESETLERİM" to USER_GROUP)) {
             awaitButton("Preset ekle").click()
+            awaitMenu("Preset ekle")
             awaitButton("Preset oluştur").click()
             type("Ad $typed")
             type(typed, field = 1)
@@ -493,6 +497,7 @@ class PresetsTest : EditorOnScreen() {
     fun aFavoriteHasAHeartAndAGroupOfItsOwn() {
         open(Section.Presets)
         assertTrue(tile("Soft B&W").act("Preset options"))
+        awaitMenu()
         Screen.await("Add to favorites")
         assertNull(Screen.find("Rename preset"))
         Screen.click("Add to favorites")
