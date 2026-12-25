@@ -1,6 +1,8 @@
 //! What the app is told when the catalog cannot be written: `NotSaved` means the change is there and waits for the disk.
 
 use crate::delete_security_tests::{Flaky, ids, import, originals, png, stored};
+use crate::history_tests::history;
+use crate::preset_import_security_tests::import_file;
 use crate::tests::Scratch;
 use crate::{Editor, EditorError};
 use lightcraft_engine::catalog::{MemStore, PhotoId};
@@ -128,11 +130,33 @@ fn a_preset_that_cannot_be_written_is_reported_and_kept() {
     files.fail.store(true, Ordering::SeqCst);
     let result = exec(&editor, a, "preset.create", json!({"name": "Mine"}));
     assert!(matches!(result, Err(EditorError::NotSaved(_))), "{result:?}");
-    let mine = |editor: &Editor| editor.session.lock().unwrap().presets.iter().filter(|p| p.name == "Mine").count();
-    assert_eq!(mine(&editor), 1);
+    let file = br#"{"id": "", "name": "Mine", "group": "", "settings": {"light": {"exposure": 1.0}}}"#;
+    let result = import_file(&editor, &dir, "mine.lcpreset", file);
+    assert!(matches!(result, Err(EditorError::NotSaved(_))), "{result:?}");
+    let mine = |editor: &Editor| editor.presets().unwrap().iter().filter(|p| p.name == "Mine").count();
+    assert_eq!(mine(&editor), 2);
 
     files.fail.store(false, Ordering::SeqCst);
     exec(&editor, a, "history.list", json!({})).unwrap();
     assert!(editor.session.lock().unwrap().unsaved().is_none());
-    assert_eq!(mine(&editor), 1);
+    assert_eq!(mine(&editor), 2);
+}
+
+#[test]
+fn an_applied_preset_that_cannot_be_written_is_there_and_saved_by_applying_it_again() {
+    let dir = Scratch::new();
+    let (editor, store) = flaky_library(&dir);
+    let a = import(&editor, &dir, "a.png", 1);
+    let apply = || editor.apply_preset(a, "lc.warm-glow".into(), 60);
+    let state = || (editor.applied_preset(a).unwrap().map(|p| p.amount), history(&editor, a));
+    store.fail.store(true, Ordering::SeqCst);
+    assert!(matches!(apply(), Err(EditorError::NotSaved(_))));
+    let there = (editor.applied_preset(a).unwrap().map(|p| p.amount), editor.session.lock().unwrap().unsaved().is_some());
+    assert_eq!(there, (Some(60), true));
+
+    store.fail.store(false, Ordering::SeqCst);
+    apply().unwrap();
+    assert!(editor.session.lock().unwrap().unsaved().is_none());
+    let (amount, (steps, _)) = state();
+    assert_eq!((amount, steps.as_array().unwrap().len()), (Some(60), 2));
 }

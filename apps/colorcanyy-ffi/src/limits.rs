@@ -4,6 +4,15 @@ use craft_image_codecs::{jpeg_inks, png_probe, tiff_probe};
 use lightcraft_codecs::Format;
 use lightcraft_engine::develop::{DevelopSettings, Light};
 
+// shortcut: provisional limits on a preset file until one that people use is larger. A file with more presets than
+// anyone would look through could not be taken back: they are deleted one by one.
+pub(crate) const MAX_PRESET_BYTES: u64 = 4 << 20;
+pub(crate) const MAX_PRESETS_PER_FILE: usize = 1000;
+
+// shortcut: provisional, like the above. The engine draws any number of spots, parts of masks and brush strokes, one by
+// one. With the worst presets below this a thumbnail took a computer 6 to 16 seconds; 4 MiB hold over 40 000 spots.
+pub(crate) const MAX_PRESET_PIECES: usize = 200;
+
 /// Disk budget for the library's thumbnail cache (in MiB).
 pub(crate) const DISK_CACHE_MB: u32 = 512;
 
