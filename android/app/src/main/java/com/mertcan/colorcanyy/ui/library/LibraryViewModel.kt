@@ -6,8 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.ImportSummary
 import com.mertcan.colorcanyy.data.PhotoImporter
-import com.mertcan.colorcanyy.fakeengine.EditorException
-import com.mertcan.colorcanyy.fakeengine.PhotoInfo
+import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.engine.PhotoInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update

@@ -28,8 +28,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.Thumbnails
-import com.mertcan.colorcanyy.fakeengine.EditorException
-import com.mertcan.colorcanyy.fakeengine.PhotoInfo
+import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.engine.PhotoInfo
 
 private sealed interface Picture {
     data class Ready(val bitmap: Bitmap) : Picture

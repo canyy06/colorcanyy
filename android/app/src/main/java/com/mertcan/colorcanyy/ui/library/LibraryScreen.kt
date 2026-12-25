@@ -53,7 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.Thumbnails
-import com.mertcan.colorcanyy.fakeengine.PhotoInfo
+import com.mertcan.colorcanyy.engine.PhotoInfo
 import com.mertcan.colorcanyy.ui.IconAction
 import com.mertcan.colorcanyy.ui.text
 import com.mertcan.colorcanyy.ui.theme.Spacing

@@ -22,8 +22,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
-import com.mertcan.colorcanyy.fakeengine.Editor
-import com.mertcan.colorcanyy.fakeengine.EditorException
+import com.mertcan.colorcanyy.engine.Editor
+import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.ui.export.ExportHost
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
 import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme

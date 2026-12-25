@@ -4,9 +4,9 @@ import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.data.EditorHost
-import com.mertcan.colorcanyy.fakeengine.Editor
-import com.mertcan.colorcanyy.fakeengine.EditorException
-import com.mertcan.colorcanyy.fakeengine.EditorInterface
+import com.mertcan.colorcanyy.engine.Editor
+import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.engine.EditorInterface
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.async
@@ -26,7 +26,7 @@ class EditorHostTest {
 
     private fun open(): EditorInterface {
         opened.incrementAndGet()
-        return Editor.open(dir.path, 0u)
+        return Editor.open(dir.path, (4L shl 30).toULong())
     }
 
     @After

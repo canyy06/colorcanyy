@@ -18,13 +18,13 @@ import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.ExportState
 import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
-import com.mertcan.colorcanyy.fakeengine.Editor
-import com.mertcan.colorcanyy.fakeengine.EditorException
-import com.mertcan.colorcanyy.fakeengine.EditorInterface
-import com.mertcan.colorcanyy.fakeengine.ExportListener
-import com.mertcan.colorcanyy.fakeengine.ExportSettings
-import com.mertcan.colorcanyy.fakeengine.ExportStage
-import com.mertcan.colorcanyy.fakeengine.ExportedFile
+import com.mertcan.colorcanyy.engine.Editor
+import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.engine.EditorInterface
+import com.mertcan.colorcanyy.engine.ExportListener
+import com.mertcan.colorcanyy.engine.ExportSettings
+import com.mertcan.colorcanyy.engine.ExportStage
+import com.mertcan.colorcanyy.engine.ExportedFile
 import com.mertcan.colorcanyy.ui.export.ExportHost
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
 import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
@@ -52,17 +52,22 @@ class ExportSheetTest {
     private var open by mutableStateOf(true)
     private var scenario: ActivityScenario<MainActivity>? = null
 
+    /** The engine lets one editor into a library at a time. */
+    private var opened: Editor? = null
+
     @After
     fun close() {
         scenario?.close()
         languages.applicationLocales = LocaleList.getEmptyLocaleList()
+        opened?.close()
         dir.deleteRecursively()
     }
 
     /** Opens the sheet for a photo of 1200 x 600 pixels on a phone with [ram] bytes of memory. */
     private fun show(language: String = "en", ram: Long = 4L shl 30, wrap: (EditorInterface) -> EditorInterface = { it }): ExportViewModel {
         languages.applicationLocales = LocaleList.forLanguageTags(language)
-        val host = EditorHost { wrap(Editor.open(dir.path, ram.toULong())) }
+        opened?.close()
+        val host = EditorHost { wrap(Editor.open(dir.path, ram.toULong()).also { opened = it }) }
         val source = File(dir, "sheet.jpg")
         source.outputStream().use { Bitmap.createBitmap(1200, 600, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it) }
         val photo = runBlocking { host.call { it.importPhoto(source.path) } }.photo
@@ -87,10 +92,23 @@ class ExportSheetTest {
 
     @Test
     fun sizesThatDoNotFitAreClosedAndSayWhy() {
-        show(ram = 100L shl 20)
+        show(ram = 60L shl 20)
         Screen.await("Too large for this phone's memory")
         assertFalse(Screen.await("Full size").control().enabled)
         assertTrue(Screen.await("Custom").control().checked)
+    }
+
+    /** The engine answers 0 when not even the smallest picture fits. */
+    @Test
+    fun whenNothingFitsTheSheetSaysSo() {
+        show {
+            object : EditorInterface by it {
+                override fun maxExportLongEdge(photoId: ULong): UInt? = 0u
+            }
+        }
+        Screen.await("This phone doesn't have enough memory to export this photo.")
+        assertFalse(Screen.await("Save to gallery").control().enabled)
+        assertFalse(Screen.await("Share").control().enabled)
     }
 
     /** The part of the quality slider right of the thumb, against the sheet it lies on: 3:1 for controls. */
