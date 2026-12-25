@@ -1,13 +1,16 @@
 //! Validated, self-cleaning photo import into the library's `Originals` folder.
 
+use crate::presets::{mask_points, pieces_with, reads_back};
 use crate::{Editor, EditorError, PhotoInfo, catch, limits};
 use lightcraft_codecs::{DecodeOptions, Error, Format};
 use lightcraft_engine::catalog::{Op, PhotoId, Source};
 use lightcraft_engine::develop::{DevelopSettings, Geometry, Upright};
-use lightcraft_engine::media::{SourceLevel, SourceRef};
+use lightcraft_engine::media::{ProbeInfo, SourceLevel, SourceRef};
 use lightcraft_engine::pipeline::{SourceInfo, upright};
+use lightcraft_engine::{EngineError, Session};
 use lightcraft_geom::Homography;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Component, Path};
 use std::sync::{Arc, PoisonError};
@@ -17,6 +20,9 @@ use std::sync::{Arc, PoisonError};
 pub struct ImportResult {
     pub photo: PhotoInfo,
     pub already_in_library: bool,
+    /// The file came with more spots and masks than can be drawn: the photo was added without any of them.
+    #[uniffi(default = false)]
+    pub spots_and_masks_left_out: bool,
 }
 
 fn has_image_extension(path: &Path) -> bool {
@@ -62,6 +68,29 @@ fn single_imported_id(report: &Value) -> Option<u64> {
         return None;
     }
     imported.first()?.as_u64()
+}
+
+/// Whether the library could read back what `import` records of the photo that `probes` describe. Tried without a library:
+/// a record is saved together with the command that makes it, and one bad record keeps the whole library from opening.
+fn can_be_recorded(import: &Value, probes: HashMap<String, ProbeInfo>) -> Result<bool, EditorError> {
+    let mut trial = Session::new().with_fs();
+    trial.import_probes = probes;
+    trial.execute("library.import", import)?;
+    Ok(trial.catalog.photos().all(|p| reads_back(&Op::AddPhoto { photo: Box::new((**p).clone()) })))
+}
+
+/// Take the spots, masks and painted lines off a photo that came with too many to draw; whether it did.
+fn leave_out_excess(session: &mut Session, id: PhotoId) -> Result<bool, EngineError> {
+    let Some((mut settings, edited)) = session.catalog.photo(id).map(|p| ((*p.develop).clone(), p.edited.clone())) else { return Ok(false) };
+    if pieces_with(&settings, 0) <= limits::MAX_PRESET_PIECES && mask_points(&settings) <= limits::MAX_PHOTO_MASK_POINTS {
+        return Ok(false);
+    }
+    settings.spots.clear();
+    settings.masks.clear();
+    settings.lens_blur.focus_strokes.clear();
+    settings.lens_blur.blur_strokes.clear();
+    session.commit("Import", Op::SetDevelop { id, settings: Arc::new(settings), label: "Import".into(), edited })?;
+    Ok(true)
 }
 
 /// The name and the content of the file at `path`.
@@ -132,7 +161,12 @@ impl Editor {
         }
         let mut settled = drawn.clone();
         session.attach_masks(id, &drawn, &mut settled);
-        Ok(session.commit("Import", Op::SetDevelop { id, settings: Arc::new(settled), label: "Import".into(), edited })?)
+        let step = Op::SetDevelop { id, settings: Arc::new(settled), label: "Import".into(), edited };
+        // moving a mask can make a number too large
+        if !reads_back(&step) {
+            return Err(EditorError::Corrupt("the photo's masks hold numbers that cannot be saved".into()));
+        }
+        Ok(session.commit("Import", step)?)
     }
 
     fn cleanup_failed_import(&self, dest: &Path, dest_dir: &Path) {
@@ -222,7 +256,7 @@ impl Editor {
                     std::fs::create_dir_all(self.originals_dir.join(&content_hash))?;
                     write_synced(copy, &bytes)?;
                 }
-                return Ok(ImportResult { photo, already_in_library: true });
+                return Ok(ImportResult { photo, already_in_library: true, spots_and_masks_left_out: false });
             }
 
             // Before anything is recorded: undoing a record leaves a moment in which closing the app would keep it.
@@ -248,22 +282,8 @@ impl Editor {
 
             // The import command reads the whole file while every other call waits for it, unless it is told what is in it.
             let probed = lightcraft_engine::files::fs_hooks().1(&dest_str);
-            let report = {
-                let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
-                session.import_probes.extend(probed.map(|info| (dest_str.clone(), info)));
-                let saved_selection = session.selection.clone();
-                let result = session.execute(
-                    "library.import",
-                    &json!({
-                        "paths": [dest_str],
-                        "mode": "add",
-                        "onDeleted": "fresh",
-                    }),
-                );
-                // `library.import` selects the imported photo; keep the caller's selection and any active drag intact.
-                session.selection = saved_selection;
-                result
-            };
+            let probes: HashMap<String, ProbeInfo> = probed.into_iter().map(|info| (dest_str.clone(), info)).collect();
+            let import = json!({"paths": [dest_str], "mode": "add", "onDeleted": "fresh"});
             let undone = |e: EditorError| {
                 self.cleanup_failed_import(&dest, &dest_dir);
                 match e {
@@ -272,7 +292,27 @@ impl Editor {
                     other => other,
                 }
             };
-            let report = report.map_err(|e| undone(e.into()))?;
+            if !can_be_recorded(&import, probes.clone()).map_err(undone)? {
+                return Err(undone(EditorError::Corrupt("the photo's settings hold numbers that cannot be saved".into())));
+            }
+            let imported = {
+                let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+                session.import_probes.extend(probes);
+                let saved_selection = session.selection.clone();
+                // Saved as one: if the app ended in between, the library would keep the photo with all of them.
+                let mut left_out = false;
+                let result = session.execute_fn("library.import", |session| {
+                    let report = session.execute("library.import", &import)?;
+                    if let Some(id) = single_imported_id(&report) {
+                        left_out = leave_out_excess(session, PhotoId(id))?;
+                    }
+                    Ok(report)
+                });
+                // `library.import` selects the imported photo; keep the caller's selection and any active drag intact.
+                session.selection = saved_selection;
+                result.map(|report| (report, left_out))
+            };
+            let (report, spots_and_masks_left_out) = imported.map_err(|e| undone(e.into()))?;
             let Some(photo_id) = single_imported_id(&report) else {
                 self.cleanup_failed_import(&dest, &dest_dir);
                 return Err(EditorError::Internal(format!("unexpected import report: {report}")));
@@ -281,6 +321,8 @@ impl Editor {
             // The first render also corrects a raw photo's as-shot white balance, so it comes before the revision is read.
             self.run_render(|session| Ok(session.thumb_job(PhotoId(photo_id), 256))).map_err(undone)?;
             self.settle_geometry(PhotoId(photo_id)).map_err(undone)?;
+            let saved = self.session.lock().unwrap_or_else(PoisonError::into_inner).persist();
+            saved.map_err(|e| undone(e.into()))?;
 
             let photo = {
                 let session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
@@ -290,7 +332,7 @@ impl Editor {
                 self.cleanup_failed_import(&dest, &dest_dir);
                 return Err(EditorError::Internal(format!("imported photo {photo_id} missing from catalog")));
             };
-            Ok(ImportResult { photo, already_in_library: false })
+            Ok(ImportResult { photo, already_in_library: false, spots_and_masks_left_out })
         })
     }
 }

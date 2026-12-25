@@ -146,7 +146,7 @@ fn is_applied(mut composed: DevelopSettings, step: &DevelopSettings) -> bool {
 
 /// Whether the library can read `change` again once it is saved. A number too large for its field is written as nothing,
 /// and one such record keeps the whole library from opening.
-fn reads_back(change: &Op) -> bool {
+pub(crate) fn reads_back(change: &Op) -> bool {
     serde_json::to_string(change).is_ok_and(|text| serde_json::from_str::<Op>(&text).is_ok())
 }
 
@@ -161,11 +161,20 @@ fn depth(settings: &Value) -> usize {
 
 /// How much there is to draw one by one. Fifty points of a painted line take about as long as a spot.
 fn pieces(d: &DevelopSettings) -> usize {
-    let parts = || d.masks.iter().flat_map(|m| &m.components);
-    let painted = parts().filter_map(|c| if let MaskShape::Brush { strokes } = &c.shape { Some(strokes) } else { None }).flatten();
-    let strokes = painted.chain(&d.lens_blur.focus_strokes).chain(&d.lens_blur.blur_strokes).map(|s| s.points.len());
+    pieces_with(d, mask_points(d))
+}
+
+/// [`pieces`] as if the masks had `mask_points` painted points.
+pub(crate) fn pieces_with(d: &DevelopSettings, mask_points: usize) -> usize {
+    let strokes = d.lens_blur.focus_strokes.iter().chain(&d.lens_blur.blur_strokes).map(|s| s.points.len());
     let points: usize = strokes.chain(d.spots.iter().map(|s| s.points.len())).sum();
-    d.spots.len() + parts().count() + points / 50
+    d.spots.len() + d.masks.iter().map(|m| m.components.len()).sum::<usize>() + (mask_points + points) / 50
+}
+
+/// The points of all lines painted in masks.
+pub(crate) fn mask_points(d: &DevelopSettings) -> usize {
+    let parts = d.masks.iter().flat_map(|m| &m.components);
+    parts.filter_map(|c| if let MaskShape::Brush { strokes } = &c.shape { Some(strokes) } else { None }).flatten().map(|s| s.points.len()).sum()
 }
 
 /// Whether the settings ask for a model or for a profile of the user's own: the app has neither.

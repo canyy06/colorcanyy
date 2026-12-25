@@ -192,7 +192,12 @@ data class PhotoInfo(
     var outputHeight: UInt = 0u,
 )
 
-data class ImportResult(var photo: PhotoInfo, var alreadyInLibrary: Boolean)
+data class ImportResult(
+    var photo: PhotoInfo,
+    var alreadyInLibrary: Boolean,
+    /** The file came with too many spots and masks: the photo was added without any of them. */
+    var spotsAndMasksLeftOut: Boolean = false,
+)
 
 data class PreviewRequest(
     var photoId: ULong,
@@ -313,6 +318,24 @@ sealed class EditorException(message: String) : Exception(message) {
   başlığından okunur. Piksel verisi bozuk RAW, içindeki küçük JPEG ile açılmaz, `Corrupt` verir. Sınırın değeri düşük bellekli emülatörde ölçülerek seçilecek.
 - Şimdiki sınırlar (geçici, `limits.rs`): dosya en çok RAM/16 (en fazla 512 MiB). Piksel sayısı en çok RAM/5 ÷ biçimin bayt/pikseli
   (6.9'daki tablo) ve en fazla 150 milyon. RAW'da kırpılmış boyuta değil, sensörün tamamına bakılır.
+- Başka bir programda düzenlenmiş RAW, ayarlarını dosyanın içinde getirir ve köprü onları alır. Sınırlardan biri aşılırsa fotoğraf **hiçbir lekesi
+  ve maskesi olmadan** eklenir, öbür ayarları kalır ve `spotsAndMasksLeftOut = true` döner; arayüz bunu kullanıcıya söyler (alanı Mert onayladı).
+  Atılanlar geçmişte de yoktur, özgün dosya değişmez. Uygulama tam o sırada kapansa da ağır hâli kütüphanede kalmaz. Fotoğraf zaten
+  kütüphanedeyse alan `false` gelir.
+- Fotoğrafın sınırları (geçici, `limits.rs`): toplam 200 leke ve maske bileşeni (presetteki gibi; lekelerin noktaları da sayıldığı için tek noktalı
+  en çok 197 leke) ve bundan ayrı olarak maskelerde 20.000 fırça noktası. Presette ise maske noktaları 200'ün içinde sayılır. Neden: motor
+  bunları her önizlemede yeniden çiziyor. S24 FE'de, 24 MP DNG ile 1080×1620 önizleme:
+
+  | Dosyadaki | Ekleme | Önizleme |
+  |---|---|---|
+  | düzenlemesiz | 0,6-0,8 sn | 0,3 sn |
+  | 200 leke (boy 0,01) | 1,1 sn | 4,7-5,1 sn |
+  | 20.000 fırça noktası (boy 0,03) | 1,3 sn | 4,5 sn |
+  | 120 leke, 12 maskede 10.800 nokta | 1,1-1,3 sn | 4,1-5,6 sn |
+
+  Süre boyla hızla artar: 100 leke 0,03 boyda 11 saniye, 2000 fırça noktası 0,1 boyda 5 saniye. Sınırlar boya bakmaz.
+- Dosyanın içindeki ayarlar kaydedilemeyecek kadar büyük sayılar taşıyorsa `importPhoto` `Corrupt` verir ve fotoğraf eklenmez: böyle tek bir
+  kayıt bütün kütüphanenin açılmasını engellerdi.
 - Çoklu seçimde Kotlin dosyaları tek tek verir; ilerleme çubuğu ve hata listesi böylece Kotlin'de kalır.
 - Dosya kütüphanenin kilidi dışında okunur: büyük bir fotoğraf eklenirken `photos()` ve diğer çağrılar onu beklemez.
 - Kayıt diske yazılamazsa fotoğraf eklenmez ve `Internal` döner; `importPhoto` hiçbir zaman `NotSaved` vermez.

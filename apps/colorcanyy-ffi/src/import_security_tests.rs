@@ -1,5 +1,7 @@
 //! What an import must refuse, and what it must leave behind when it does: nothing.
 
+use crate::history_tests::{develop, run};
+use crate::import_tests::dng_edited;
 use crate::tests::Scratch;
 use crate::{Editor, EditorError, ImportResult, limits};
 use lightcraft_codecs::{ChromaSubsampling, EncodeImage, EncodeMeta, JxlOptions, Samples, encode_jpeg, encode_jxl, encode_png};
@@ -366,4 +368,133 @@ fn an_import_does_not_read_the_photo_while_the_other_calls_wait() {
     editor.session.lock().unwrap().media.file_probe = Some(std::sync::Arc::new(|_| Err("read under the session's lock".into())));
     let result = import(&editor, &source(&dir, "a.png", &png(64, 48, 1)));
     assert!(result.is_ok(), "{result:?}");
+}
+
+/// `count` heal spots, as another program writes them.
+fn spots(count: usize) -> String {
+    let spot = |i: usize| {
+        let (x, y) = (0.1 + (i % 29) as f64 * 0.027, 0.1 + (i % 23) as f64 * 0.034);
+        format!(
+            r#"<rdf:li><rdf:Description crs:SpotType="heal"><crs:Masks><rdf:Seq><rdf:li crs:What="Mask/Ellipse" crs:X="{x}" crs:Y="{y}" crs:SizeX="0.01"/></rdf:Seq></crs:Masks></rdf:Description></rdf:li>"#
+        )
+    };
+    format!("<crs:RetouchAreas><rdf:Seq>{}</rdf:Seq></crs:RetouchAreas>", (0..count).map(spot).collect::<String>())
+}
+
+/// `count` masks, each with one painted line of `points` points.
+fn painted_masks(count: usize, points: usize) -> String {
+    let line: String =
+        (0..points).map(|i| format!("<rdf:li>d {} {}</rdf:li>", 0.1 + (i % 29) as f64 * 0.027, 0.1 + (i % 23) as f64 * 0.034)).collect();
+    let mask = format!(
+        r#"<rdf:li><rdf:Description crs:CorrectionActive="true" crs:LocalExposure2012="0.25"><crs:CorrectionMasks><rdf:Seq><rdf:li><rdf:Description crs:What="Mask/Paint" crs:MaskValue="1" crs:Radius="0.02"><crs:Dabs><rdf:Seq>{line}</rdf:Seq></crs:Dabs></rdf:Description></rdf:li></rdf:Seq></crs:CorrectionMasks></rdf:Description></rdf:li>"#
+    );
+    format!("<crs:MaskGroupBasedCorrections><rdf:Seq>{}</rdf:Seq></crs:MaskGroupBasedCorrections>", mask.repeat(count))
+}
+
+fn import_with_edits(editor: &Editor, dir: &Scratch, name: &str, parts: &str) -> ImportResult {
+    let bytes = dng_edited(640, 480, 0.0, r#"crs:Exposure2012="+0.50""#, parts, |x, y| (64 + (x * 7 + y * 13) % 3000) as u16);
+    import(editor, &source(dir, name, &bytes)).unwrap()
+}
+
+/// Each spot and each part of a mask is drawn on its own: the first thumbnail of such a photo could take hours.
+#[test]
+fn a_raw_with_more_spots_and_masks_than_a_phone_can_draw_comes_without_them() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    // a spot's own point counts too, so 197 spots are the most
+    let mixed = spots(150) + &painted_masks(100, 1);
+    for (name, parts) in [
+        ("spots", spots(1000)),
+        ("masks", painted_masks(1000, 1)),
+        ("a long line", painted_masks(1, 20_001)),
+        ("mixed", mixed),
+        ("one spot more", spots(198)),
+    ] {
+        let imported = import_with_edits(&editor, &dir, &format!("{name}.dng"), &parts);
+        assert!(imported.spots_and_masks_left_out, "{name}");
+        let photo = imported.photo.id;
+        let left = develop(&editor, photo);
+        assert_eq!((left.spots.len(), left.masks.len()), (0, 0), "{name}");
+        assert_eq!(left.light.exposure, 0.5, "{name}: the other settings stay");
+
+        // nor does the app being closed at once: what the import left on the disk is all the next start has
+        editor.session.lock().unwrap().flush_log().unwrap();
+        assert_eq!(develop(&dir.open_as_after_a_kill(), photo), left, "{name}");
+
+        // no step of the history brings them back
+        run(&editor, photo, "develop.set", json!({"control": "light.contrast", "value": 10.0}));
+        run(&editor, photo, "history.restore", json!({"index": 0}));
+        assert_eq!(develop(&editor, photo), left, "{name}");
+    }
+}
+
+#[test]
+fn a_raw_with_as_many_spots_and_masks_as_people_make_keeps_them_all() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    // the last two are the most there can be, and a portrait that was painted on for long comes in between
+    for (name, spot_count, masks, points) in [("a", 120, 10, 200), ("a portrait", 150, 12, 1200), ("spots", 197, 0, 0), ("painted", 100, 10, 2000)] {
+        let imported = import_with_edits(&editor, &dir, &format!("{name}.dng"), &(spots(spot_count) + &painted_masks(masks, points)));
+        assert!(!imported.spots_and_masks_left_out, "{name}");
+        let all = develop(&editor, imported.photo.id);
+        assert_eq!((all.spots.len(), all.masks.len()), (spot_count, masks), "{name}");
+    }
+}
+
+/// A photo with settings of our own, as this program writes them into a file.
+fn dng_with_settings(settings: &serde_json::Value) -> Vec<u8> {
+    let settings = settings.to_string().replace('"', "&quot;");
+    let edits = format!(r#"xmlns:lc="http://ns.lightcraft.app/lc/1.0/" lc:settings="{settings}""#);
+    dng_edited(64, 48, 0.1, &edits, "", |x, y| (64 + (x * 7 + y * 13) % 3000) as u16)
+}
+
+/// A number too large for its field is written as nothing, which cannot be read back: the library would not open again.
+#[test]
+fn no_photo_keeps_the_library_from_opening_again() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let point = |x: f64, y: f64| json!({"x": x, "y": y});
+    let painted = |at: serde_json::Value, pressure: f64| json!({"kind": "brush", "strokes": [{"points": [at], "size": 0.1, "pressure": [pressure]}]});
+    let mask = |shape: serde_json::Value| json!({"masks": [{"components": [{"shape": shape}], "adjust": {"exposure": 1.0}}], "geometry": {"vertical": 60.0}});
+    let line = |start, end| mask(json!({"kind": "linear", "start": start, "end": end}));
+    let library = dir.path().join("library");
+    let (mut taken, mut refused, mut refused_late) = (0, 0, 0);
+    for (i, settings) in [
+        mask(painted(point(0.5, 0.5), 1.0)),
+        mask(painted(point(0.5, 0.5), 1e39)),
+        json!({"lens_blur": {"enabled": true, "blur_strokes": [{"points": [point(0.5, 0.5)], "pressure": [1e39]}]}}),
+        // the perspective moves a mask when the photo is opened first, which can make a number too large only then
+        line(point(1.7e308, 0.2), point(-1.7e308, 0.7)),
+        line(point(0.2, 1.7e308), point(0.4, 0.7)),
+        mask(painted(point(1.7e308, 1.7e308), 1.0)),
+        line(point(0.2, 0.2), point(0.4, 0.7)),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let name = format!("{i}.dng");
+        let before = editor.photos().unwrap().len();
+        let result = import(&editor, &source(&dir, &name, &dng_with_settings(settings)));
+        editor.session.lock().unwrap().flush_log().unwrap();
+        let recorded = std::fs::read_to_string(library.join("catalog.log")).unwrap().contains(&name);
+        match &result {
+            Ok(imported) => {
+                taken += 1;
+                assert_eq!(develop(&editor, imported.photo.id).masks.len(), 1, "{settings}");
+            }
+            Err(EditorError::Corrupt(_)) if recorded => refused_late += 1,
+            Err(EditorError::Corrupt(_)) => refused += 1,
+            Err(e) => panic!("{settings}: {e:?}"),
+        }
+        assert_eq!(editor.photos().unwrap().len(), before + usize::from(result.is_ok()), "{settings}");
+        assert_eq!(dir.open_as_after_a_kill().photos().unwrap(), editor.photos().unwrap(), "{settings}");
+        if i == 0 || i == 6 {
+            assert!(result.is_ok(), "an ordinary mask is no reason to refuse: {result:?}");
+        }
+    }
+    assert!(taken >= 2 && refused == 2 && refused_late > 0, "{taken} {refused} {refused_late}");
+    let photos = editor.photos().unwrap();
+    drop(editor);
+    // closing writes the whole library anew
+    assert_eq!(dir.open().photos().unwrap(), photos);
 }
