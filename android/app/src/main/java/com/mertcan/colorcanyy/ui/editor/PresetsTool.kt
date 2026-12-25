@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -150,14 +151,16 @@ fun PresetStrip(
         ) {
             items(names, key = { it }) { ChoiceChip(it.groupTitle, it == open, onSelect = { onOpen(it) }) }
         }
-        IconAction(R.drawable.ic_add, R.string.preset_create, onClick = onCreate)
-        IconAction(R.drawable.ic_file_open, R.string.preset_import, enabled = onImport != null, onClick = { onImport?.invoke() })
+        AddPresets(onCreate, onImport)
     }
     val presets = groups[open].orEmpty()
     if (presets.isEmpty()) {
         Column(Modifier.fillMaxWidth().heightIn(min = side).padding(Spacing.medium)) {
             Note(stringResource(if (open == USER_GROUP) R.string.presets_none else R.string.presets_no_favorites))
-            if (open == USER_GROUP) TextButton(onCreate, Modifier.focusRing()) { Text(stringResource(R.string.preset_create)) }
+            if (open == USER_GROUP) FlowRow {
+                TextButton(onCreate, Modifier.focusRing()) { Text(stringResource(R.string.preset_create)) }
+                TextButton({ onImport?.invoke() }, Modifier.focusRing(), enabled = onImport != null) { Text(stringResource(R.string.preset_import)) }
+            }
         }
         return
     }
@@ -191,6 +194,23 @@ fun PresetStrip(
     }
 }
 
+/** One button for both, or a narrow phone has room for hardly any group. */
+@Composable
+private fun AddPresets(onCreate: () -> Unit, onImport: (() -> Unit)?) = Box {
+    var open by remember { mutableStateOf(false) }
+    IconAction(R.drawable.ic_add, R.string.presets_add, onClick = { open = true })
+    DropdownMenu(open, onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        DropdownMenuItem({ Text(stringResource(R.string.preset_create)) }, onClick = {
+            open = false
+            onCreate()
+        })
+        DropdownMenuItem({ Text(stringResource(R.string.preset_import)) }, enabled = onImport != null, onClick = {
+            open = false
+            onImport?.invoke()
+        })
+    }
+}
+
 private sealed interface PresetPicture {
     class Ready(val bitmap: Bitmap) : PresetPicture
     data object Broken : PresetPicture
@@ -201,8 +221,9 @@ private fun PresetTile(preset: PresetInfo, picture: PresetPicture?, selected: Bo
     val scheme = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
     val overPicture = scheme.background.copy(alpha = 0.8f)
+    // large text gets more room, or words are broken in two
     Column(
-        Modifier.width(side).focusRing()
+        Modifier.width(side * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)).focusRing()
             .combinedClickable(role = Role.RadioButton, onLongClickLabel = stringResource(R.string.preset_options), onLongClick = { menu = true }, onClick = onClick)
             .semantics { this.selected = selected },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -227,12 +248,12 @@ private fun PresetTile(preset: PresetInfo, picture: PresetPicture?, selected: Bo
                     Modifier.align(Alignment.BottomStart).padding(6.dp).background(overPicture, CircleShape).padding(3.dp).size(14.dp), tint = scheme.onSurface,
                 )
             }
-        }
-        DropdownMenu(menu, onDismissRequest = { menu = false }) {
-            for (action in preset.actions) DropdownMenuItem({ Text(stringResource(action.label)) }, onClick = {
-                menu = false
-                onAction(preset, action)
-            })
+            DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = scheme.surfaceContainerHigh) {
+                for (action in preset.actions) DropdownMenuItem({ Text(stringResource(action.label)) }, onClick = {
+                    menu = false
+                    onAction(preset, action)
+                })
+            }
         }
         Text(
             preset.title, color = if (selected) scheme.onSurface else scheme.onSurfaceVariant, textAlign = TextAlign.Center,

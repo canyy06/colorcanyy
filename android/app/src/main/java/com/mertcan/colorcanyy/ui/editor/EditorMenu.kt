@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,7 +32,7 @@ fun EditorMenu(state: EditorState, viewModel: EditorViewModel) {
 
     Box {
         IconAction(R.drawable.ic_more_vert, R.string.menu_more, enabled = photo != null && state.controls.isNotEmpty()) { open = true }
-        DropdownMenu(open, onDismissRequest = { open = false }) {
+        DropdownMenu(open, onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
             @Composable
             fun Item(@StringRes name: Int, enabled: Boolean = true, onClick: () -> Unit) = DropdownMenuItem(
                 text = { Text(stringResource(name)) },

@@ -246,7 +246,9 @@ fun EditorScreen(
                     if (section == Section.Presets) {
                         PresetStrip(
                             presetGroups, presetGroup, state.preset?.presetId, state.version, presetsViewModel.photoId, presetsViewModel.pictures,
-                            presets.added, presetsViewModel::addedShown, onCreate = { savingPreset = true }, onImport = pickPresets.takeUnless { presets.importing }, onOpen = { presetGroup = it }, onApply = viewModel::applyPreset, onPreset,
+                            presets.added, presetsViewModel::addedShown,
+                            onCreate = { savingPreset = true }, onImport = pickPresets.takeUnless { presets.importing },
+                            onOpen = { presetGroup = it }, onApply = viewModel::applyPreset, onAction = onPreset,
                         )
                     }
                     if (section == Section.Crop) CropRatios(state.crop, viewModel, say)
@@ -267,7 +269,8 @@ fun EditorScreen(
                     }
                 },
                 below = {
-                    if (section == Section.Presets) presets.all?.firstOrNull { it.id == state.preset?.presetId }?.let { PresetButtons(it, onPreset) }
+                    // beside it in the strip, so that it is clear which one they are about
+                    if (section == Section.Presets) presetGroups?.get(presetGroup)?.firstOrNull { it.id == state.preset?.presetId }?.let { PresetButtons(it, onPreset) }
                     if (section == Section.Crop) CropButtons(state.crop, viewModel, say, guides, onGuides = { guides = it })
                     if (section == Section.Retouch) RetouchFooter(marksHidden, onHidden = { marksHidden = it })
                     if (section == Section.MaskShape && state.masks.mask != null) MaskActions(state.masks, viewModel, onName = { naming = state.masks.mask?.id }, onAdd = { op, kind -> viewModel.addMaskPart(op, kind, zoom.seen()) })

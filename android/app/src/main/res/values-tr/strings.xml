@@ -370,6 +370,7 @@
     <string name="preset_applied">Preset uygulandı</string>
     <string name="preset_damaged">Bu preset bozuk, kullanılamıyor.</string>
     <string name="preset_options">Preset seçenekleri</string>
+    <string name="presets_add">Preset ekle</string>
     <string name="preset_create">Preset oluştur</string>
     <string name="preset_create_title">Yeni preset</string>
     <string name="preset_name_label">Presetin adı</string>

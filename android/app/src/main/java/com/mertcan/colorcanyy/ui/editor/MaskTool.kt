@@ -187,7 +187,7 @@ private fun KindMenu(onChoose: (MaskKind) -> Unit, button: @Composable (open: ()
     var open by remember { mutableStateOf(false) }
     Box {
         button { open = true }
-        DropdownMenu(open, onDismissRequest = { open = false }) {
+        DropdownMenu(open, onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
             MaskKind.entries.forEach { kind ->
                 DropdownMenuItem(
                     text = { Text(stringResource(kind.title)) },

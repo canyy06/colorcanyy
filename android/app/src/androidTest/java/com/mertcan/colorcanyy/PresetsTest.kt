@@ -218,8 +218,13 @@ class PresetsTest : EditorOnScreen() {
     private fun awaitOwn(what: String, condition: (List<PresetInfo>) -> Boolean) =
         Screen.awaitThat("$what, there are ${own()}") { own().takeIf { condition(it) && presets.state.value.all == engine.presets() } }
 
+    private fun addPresets(how: String) {
+        awaitButton("Add presets").click()
+        awaitButton(how).click()
+    }
+
     private fun save(name: String, group: String? = null) {
-        awaitButton("Create preset").click()
+        addPresets("Create preset")
         type(name)
         if (group != null) type(group, field = 1)
         awaitButton("Save").click()
@@ -257,7 +262,7 @@ class PresetsTest : EditorOnScreen() {
         tile("Elsewhere")
         Screen.awaitThat("its chip") { Screen.lookAgain().let { Screen.find("Holiday")?.control()?.takeIf { it.checked } } }
         // without a name there is nothing to save
-        awaitButton("Create preset").click()
+        addPresets("Create preset")
         awaitButton("Save", enabled = false)
         type("x".repeat(101))
         awaitButton("Save", enabled = false)
@@ -308,7 +313,12 @@ class PresetsTest : EditorOnScreen() {
         assertTrue("the group that was open stays", Screen.find("Sepia Tone") != null)
         Screen.click("Favorites")
         apply("Soft B&W", SOFT)
-        // and by the button below the amount
+        // and by the button below the amount, which is not there beside presets that it is not about
+        chip("My presets").click()
+        Screen.await("Save your current settings as a preset to reuse them.")
+        Screen.lookAgain()
+        assertNull(Screen.find("Remove from favorites"))
+        chip("Favorites").click()
         awaitButton("Remove from favorites").click()
         Screen.await("Long-press a preset to add it to favorites.")
         assertTrue(engine.presets().none { it.favorite })
@@ -335,7 +345,7 @@ class PresetsTest : EditorOnScreen() {
         val filter = IntentFilter(Intent.ACTION_OPEN_DOCUMENT).apply { addDataType("*/*") }
         val monitor = instrumentation.addMonitor(filter, Instrumentation.ActivityResult(Activity.RESULT_OK, picked), true)
         try {
-            awaitButton("Import presets").click()
+            addPresets("Import presets")
             Screen.awaitThat("the list of files") { monitor.hits.takeIf { it > 0 } }
         } finally {
             instrumentation.removeMonitor(monitor)
