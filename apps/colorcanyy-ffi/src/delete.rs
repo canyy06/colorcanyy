@@ -1,11 +1,45 @@
 //! Permanent deletion of library photos and their copies under `Originals`.
 
 use crate::{Editor, EditorError, catch};
+use lightcraft_engine::Session;
 use lightcraft_engine::catalog::{PhotoId, Source};
 use serde_json::json;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::PoisonError;
+
+impl Editor {
+    /// Remove the `waiting` copies of deleted photos, once their records have left the disk; until then they keep waiting.
+    pub(crate) fn remove_deleted(&self, waiting: &mut HashSet<PathBuf>, session: &mut Session) -> Result<(), EditorError> {
+        if waiting.is_empty() {
+            return Ok(());
+        }
+        // The log has a thread of its own: the records leave the disk before their files do, or closing the app now
+        // would bring them back without one.
+        session.persist()?;
+        session.flush_log()?;
+        // Check every remaining catalog record (including trashed and local ones) before removing any file.
+        let still_used: HashSet<PathBuf> = session
+            .catalog
+            .photos()
+            .filter_map(|p| match &p.source {
+                Source::File { path } => std::fs::canonicalize(path).ok(),
+                Source::Demo { .. } => None,
+            })
+            .collect();
+        let originals = std::fs::canonicalize(&self.originals_dir).ok();
+        for canonical in waiting.drain() {
+            if !still_used.contains(&canonical)
+                && std::fs::remove_file(&canonical).is_ok()
+                && let Some(parent) = canonical.parent()
+                && Some(parent) != originals.as_deref()
+            {
+                let _ = std::fs::remove_dir(parent);
+            }
+        }
+        Ok(())
+    }
+}
 
 #[uniffi::export]
 impl Editor {
@@ -15,7 +49,7 @@ impl Editor {
             if photo_ids.is_empty() {
                 return Ok(());
             }
-            let _files = self.files.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut files = self.files.lock().unwrap_or_else(PoisonError::into_inner);
             let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
 
             let mut seen = HashSet::with_capacity(photo_ids.len());
@@ -33,42 +67,15 @@ impl Editor {
                 }
             }
 
-            session.execute("photo.deletePermanently", &json!({ "ids": ids }))?;
-
-            let Ok(originals) = std::fs::canonicalize(&self.originals_dir) else {
-                return Ok(());
-            };
-            let candidates: HashSet<PathBuf> =
-                paths.into_iter().filter_map(|p| std::fs::canonicalize(&p).ok()).filter(|c| *c != originals && c.starts_with(&originals)).collect();
-            if candidates.is_empty() {
-                return Ok(());
+            let deleted = session.execute("photo.deletePermanently", &json!({ "ids": ids })).map_err(EditorError::from);
+            if !matches!(deleted, Ok(_) | Err(EditorError::NotSaved(_))) {
+                return deleted.map(|_| ());
             }
-
-            // Check every remaining catalog record (including trashed and local ones) before removing any file.
-            let still_used: HashSet<PathBuf> = session
-                .catalog
-                .photos()
-                .filter_map(|p| match &p.source {
-                    Source::File { path } => std::fs::canonicalize(path).ok(),
-                    Source::Demo { .. } => None,
-                })
-                .collect();
-
-            // The log has a thread of its own: the records leave the disk before their files do, or closing the app now
-            // would bring them back without one.
-            session.flush_log()?;
-            for canonical in candidates {
-                if still_used.contains(&canonical) {
-                    continue;
-                }
-                if std::fs::remove_file(&canonical).is_ok()
-                    && let Some(parent) = canonical.parent()
-                    && parent != originals.as_path()
-                {
-                    let _ = std::fs::remove_dir(parent);
-                }
+            if let Ok(originals) = std::fs::canonicalize(&self.originals_dir) {
+                files.extend(paths.iter().filter_map(|p| std::fs::canonicalize(p).ok()).filter(|c| *c != originals && c.starts_with(&originals)));
             }
-            Ok(())
+            deleted?;
+            self.remove_deleted(&mut files, &mut session)
         })
     }
 }

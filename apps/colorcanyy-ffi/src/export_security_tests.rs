@@ -270,3 +270,20 @@ fn the_name_follows_the_original_and_small_photos_are_not_enlarged() {
         assert_eq!((header.width, header.height), (32, 24));
     }
 }
+
+#[test]
+fn a_webp_longer_than_the_format_allows_is_refused_before_the_work() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let id = import(&editor, &dir, limits::MAX_WEBP_EDGE as u32 + 100, 8);
+    let stages = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let seen = stages.clone();
+    let listener = Answer(Box::new(move |_| seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < u32::MAX));
+    let result = editor.export_photo(id, settings(ExportFormat::Webp), out_dir(&dir).to_str().unwrap().into(), Box::new(listener));
+    assert!(matches!(result, Err(EditorError::TooLarge(_))), "{result:?}");
+    assert_eq!(stages.load(std::sync::atomic::Ordering::Relaxed), 0);
+
+    let fits = ExportSettings { long_edge: Some(limits::MAX_WEBP_EDGE as u32), ..settings(ExportFormat::Webp) };
+    export(&editor, &dir, id, fits).unwrap();
+    export(&editor, &dir, id, settings(ExportFormat::Png)).unwrap();
+}

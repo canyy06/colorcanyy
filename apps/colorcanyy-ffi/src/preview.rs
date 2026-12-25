@@ -4,9 +4,10 @@ use crate::export::size_only;
 use crate::{Editor, EditorError, catch, check_photo, limits};
 use lightcraft_engine::catalog::PhotoId;
 use lightcraft_engine::export::output_size;
-use lightcraft_engine::pipeline::Rendered;
+use lightcraft_engine::pipeline::{MaskView, Overlay, Rendered};
 use lightcraft_engine::{RenderJob, Session};
 use std::sync::PoisonError;
+use std::sync::atomic::Ordering;
 
 /// RGBA8 pixels, row by row without padding.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -35,6 +36,15 @@ pub struct PreviewRequest {
     /// The photo as it was added, with the crop and the turns it has now.
     #[uniffi(default = false)]
     pub before: bool,
+    /// The mask to show in half-transparent red. One that selects nothing or is gone leaves the photo as it is.
+    #[uniffi(default = None)]
+    pub mask_overlay: Option<u32>,
+}
+
+/// What draws the mask `id` over a render.
+pub(crate) fn overlay(id: Option<u32>) -> Overlay {
+    let id = id.and_then(|id| u16::try_from(id).ok());
+    id.map_or(Overlay::None, |id| Overlay::Mask { id, view: MaskView::Color, color: [255, 0, 0], opacity: 50 })
 }
 
 /// Drop the decoded sources and the previews held in memory.
@@ -47,9 +57,9 @@ pub(crate) fn trim(session: &mut Session) {
 impl Editor {
     /// Build a render job under the session lock, run it without holding the lock, and accept its decoded source.
     pub(crate) fn run_render(&self, build: impl FnOnce(&mut Session) -> Result<Option<RenderJob>, EditorError>) -> Result<Rendered, EditorError> {
-        let job = {
+        let (job, trims) = {
             let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
-            build(&mut session)?
+            (build(&mut session)?, self.trims.load(Ordering::Relaxed))
         };
         let Some(job) = job else {
             return Err(EditorError::Corrupt("could not prepare render".into()));
@@ -61,6 +71,10 @@ impl Editor {
         {
             let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
             session.accept(&result);
+            // Android asked for memory while this ran: it must not fill it again
+            if self.trims.load(Ordering::Relaxed) != trims {
+                trim(&mut session);
+            }
         }
         result.rendered.map_err(EditorError::Corrupt)
     }
@@ -88,6 +102,7 @@ impl Editor {
                     if max_w * h > max_h * w { (at(max_h, w, h), max_h) } else { (max_w, at(max_w, h, w)) }
                 });
                 let job = if request.before { session.render_job(id, max_w, max_h, true, true) } else { session.loupe_job(id, max_w, max_h, true) };
+                let job = job.map(|job| job.with_overlay(overlay(request.mask_overlay)));
                 Ok(job.map(|job| if request.draft { job.draft() } else { job }))
             })?;
             PixelImage::from_rendered(rendered)
@@ -112,6 +127,7 @@ impl Editor {
     pub fn trim_memory(&self) {
         let _ = lightcraft_engine::guard::catch("Editor::trim_memory", || {
             let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+            self.trims.fetch_add(1, Ordering::Relaxed);
             trim(&mut session);
         });
     }

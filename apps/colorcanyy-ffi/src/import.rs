@@ -2,11 +2,14 @@
 
 use crate::{Editor, EditorError, PhotoInfo, catch, limits};
 use lightcraft_codecs::{DecodeOptions, Error, Format};
-use lightcraft_engine::catalog::{PhotoId, Source};
+use lightcraft_engine::catalog::{Op, PhotoId, Source};
+use lightcraft_engine::develop::{Geometry, Upright};
+use lightcraft_engine::media::SourceLevel;
+use lightcraft_engine::pipeline::upright;
 use serde_json::{Value, json};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Component, Path};
-use std::sync::PoisonError;
+use std::sync::{Arc, PoisonError};
 
 /// Outcome of importing one photo.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -18,6 +21,27 @@ pub struct ImportResult {
 fn has_image_extension(path: &Path) -> bool {
     let extension = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
     ["jpg", "jpeg", "png", "webp", "tif", "tiff"].iter().any(|known| extension.eq_ignore_ascii_case(known))
+}
+
+/// Write the file and wait until it is on the disk: its record, written after it, must not outlive it.
+fn write_synced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut file = std::fs::File::create(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    // the folder's entry for it too, where a folder can be opened
+    if let Some(folder) = path.parent().and_then(|p| std::fs::File::open(p).ok()) {
+        let _ = folder.sync_all();
+    }
+    Ok(())
+}
+
+/// Why a raw photo whose pixels cannot be decoded is refused: damaged, or of a kind the engine does not read.
+fn raw_refusal(bytes: &[u8]) -> EditorError {
+    match lightcraft_raw::decode(bytes) {
+        Err(lightcraft_raw::RawError::Unsupported(why)) => EditorError::Unsupported(why),
+        Err(e) => EditorError::Corrupt(e.to_string()),
+        Ok(_) => EditorError::Corrupt("the raw photo cannot be developed".into()),
+    }
 }
 
 fn is_empty_array(report: &Value, key: &str) -> bool {
@@ -39,7 +63,45 @@ fn single_imported_id(report: &Value) -> Option<u64> {
     imported.first()?.as_u64()
 }
 
+/// Whether the settings name an automatic perspective correction without holding it.
+fn upright_is_open(geometry: &Geometry) -> bool {
+    !matches!(geometry.upright, Upright::Off | Upright::Guided) && geometry.upright_transform.is_none()
+}
+
 impl Editor {
+    /// A raw photo edited in another program can name an automatic perspective correction without holding it, and has
+    /// its masks on the photo after the lens correction. A render works both out for itself; stored, they are also what
+    /// [`Editor::to_photo`] and [`Editor::to_screen`] go by, and what the photo's history starts from.
+    fn settle_geometry(&self, id: PhotoId) -> Result<(), EditorError> {
+        let (develop, source, info) = {
+            let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+            let Some(photo) = session.catalog.photo(id).cloned() else { return Ok(()) };
+            let open = upright_is_open(&photo.develop.geometry);
+            if !open && photo.develop.masks.iter().all(|m| m.on_photo) {
+                return Ok(());
+            }
+            let source = open.then(|| session.media.source_ref(&photo, SourceLevel::Preview));
+            (photo.develop.clone(), source, session.source_info(id))
+        };
+        // Decoding takes long: nobody waits for it.
+        let found = match source {
+            Some(source) => {
+                let source = source.load_source().map_err(EditorError::Corrupt)?;
+                upright::resolve(&source.image, &source.info_or(info), &develop).geometry.upright_transform
+            }
+            None => None,
+        };
+        let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some((now, edited)) = session.catalog.photo(id).map(|p| (p.develop.clone(), p.edited.clone())) else { return Ok(()) };
+        let mut drawn = (*now).clone();
+        if upright_is_open(&drawn.geometry) {
+            drawn.geometry.upright_transform = found;
+        }
+        let mut settled = drawn.clone();
+        session.attach_masks(id, &drawn, &mut settled);
+        Ok(session.commit("Import", Op::SetDevelop { id, settings: Arc::new(settled), label: "Import".into(), edited })?)
+    }
+
     fn cleanup_failed_import(&self, dest: &Path, dest_dir: &Path) {
         {
             let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
@@ -65,7 +127,7 @@ impl Editor {
     /// Verify that a file's pixels decode, copy it into the library's `Originals` folder and catalogue it.
     pub fn import_photo(&self, path: String) -> Result<ImportResult, EditorError> {
         catch("Editor::import_photo", || {
-            let _files = self.files.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut files = self.files.lock().unwrap_or_else(PoisonError::into_inner);
             // `Path::file_name` strips trailing slashes, so reject them on the raw string first.
             if path.ends_with('/') || path.ends_with('\\') {
                 return Err(EditorError::InvalidRequest("import path must name a file".into()));
@@ -121,32 +183,54 @@ impl Editor {
                 Err(lightcraft_raw::RawError::Unsupported(_)) => EditorError::Unsupported(why),
                 _ => EditorError::Corrupt(why),
             })?;
-            if let Some(why) = probe.preview_only {
-                return Err(EditorError::Unsupported(why));
+            if probe.preview_only.is_some() {
+                return Err(raw_refusal(&bytes));
             }
 
             check_pixels(probe.width.into(), probe.height.into())?;
 
             let content_hash =
                 probe.content_hash.filter(|h| !h.is_empty()).ok_or_else(|| EditorError::Internal("probe produced no content hash".into()))?;
-            {
-                let session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
-                if let Some(existing) = session.catalog.photos().find(|p| p.in_library() && p.content_hash.as_deref() == Some(content_hash.as_str()))
+            let existing = {
+                let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+                let removed = self.remove_deleted(&mut files, &mut session);
+                let same = session.catalog.photos().find(|p| p.in_library() && p.content_hash.as_deref() == Some(content_hash.as_str()));
+                let same = same.map(|p| (PhotoInfo::from_photo(p), p.source.clone()));
+                // A deleted photo that would still come back at the next start keeps its copy: nothing new is written over it.
+                if same.is_none()
+                    && let Err(e) = removed
                 {
-                    return Ok(ImportResult { photo: PhotoInfo::from_photo(existing), already_in_library: true });
+                    return Err(EditorError::Internal(e.to_string()));
                 }
+                same
+            };
+            if let Some((photo, source)) = existing {
+                // its copy was lost or cut short: this is the same file, so it comes back with its edits
+                if let Source::File { path } = &source
+                    && let copy = Path::new(path)
+                    && copy.parent() == Some(self.originals_dir.join(&content_hash).as_path())
+                    && std::fs::metadata(copy).map_or(true, |m| m.len() != bytes.len() as u64)
+                {
+                    std::fs::create_dir_all(self.originals_dir.join(&content_hash))?;
+                    write_synced(copy, &bytes)?;
+                }
+                return Ok(ImportResult { photo, already_in_library: true });
             }
 
             // Before anything is recorded: undoing a record leaves a moment in which closing the app would keep it.
-            lightcraft_engine::guard::catch("decode", || lightcraft_engine::files::load_bytes(&bytes, 256))
+            let (_, source) = lightcraft_engine::guard::catch("decode", || lightcraft_engine::files::load_bytes(&bytes, 256))
                 .flatten()
                 .map_err(EditorError::Corrupt)?;
+            // The engine shows a raw photo it cannot decode as the small JPEG inside it, and would export that enlarged.
+            if !source.raw && lightcraft_raw::probe(&bytes).is_some() {
+                return Err(raw_refusal(&bytes));
+            }
 
             let dest_dir = self.originals_dir.join(&content_hash);
             let dest = dest_dir.join(name);
             let dest_str = dest.to_str().ok_or_else(|| EditorError::InvalidRequest("non-UTF-8 library path".into()))?.to_owned();
             std::fs::create_dir_all(&dest_dir)?;
-            let write_result = std::fs::write(&dest, &bytes);
+            let write_result = write_synced(&dest, &bytes);
             drop(bytes);
             if let Err(e) = write_result {
                 let _ = std::fs::remove_file(&dest);
@@ -154,8 +238,11 @@ impl Editor {
                 return Err(e.into());
             }
 
+            // The import command reads the whole file while every other call waits for it, unless it is told what is in it.
+            let probed = lightcraft_engine::files::fs_hooks().1(&dest_str);
             let report = {
                 let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+                session.import_probes.extend(probed.map(|info| (dest_str.clone(), info)));
                 let saved_selection = session.selection.clone();
                 let result = session.execute(
                     "library.import",
@@ -169,28 +256,23 @@ impl Editor {
                 session.selection = saved_selection;
                 result
             };
-            let report = match report {
-                Ok(report) => report,
-                Err(e) => {
-                    let err = match EditorError::from(e) {
-                        // it promises a change that stays, and this one is undone
-                        EditorError::NotSaved(why) => EditorError::Internal(why),
-                        other => other,
-                    };
-                    self.cleanup_failed_import(&dest, &dest_dir);
-                    return Err(err);
+            let undone = |e: EditorError| {
+                self.cleanup_failed_import(&dest, &dest_dir);
+                match e {
+                    // it promises a change that stays, and this one is undone
+                    EditorError::NotSaved(why) => EditorError::Internal(why),
+                    other => other,
                 }
             };
+            let report = report.map_err(|e| undone(e.into()))?;
             let Some(photo_id) = single_imported_id(&report) else {
                 self.cleanup_failed_import(&dest, &dest_dir);
                 return Err(EditorError::Internal(format!("unexpected import report: {report}")));
             };
 
             // The first render also corrects a raw photo's as-shot white balance, so it comes before the revision is read.
-            if let Err(e) = self.run_render(|session| Ok(session.thumb_job(PhotoId(photo_id), 256))) {
-                self.cleanup_failed_import(&dest, &dest_dir);
-                return Err(e);
-            }
+            self.run_render(|session| Ok(session.thumb_job(PhotoId(photo_id), 256))).map_err(undone)?;
+            self.settle_geometry(PhotoId(photo_id)).map_err(undone)?;
 
             let photo = {
                 let session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
