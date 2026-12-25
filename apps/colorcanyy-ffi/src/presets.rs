@@ -5,7 +5,7 @@
 
 use crate::export::size_only;
 use crate::import::{read_file, solve_upright, upright_is_open};
-use crate::{Editor, EditorError, PixelImage, catch, check_photo, commands, limits, unsaved};
+use crate::{Editor, EditorError, PixelImage, catch, check_photo, commands, digital, limits, unsaved};
 use lightcraft_engine::catalog::{Op, Photo, PhotoId};
 use lightcraft_engine::cmd::mask_effect_files::is_local_xmp;
 use lightcraft_engine::develop::{DevelopSettings, MaskShape, Preset, Upright};
@@ -80,9 +80,13 @@ fn base(photo: &Photo) -> &Arc<DevelopSettings> {
 
 /// The photo's settings with `preset` in place of the applied one.
 fn compose(photo: &Photo, info: &SourceInfo, preset: &Preset, amount: u32) -> DevelopSettings {
-    let base = base(photo);
+    let mut base = base(photo).clone();
+    // at 0 % a preset changes nothing, an earlier flash included
+    if amount > 0 {
+        base = Arc::new(digital::without_flash(&base));
+    }
     let added = photo.import_look.as_ref().map(|_| photo.import_defaults());
-    let mut next = apply_preset_to_photo(preset, base, added.as_ref(), f64::from(amount) / 100.0, info);
+    let mut next = apply_preset_to_photo(preset, &base, added.as_ref(), f64::from(amount) / 100.0, info);
     // What an automatic perspective worked out holds for one photo and one kind of it: a preset can bring another's.
     if !matches!(next.geometry.upright, Upright::Off | Upright::Guided) {
         next.geometry.upright_transform = base.geometry.upright_transform.filter(|_| base.geometry.upright == next.geometry.upright);

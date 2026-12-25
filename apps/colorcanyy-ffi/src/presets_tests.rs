@@ -90,7 +90,7 @@ fn the_built_in_presets_come_first_and_the_users_after_them() {
     assert!(built_in.iter().all(|p| p.built_in && !p.favorite && !p.name.is_empty()));
     // the app translates these by name
     let groups: BTreeSet<&str> = built_in.iter().map(|p| p.group.as_str()).collect();
-    let known = ["B&W", "Color", "Film", "Food", "Landscape", "Portrait", "Seasons", "Style", "Urban", "Vintage"];
+    let known = ["B&W", "Color", "Digital", "Film", "Food", "Landscape", "Portrait", "Seasons", "Style", "Urban", "Vintage"];
     assert_eq!(groups.into_iter().collect::<Vec<_>>(), known);
 
     let a = import(&editor, &dir, "a.png", 1);
