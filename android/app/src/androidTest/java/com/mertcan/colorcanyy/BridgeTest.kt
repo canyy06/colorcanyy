@@ -14,6 +14,8 @@ import com.mertcan.colorcanyy.engine.ExportStage
 import com.mertcan.colorcanyy.engine.ImagePoint
 import com.mertcan.colorcanyy.engine.PixelImage
 import com.mertcan.colorcanyy.engine.PointSpace
+import com.mertcan.colorcanyy.engine.PresetAmount
+import com.mertcan.colorcanyy.engine.PresetImportResult
 import com.mertcan.colorcanyy.engine.PreviewRequest
 import com.mertcan.colorcanyy.engine.RegionRequest
 import com.mertcan.colorcanyy.engine.engineVersion
@@ -22,6 +24,7 @@ import kotlin.math.abs
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -182,6 +185,64 @@ class BridgeTest {
             assertEquals(2, editor.masks(photo).getJSONObject(0).getJSONArray("components").length())
             editor.execute(photo, "mask.component", """{"id": $mask, "component": 1, "action": "delete"}""")
             assertEquals(1, editor.masks(photo).getJSONObject(0).getJSONArray("components").length())
+        }
+    }
+
+    @Test
+    fun aPresetIsShownAppliedFoundAndTakenBack() {
+        open().use { editor ->
+            val photo = importGray(editor)
+            val (warm, cool) = listOf("lc.warm-glow", "lc.cool-morning").map { id -> editor.presets().single { it.id == id } }
+            assertTrue(warm.builtIn && !warm.favorite)
+            fun shown(preset: PresetAmount?) = listOf(
+                editor.renderPreview(PreviewRequest(photo, 32u, 32u, false, preset = preset)),
+                editor.renderRegion(RegionRequest(photo, 0.0, 0.0, 1.0, 1.0, 32u, 32u, preset = preset)).image,
+            )
+            val strong = PresetAmount(warm.id, 150u)
+            val (plain, warmed) = shown(null) to shown(strong)
+            plain.zip(warmed).forEach { (without, with) -> assertTrue(with.redness(0) > without.redness(0)) }
+            val thumbnail = editor.presetThumbnail(photo, warm.id, 64u)
+            assertNull(editor.appliedPreset(photo))
+
+            editor.applyPreset(photo, cool.id, 100u)
+            editor.applyPreset(photo, warm.id, 150u)
+            assertEquals(strong, editor.appliedPreset(photo))
+            shown(null).zip(warmed).forEach { (now, before) -> assertArrayEquals(before.rgba, now.rgba) }
+            assertArrayEquals(thumbnail.rgba, editor.presetThumbnail(photo, warm.id, 64u).rgba)
+            assertThrows(EditorException.InvalidRequest::class.java) { editor.applyPreset(photo, warm.id, 201u) }
+
+            editor.execute(photo, "history.previous", "{}")
+            assertNull(editor.appliedPreset(photo))
+            shown(null).zip(plain).forEach { (now, before) -> assertArrayEquals(before.rgba, now.rgba) }
+        }
+    }
+
+    @Test
+    fun aPresetFileIsImportedAndItsPresetsRenamedAndDeleted() {
+        val file = File(dir, "picked/looks.lcpreset")
+        file.parentFile!!.mkdirs()
+        file.writeText(
+            """{"format": "lightcraft.preset", "version": 1, "presets": [
+            {"id": "", "name": "Akşam", "group": "Gezi", "settings": {"light": {"exposure": -0.5}}},
+            {"id": "", "name": "Noiseless", "group": "Gezi", "settings": {"enhance": {"denoise": 50}}}]}""",
+        )
+        open().use { editor ->
+            val before = editor.presets()
+            val result = editor.importPresets(file.path)
+            val (evening, incomplete) = result.imported
+            assertEquals(listOf("Akşam", "Noiseless"), result.imported.map { it.name })
+            assertEquals(listOf(incomplete.id), result.incomplete)
+            assertEquals(PresetImportResult(emptyList(), 2u, emptyList()), editor.importPresets(file.path))
+
+            editor.execute(null, "preset.favorite", """{"id": "${evening.id}", "favorite": true}""")
+            editor.execute(null, "preset.rename", """{"id": "${evening.id}", "name": " Gece "}""")
+            editor.execute(null, "preset.delete", """{"id": "${incomplete.id}"}""")
+            assertEquals(before + evening.copy(name = "Gece", favorite = true), editor.presets())
+
+            file.writeText("{")
+            assertThrows(EditorException.Corrupt::class.java) { editor.importPresets(file.path) }
+            val zip = File(dir, "picked/looks.zip").apply { writeText("PK") }
+            assertThrows(EditorException.Unsupported::class.java) { editor.importPresets(zip.path) }
         }
     }
 

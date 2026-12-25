@@ -12,6 +12,7 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | NDK | 28.2.13676358, iki bilgisayarda da bu sürüm kurulu olmalı (Enes: kurulu, Mert: kurulu). Gradle'da `ndkVersion` ile sabit |
 | Faz 2 köprüsü (Enes) | Sözleşme Bölüm 6'da (Mert onayladı, 2026-12-22). Kod yazıldı ve telefonda denendi (2026-12-23), ölçümler 6.8'de. RAW ve 4 GB cihaz ölçülmedi; dışa aktarma ve paylaşma arayüzü Mert'te |
 | Faz 6 köprüsü (Enes) | Kırmızı maske katmanı, `toPhoto` ve `toScreen`, `mask.rename`, `mask.component`; sözleşmesi 6.2 "Maskeler" (Mert onayladı, 2026-12-24) |
+| Faz 5 köprüsü (Enes) | Preset listesi, küçük resim, Miktar ile uygulama, kendi preseti, dosyadan içe aktarma; sözleşmesi 6.2 "Presetler" (Mert taslağı onayladı, 2026-12-24). Kod yazıldı ve telefonda denendi (S24 FE, 2026-12-25) |
 | Faz 2 arayüzü (Mert) | Birinci parça `mert/faz2-kutuphane` dalında: gezinme, Photo Picker ile ekleme, ızgara, silme, tam ekran fotoğraf. İkinci parça `mert/faz2-disa-aktar` dalında: dışa aktarma sayfası, galeriye kaydetme, paylaşma. İkisi de sahte motorla yazıldı; `mert/faz2-kopru` dalında sahte motor silindi, uygulama gerçek köprüyle çalışıyor. Emülatörde Android 9 ve 15'te test edildi; Android 8, gerçek telefon ve RAW dosyalar henüz denenmedi |
 | Faz 3 arayüzü (Mert) | Birinci parça `mert/faz3-ayarlar` dalında (2026-12-24, push edildi): ortak slider, araç paneli ve sekmeler, Işık, Canlılık, Doygunluk, Efektler ve Detay slider'ları gerçek motorla. İkinci parça `mert/faz3-renk` dalında: parametrik Eğri, Karıştırıcı, Derecelendirme ve Parlaklık. Üçüncü parça `mert/faz3-menu` dalında: ⋮ menüsü (ayarları kopyala ve yapıştır, geçmiş, tümünü sıfırla, favori). Faz 8'in bir kısmı `mert/faz8-ayarlar` dalında: Ayarlar ekranı (tema, vurgu rengi, dinamik renk, panel yüksekliği, titreşim, dışa aktarma varsayılanları, Hakkında). Dil seçimi ve lisanslar ekranı yeni kütüphane kararı bekliyor. Dördüncü parça `mert/faz3-kalan` dalında: slider'lar `controls()`'tan okunuyor; beyaz dengesi ve damlalık, geri al ve yinele, önce/sonra, siyah-beyaz ve gri tonu karıştırıcısı, `renderRegion` ile yakınlaştırma. Nokta eğrisi henüz yok |
 | Faz 4 arayüzü (Mert) | Yerel `mert/faz4-kirpma` dalında (2026-12-24): serbest ve oranlı kırpma, düzleştirme, döndürme, çevirme, sıfırlama. Gerçek telefonda denenmedi |
@@ -112,7 +113,7 @@ Her işlem `Session::execute(id, params)` ile çalışan bir komuttur. Önizleme
 | Efekt | `effects.texture`, `effects.clarity`, `effects.dehaze`, `vignette.*`, `grain.*` |
 | Detay | `detail.sharpenAmount`, `detail.sharpenRadius`, `detail.sharpenDetail`, `detail.sharpenMasking`, `detail.nrLuminance`, `detail.nrDetail`, `detail.nrContrast`, `detail.nrColor`, `detail.nrColorDetail`, `detail.nrColorSmoothness` |
 | Kırpma | `crop.set`, `crop.straighten`, `crop.aspect`, `crop.autoStraighten`, `crop.reset`, `photo.rotateLeft`, `photo.rotateRight`, `photo.flipHorizontal`, `photo.flipVertical` |
-| Presetler | `preset.apply` (amount 0–200), `preset.create`, `preset.favorite`, `preset.import`; küçük resim için `preset_composed` ve `variant_job` |
+| Presetler | `preset.create`, `preset.favorite`, `preset.rename`, `preset.delete`; küçük resim için `variant_job`. `preset.apply` ve `preset.import` köprüde kapalı, yerlerine 6.2 "Presetler" |
 | Maskeler | `mask.add`, `mask.addComponent` (add, subtract, intersect), `mask.brushStroke`, `mask.adjust`, `mask.update`, `mask.delete` |
 | Rötuş | `spot.add` (remove, heal, clone, fill), `spot.update`, `spot.refreshSource`, `spot.delete`, `redeye.add`, `redeye.delete` |
 | Kütüphane | `album.create`, `album.addPhotos`, `album.removePhotos`, `photo.flag`, `library.filter`, `library.sort` |
@@ -165,6 +166,13 @@ interface EditorInterface {
     /** Null where the point has no place on the shown photo. */
     fun toScreen(photoId: ULong, points: List<ImagePoint>, space: PointSpace): List<ImagePoint?>
 
+    fun presets(): List<PresetInfo>
+    fun presetThumbnail(photoId: ULong, presetId: String, longEdge: UInt): PixelImage
+    fun applyPreset(photoId: ULong, presetId: String, amount: UInt)
+    /** Null when the photo's last change was not a preset. */
+    fun appliedPreset(photoId: ULong): PresetAmount?
+    fun importPresets(path: String): PresetImportResult
+
     fun execute(photoId: ULong?, command: String, paramsJson: String): String
 }
 
@@ -186,7 +194,12 @@ data class PhotoInfo(
     var outputHeight: UInt = 0u,
 )
 
-data class ImportResult(var photo: PhotoInfo, var alreadyInLibrary: Boolean)
+data class ImportResult(
+    var photo: PhotoInfo,
+    var alreadyInLibrary: Boolean,
+    /** The file came with too many spots and masks: the photo was added without any of them. */
+    var spotsAndMasksLeftOut: Boolean = false,
+)
 
 data class PreviewRequest(
     var photoId: ULong,
@@ -195,6 +208,8 @@ data class PreviewRequest(
     var before: Boolean = false,
     /** The mask to show in half-transparent red. */
     var maskOverlay: UInt? = null,
+    /** A preset to show the photo with, without changing it. */
+    var preset: PresetAmount? = null,
 )
 
 /** The edges go from 0 to 1 across the photo as shown, cropped and turned. */
@@ -205,6 +220,7 @@ data class RegionRequest(
     var before: Boolean = false,
     var draft: Boolean = false,
     var maskOverlay: UInt? = null,
+    var preset: PresetAmount? = null,
 )
 
 /** The edges the image really has: the ones asked for, moved to whole pixels. */
@@ -232,6 +248,18 @@ enum class PointSpace {
     MASK,      // mask.* and develop.wbPick
     RETOUCH,   // spot.* and redeye.*
 }
+
+data class PresetInfo(var id: String, var name: String, var group: String, var favorite: Boolean, var builtIn: Boolean)
+
+/** The amount is in percent, 0 to 200. */
+data class PresetAmount(var presetId: String, var amount: UInt)
+
+data class PresetImportResult(
+    var imported: List<PresetInfo>,
+    var alreadyThere: UInt,
+    /** Ids of imported presets that also set something the app cannot do. */
+    var incomplete: List<String>,
+)
 
 data class PixelImage(var width: UInt, var height: UInt, var rgba: ByteArray)
 
@@ -292,6 +320,24 @@ sealed class EditorException(message: String) : Exception(message) {
   başlığından okunur. Piksel verisi bozuk RAW, içindeki küçük JPEG ile açılmaz, `Corrupt` verir. Sınırın değeri düşük bellekli emülatörde ölçülerek seçilecek.
 - Şimdiki sınırlar (geçici, `limits.rs`): dosya en çok RAM/16 (en fazla 512 MiB). Piksel sayısı en çok RAM/5 ÷ biçimin bayt/pikseli
   (6.9'daki tablo) ve en fazla 150 milyon. RAW'da kırpılmış boyuta değil, sensörün tamamına bakılır.
+- Başka bir programda düzenlenmiş RAW, ayarlarını dosyanın içinde getirir ve köprü onları alır. Sınırlardan biri aşılırsa fotoğraf **hiçbir lekesi
+  ve maskesi olmadan** eklenir, öbür ayarları kalır ve `spotsAndMasksLeftOut = true` döner; arayüz bunu kullanıcıya söyler (alanı Mert onayladı).
+  Atılanlar geçmişte de yoktur, özgün dosya değişmez. Uygulama tam o sırada kapansa da ağır hâli kütüphanede kalmaz. Fotoğraf zaten
+  kütüphanedeyse alan `false` gelir.
+- Fotoğrafın sınırları (geçici, `limits.rs`): toplam 200 leke ve maske bileşeni (presetteki gibi; lekelerin noktaları da sayıldığı için tek noktalı
+  en çok 197 leke) ve bundan ayrı olarak maskelerde 20.000 fırça noktası. Presette ise maske noktaları 200'ün içinde sayılır. Neden: motor
+  bunları her önizlemede yeniden çiziyor. S24 FE'de, 24 MP DNG ile 1080×1620 önizleme:
+
+  | Dosyadaki | Ekleme | Önizleme |
+  |---|---|---|
+  | düzenlemesiz | 0,6-0,8 sn | 0,3 sn |
+  | 200 leke (boy 0,01) | 1,1 sn | 4,7-5,1 sn |
+  | 20.000 fırça noktası (boy 0,03) | 1,3 sn | 4,5 sn |
+  | 120 leke, 12 maskede 10.800 nokta | 1,1-1,3 sn | 4,1-5,6 sn |
+
+  Süre boyla hızla artar: 100 leke 0,03 boyda 11 saniye, 2000 fırça noktası 0,1 boyda 5 saniye. Sınırlar boya bakmaz.
+- Dosyanın içindeki ayarlar kaydedilemeyecek kadar büyük sayılar taşıyorsa `importPhoto` `Corrupt` verir ve fotoğraf eklenmez: böyle tek bir
+  kayıt bütün kütüphanenin açılmasını engellerdi.
 - Çoklu seçimde Kotlin dosyaları tek tek verir; ilerleme çubuğu ve hata listesi böylece Kotlin'de kalır.
 - Dosya kütüphanenin kilidi dışında okunur: büyük bir fotoğraf eklenirken `photos()` ve diğer çağrılar onu beklemez.
 - Kayıt diske yazılamazsa fotoğraf eklenmez ve `Internal` döner; `importPhoto` hiçbir zaman `NotSaved` vermez.
@@ -400,6 +446,48 @@ sealed class EditorException(message: String) : Exception(message) {
   bileşeni hep "ekle" sayar: sıradaki "çıkar" ya da "kesiştir" ise arayüz ilk bileşenin Sil düğmesini pasif yapar (Mert, 2026-12-24).
 - Silinen son maskenin kimliği yeni maskeye verilebilir; maske resimleri yalnızca kimlikle önbelleklenmez, `revision` da eklenir.
 
+**Presetler (Faz 5)**
+
+- `presets()` önce 41 hazır preseti verir (10 grup: `B&W`, `Color`, `Film`, `Food`, `Landscape`, `Portrait`, `Seasons`, `Style`, `Urban`, `Vintage`),
+  sonra kullanıcınınkileri. Hazır ad ve gruplar İngilizcedir, çevirisini Kotlin yapar. Bir grubun presetleri art arda gelmeyebilir:
+  `groupBy { it.group }`.
+- `presetThumbnail` preseti %100 miktarla çizer; uzun kenar en çok 512 px, `0` `InvalidRequest` verir. Fotoğrafı değiştirmez, diğer çağrılar onu
+  beklemez. Resim **uygulanmış presetten önceki** ayarlarla çizilir (uygulanmış preset yoksa şimdikilerle), yani preset uygulamak ya da Miktar'ı
+  değiştirmek şeridi değiştirmez. `revision` bu resimler için yeterli bir anahtar değildir: ayarlar aynı, presetten önceki hâl farklı olabilir
+  (ör. presetten sonra pozlama değiştirilip elle eski değerine getirilirse). Fotoğrafı değiştiren her çağrıdan sonra resimler yeniden istenir,
+  yenisi gelene kadar eskisi durur; aynı kalanlar önbellekten gelir.
+- **Miktar:** sürüklerken `renderPreview(preset = PresetAmount(id, amount), draft = true)`, parmak kalkınca bir kez `applyPreset`. `preset`
+  fotoğrafı değiştirmeden, `applyPreset`ten sonra görünecek hâli verir; `renderRegion`da da çalışır. `before = true` iken etkisizdir.
+- `applyPreset` hep presetten önceki ayarların üstüne uygular, başka bir preset öncekinin yerine geçer. Dokunma ve ardından gelen Miktar
+  değişiklikleri geçmişte tek adımdır, geri al presetten öncesine döner. Uygulanmış preset aynı miktarla yeniden uygulanınca hiçbir şey değişmez.
+  Süren bir sürükleme önce biter ve kendi adımı olur. 200'den büyük miktar, bilinmeyen fotoğraf ya da preset `InvalidRequest`.
+- `appliedPreset`: fotoğrafın şimdiki adımı bir presetse onu ve miktarını verir; uygulama yeniden açılmış ya da presetin adı değişmiş olsa da.
+  Presetten sonra başka bir ayar değiştiyse ya da preset silindiyse `null` (silinenle aynı ayarları taşıyan başka bir preset varsa
+  onu verir). Ayar değiştiyse sonraki preset şimdiki ayarların üstüne uygulanır. Ayrıca saklanmaz, geçmişten
+  bulunur. Adı da etkisi de aynı olan iki presetten listedeki ilkini verir.
+- Presetin `history.list` içindeki adı `Preset: <ad> <miktar>%` biçimindedir.
+- `preset.create` (`{"name": "…", "group": "…", "groups": ["light", "color"]}` → `{"id": "…"}`) fotoğrafın şimdiki ayarlarını kaydeder. `group`
+  verilmezse `User Presets`. `groups` verilmezse kırpma, maske, rötuş, kırmızı göz ve mercek bulanıklığı dışındaki her şey; adlar `develop.copy`deki gibi.
+- `preset.rename` (`{"id": "…", "name": "…"}`), `preset.delete` (`{"id": "…"}`), `preset.favorite` (`{"id": "…", "favorite": true}`). Hazır presetin
+  adı değiştirilemez, kendisi silinemez (`InvalidRequest`), ama favoriye eklenebilir. Ad ve grup kuralı maskedeki gibi: baştaki ve sondaki boşluk
+  atılır; boş ya da 100 karakterden uzunu `InvalidRequest`. Aynı ad iki kez kullanılabilir.
+- Preset silmek, uygulandığı fotoğrafları değiştirmez. Silinen presetin kimliği yeni bir presete verilebilir: silince ekrandaki resmi de bırakılır.
+- `importPresets`, `importPhoto` gibi çalışır: Kotlin dosyayı önbelleğe kopyalar, yolunu verir ve **her sonuçta** siler. Her çağrı tek dosya alır,
+  yalnızca `.lcpreset` ve `.xmp`. Preset dosyadaki adını ve grubunu alır; yoksa dosyanın adını ve `Imported Presets` grubunu.
+- Listede zaten olan preset yeniden eklenmez, `alreadyThere` sayar. `incomplete`, eklenen ama uygulamada olmayan bir şey de isteyen presetlerdir:
+  tanınmayan ayar, model gerektiren maske ya da gürültü azaltma, uygulamada olmayan renk profili, fotoğrafta ölçülmesi gereken otomatik beyaz
+  dengesi. Gerisi çalışır, arayüz bunu söyler.
+- Başka uzantı, klasör ve fırça ayarı taşıyan XMP `Unsupported`; okunamayan ya da içinde preset olmayan dosya `Corrupt`; sınırı aşan `TooLarge`;
+  olmayan dosya `InvalidRequest`. Dosyadaki bir preset bile bozuksa hiçbiri eklenmez. Kaydedilemeyecek kadar büyük sayılar taşıyan bir preset
+  bazen ancak uygulanırken anlaşılır: o zaman `applyPreset` `Corrupt` verir ve fotoğraf değişmez.
+- Şimdiki sınırlar (geçici, `limits.rs`): dosya 4 MiB, dosyada 1000 preset, bir presette toplam 200 leke ve maske bileşeni (boyanmış çizgilerin 50
+  noktası bir tane sayılır). Motor bunları tek tek çizer: sınırın hemen altındaki en ağır presetin küçük resmi bilgisayarda 6-16 saniye sürdü. Uzun adlar
+  100 karaktere kısaltılır.
+- Otomatik perspektif taşıyan preset başka bir fotoğrafın düzeltmesini getirmez: `applyPreset` onu bu fotoğrafta hesaplar. Bunun için fotoğrafı
+  çözebilir ve uzun sürebilir; diğer çağrılar beklemez.
+- Bilinen sınır: kırpma grubuyla kaydedilmiş bir preset fotoğrafı döndürüyorsa, fotoğrafta zaten olan maske ve lekeler küçük resimde ve
+  `preset`li önizlemede döndürülmeden görünür. Preset uygulanınca doğru yerdedirler.
+
 **Komutlar (`execute`)**
 
 - Yalnızca izin listesindeki komutlar çalışır, gerisi `InvalidRequest` verir. İndirme komutlarına köprüden ulaşılamaz; listeyi bir Rust
@@ -407,14 +495,17 @@ sealed class EditorException(message: String) : Exception(message) {
 - Düzenleme komutları motorda **etkin** fotoğrafta çalışır. Kotlin seçim yapmaz, `photoId` verir; köprü gerekirse o fotoğrafı seçer.
   `library.select` bu yüzden izin listesine girmez. Köprü yalnızca etkin fotoğraf değişecekse seçim yapar: `library.select` açık slider
   hareketini bitirdiği için her çağrıda seçmek sürüklemeyi bölerdi.
-- `NotSaved`, komutun çalıştığını ama diske yazılamadığını söyler; değişiklik bellekte bekler ve sonraki komutta yeniden denenir. Yazılamayan preset için de böyledir. Yazılamayan,
-  fotoğraf değişirken biten slider hareketi olsa da istenen komut yine çalışır. Yanıtı gereken bir okuma komutu yeniden çağrılabilir.
+- `NotSaved`, komutun çalıştığını ama diske yazılamadığını söyler; değişiklik bellekte bekler ve sonraki komutta yeniden denenir. Yazılamayan
+  preset için de böyledir; `applyPreset` ve `importPresets` de bu kurala uyar. Yazılamayan, fotoğraf değişirken biten slider hareketi olsa da
+  istenen komut yine çalışır. Yanıtı gereken bir okuma komutu yeniden çağrılabilir.
 - `develop.paste` yalnızca ayarı değişecek fotoğraflara uygulanır; hiçbiri değişmeyecekse geçmişe adım eklenmez ve `{"changed": 0}` döner.
 - Etkin fotoğraf isteyen bir komut `photoId = null` ile çağrılırsa `InvalidRequest`. `album.create` gibi komutlarda `null` verilir.
 - `id` parametresi yalnızca albüm, preset ve maske komutlarında verilebilir (fotoğraf `photoId` ile adlandırılır). `photoId` ile `ids`
   birlikte verilmez; `album.create` `addSelected` almaz. `object` ve `prompt` türü maskeler `Unsupported` verir.
 - `library.import` izin listesinde yoktur; içe aktarmanın tek yolu `importPhoto` olur. Komut `execute` ile açık kalsaydı, kayıt Kotlin'in
   sileceği önbellek dosyasını gösterebilir ya da dosya başka bir klasöre taşınabilirdi.
+- `preset.apply` izin listesinde yoktur: uygulanmış bir presete başka miktar vermek hiçbir şeyi değiştirmiyor, geçmişe yine de adım ekliyordu.
+  Yerine `applyPreset` var. `preset.import` da yoktur, tek yol `importPresets`.
 - `edit.undo` ve `edit.redo` izin listesinde yoktur (6.3).
 
 ### 6.3 Geri alma
@@ -427,7 +518,7 @@ silinen fotoğraf geri gelmez, uygulama yeniden açılınca da çalışır. Dü�
 uzunluğundan bulunur.
 
 - Favori ve albüm değişiklikleri bu geçmişe girmez, yani geri al düğmesi onları geri almaz.
-- Testle doğrulandı (`history_tests.rs`): geri al yalnızca adı verilen fotoğrafı etkiler; sürükleme, preset, kırpma, döndürme, maske ve rötuş
+- Testle doğrulandı (`history_tests.rs`, preset için `presets_tests.rs`): geri al yalnızca adı verilen fotoğrafı etkiler; sürükleme, preset, kırpma, döndürme, maske ve rötuş
   birer adımdır. Geri alınacak ya da yinelenecek adım yoksa komut hiçbir şey yapmaz, hata da vermez. Süren bir sürükleme önce biter, yani
   geri alınan adım o olur.
 
@@ -439,7 +530,7 @@ Komutların hepsi motorda var; yazıldıkları fazda izin listesine girer.
 |---|---|
 | 3 | Eklendi: `controls()`, `PreviewRequest.before`, `renderRegion`, `PhotoInfo.outputWidth` ve `outputHeight`, `develop.get`, `history.previous`, `history.next` |
 | 4 | `PreviewRequest.applyCrop`, `crop.rotateAspect` |
-| 5 | Preset listesi ve küçük resmi, `preset.import` (Faz 2 köprüsünde kapalı), `preset.rename`, `preset.delete` |
+| 5 | Eklendi: `presets`, `presetThumbnail`, `applyPreset`, `appliedPreset`, `importPresets`, `PreviewRequest.preset`, `RegionRequest.preset`, `preset.rename`, `preset.delete` (6.2 "Presetler") |
 | 6 | Eklendi: `maskOverlay`, `toPhoto`, `toScreen`, `mask.rename`, `mask.component` (6.2 "Maskeler") |
 | 7 | `albums.list` (ad, kapak, sayı), `catalog.query` (albümün fotoğrafları, favoriler, son düzenlenenler), `album.rename`, `album.delete` |
 
