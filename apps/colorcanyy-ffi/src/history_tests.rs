@@ -8,25 +8,25 @@ use lightcraft_engine::develop::DevelopSettings;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-fn exec(editor: &Editor, photo: Option<u64>, command: &str, params: Value) -> Result<Value, EditorError> {
+pub(crate) fn exec(editor: &Editor, photo: Option<u64>, command: &str, params: Value) -> Result<Value, EditorError> {
     editor.execute(photo, command.into(), params.to_string()).map(|answer| serde_json::from_str(&answer).unwrap())
 }
 
-fn run(editor: &Editor, photo: u64, command: &str, params: Value) -> Value {
+pub(crate) fn run(editor: &Editor, photo: u64, command: &str, params: Value) -> Value {
     exec(editor, Some(photo), command, params).unwrap()
 }
 
-fn set(editor: &Editor, photo: u64, control: &str, value: f64) {
+pub(crate) fn set(editor: &Editor, photo: u64, control: &str, value: f64) {
     run(editor, photo, "develop.set", json!({"control": control, "value": value}));
 }
 
 /// The labels and the cursor.
-fn history(editor: &Editor, photo: u64) -> (Value, Value) {
+pub(crate) fn history(editor: &Editor, photo: u64) -> (Value, Value) {
     let list = run(editor, photo, "history.list", json!({}));
     (list["history"].clone(), list["cursor"].clone())
 }
 
-fn develop(editor: &Editor, photo: u64) -> Arc<DevelopSettings> {
+pub(crate) fn develop(editor: &Editor, photo: u64) -> Arc<DevelopSettings> {
     editor.session.lock().unwrap().catalog.photo(PhotoId(photo)).unwrap().develop.clone()
 }
 
@@ -172,11 +172,7 @@ fn every_kind_of_edit_is_one_step_and_goes_back_whole() {
     let dir = Scratch::new();
     let editor = dir.open();
     let a = import(&editor, &dir, "a.png", 1);
-    let preset = {
-        let session = editor.session.lock().unwrap();
-        session.presets.iter().next().unwrap().id.clone()
-    };
-    let edits: [(&str, &[(&str, Value)]); 6] = [
+    let edits: [(&str, &[(&str, Value)]); 5] = [
         (
             "drag",
             &[
@@ -186,7 +182,6 @@ fn every_kind_of_edit_is_one_step_and_goes_back_whole() {
                 ("develop.endInteraction", json!({})),
             ],
         ),
-        ("preset", &[("preset.apply", json!({"id": preset}))]),
         ("crop", &[("crop.set", json!({"rect": [0.0, 0.0, 0.5, 0.5]}))]),
         ("rotation", &[("photo.rotateRight", json!({}))]),
         ("mask", &[("mask.add", json!({"kind": "linear"}))]),

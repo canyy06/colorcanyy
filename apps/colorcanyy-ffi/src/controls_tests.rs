@@ -20,7 +20,10 @@ fn control(editor: &Editor, photo: u64, id: &str) -> ControlInfo {
 }
 
 fn pixels(editor: &Editor, photo_id: u64) -> Vec<u8> {
-    editor.render_preview(PreviewRequest { photo_id, max_width: 64, max_height: 64, draft: false, before: false }).unwrap().rgba
+    editor
+        .render_preview(PreviewRequest { photo_id, max_width: 64, max_height: 64, draft: false, before: false, mask_overlay: None, preset: None })
+        .unwrap()
+        .rgba
 }
 
 /// A raw photo whose camera read this as neutral.
