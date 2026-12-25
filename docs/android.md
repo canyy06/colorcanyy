@@ -20,6 +20,7 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | Faz 6 arayüzü (Mert) | `mert/faz6-rotus` dalında (2026-12-24): Leke sil, İyileştir, Klonla ve Kırmızı göz; dokunma ve boyama, kaynağı sürükleme, yeni kaynak. Üstündeki `mert/faz6-maske` dalında: fırça, doğrusal ve radyal gradyan, Gökyüzü, Konu, Ekle / Çıkar / Kesiştir, maskeye özel ayarlar; telefonda denendi. Onun üstündeki yerel `mert/faz6-kopru-baglama` dalında (2026-12-25), bu köprüyle: "Maskeyi göster", yeniden adlandırma, tek şekil silme, lens düzeltmeli fotoğrafta doğru yer (`toPhoto` / `toScreen`). Bu son dal gerçek telefonda denenmedi |
 | Faz 7 arayüzü (Mert) | Yerel `mert/faz7-kutuphane` dalında (2026-12-24): favoriler (`photo.flag`), favori ve düzenlendi rozetleri, Tümü/Favoriler çipleri, boş favori ekranı, seçimde Favori ve Ayarları yapıştır. Albümler ve Son düzenlenenler köprüyü bekliyor (6.4) ve görünmüyor |
 | Faz 9: lisanslar ekranı (Mert) | Yerel `mert/faz9-lisanslar` dalında (2026-12-25), `mert/faz5-presetler`'in üstünde: Ayarlar'dan açılan Lisanslar ve Lisans metni ekranları. Listelerin nasıl üretildiği ve lisans taraması Bölüm 8'de. Mert'in telefonunda elle denendi (2026-12-25) |
+| Faz 9: gizlilik politikası (Mert) | Aynı dalda (2026-12-25): iki dilde metin, Ayarlar'da bağlantısı ve yeni gizlilik notu. Kuralı Bölüm 8'de. Bağlantılar dal `android`'e birleşince açılır |
 
 **Enes'in bilgisayarı:** Rust 1.100.1, Android hedefleri, NDK 28.2.13676358, `cargo-ndk`, `cargo-deny` ve `cargo-about` kurulu; `ANDROID_HOME` ve `ANDROID_NDK_HOME` ayarlı.
 SDK platformu `android-37.1`, build-tools 37.0.0 ve `platform-tools` 37.0.4 de kurulu. Gradle, Eclipse Temurin JDK 21 ile komut satırından
@@ -708,6 +709,15 @@ geçerlidir (ör. CIE renk eşleme fonksiyonları, CC-BY-4.0) ve metni LightCraf
   `./gradlew --write-verification-metadata sha256 :app:prepareLibraryDefinitionsRelease`.
 - Eklenti yalnızca Gradle'ın eklenti deposunda var. `settings.gradle.kts` o depoyu yalnızca bu eklentiye açar. Dosyaya eklenen 141
   sağlama toplamının hepsi resmi depolardan ayrıca indirilip karşılaştırıldı.
+
+### Gizlilik politikası (2026-12-25)
+
+Metin iki dilde: `docs/gizlilik-politikasi.md` ve `docs/privacy-policy.md`. Uygulama, Ayarlar'daki "Gizlilik politikası" satırından
+GitHub'daki `android` dalında duran metni açar; bu yüzden dosyaların adı ve yeri değişmez.
+
+**Kural:** Yeni bir özellik yeni bir bilgi kullanır ya da saklarsa, veya izin isterse, iki dildeki politika da **aynı PR'da** güncellenir
+(üstteki tarih dahil). Bu, köprüdeki ve motordaki değişiklikler için de geçerlidir: dışa aktarılan dosyaya yazılan bilgiler, silinen
+fotoğraftan kalan kayıtlar, geçici dosyalar.
 
 ## 9. Yapılmayan denetimler
 

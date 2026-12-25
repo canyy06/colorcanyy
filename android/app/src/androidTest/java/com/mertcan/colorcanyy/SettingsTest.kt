@@ -19,6 +19,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.core.content.edit
@@ -43,6 +45,7 @@ import com.mertcan.colorcanyy.ui.theme.Accent
 import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
 import com.mertcan.colorcanyy.ui.theme.colorScheme
 import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -111,16 +114,27 @@ class SettingsTest {
     private lateinit var store: SettingsStore
     private lateinit var scheme: ColorScheme
 
-    private fun open() {
+    /** In this [language], or in the one of the tests. */
+    private fun open(language: String? = null, onLink: (String) -> Unit = { throw IllegalArgumentException(it) }) {
         store = SettingsStore(preferences)
-        val noBrowser = object : UriHandler {
-            override fun openUri(uri: String) = throw IllegalArgumentException(uri)
+        val browser = object : UriHandler {
+            override fun openUri(uri: String) = onLink(uri)
         }
+        var title = ""
         scenario = ActivityScenario.launch(MainActivity::class.java)
         scenario!!.onActivity { activity ->
+            val shown = if (language == null) activity else activity.createConfigurationContext(
+                Configuration(activity.resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) },
+            )
+            title = shown.getString(R.string.theme)
             activity.setContent {
                 val settings by store.state.collectAsState()
-                CompositionLocalProvider(LocalSettings provides settings, LocalUriHandler provides noBrowser) {
+                CompositionLocalProvider(
+                    LocalSettings provides settings,
+                    LocalUriHandler provides browser,
+                    LocalContext provides shown,
+                    LocalResources provides shown.resources,
+                ) {
                     ColorCanyyTheme {
                         scheme = MaterialTheme.colorScheme
                         SettingsScreen(store, onLicenses = {}, onBack = {})
@@ -128,7 +142,7 @@ class SettingsTest {
                 }
             }
         }
-        Screen.await(text(R.string.theme))
+        Screen.await(title)
     }
 
     private fun text(id: Int) = context.getString(id)
@@ -182,6 +196,19 @@ class SettingsTest {
         open()
         choose(text(R.string.source_code))
         Screen.await(text(R.string.error_no_browser))
+    }
+
+    /** Not to the policy in the other language. */
+    @Test
+    fun thePrivacyPolicyIsInTheLanguageOfTheApp() {
+        for ((language, name, file) in listOf(Triple("en", "Privacy policy", "privacy-policy.md"), Triple("tr", "Gizlilik politikası", "gizlilik-politikasi.md"))) {
+            var opened: String? = null
+            open(language) { opened = it }
+            choose(name)
+            Screen.awaitThat("the policy in $language") { opened }
+            assertEquals("https://github.com/canyy06/colorcanyy/blob/android/docs/$file", opened)
+            scenario?.close()
+        }
     }
 
     /** What scrolls away goes under the title. */

@@ -168,6 +168,7 @@ private fun About(snackbars: SnackbarHostState, onLicenses: () -> Unit) {
     Text(stringResource(R.string.settings_version, version))
     engine?.let { Text(stringResource(R.string.settings_engine_version, it)) }
     Note(stringResource(R.string.settings_based_on))
+    Link(R.string.privacy_policy, stringResource(R.string.privacy_policy_address), snackbars)
     ActionRow(onClick = onLicenses) { Text(stringResource(R.string.settings_licenses), color = MaterialTheme.colorScheme.primary) }
     Link(R.string.source_code, SOURCE_CODE, snackbars)
     Link(R.string.source_code_lightcraft, LIGHTCRAFT, snackbars)

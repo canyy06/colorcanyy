@@ -263,7 +263,10 @@
     <string name="settings_export_note">The export page starts with these.</string>
     <string name="export_format">Format</string>
     <string name="settings_version">Version %1$s</string>
-    <string name="settings_privacy">Your photos never leave this phone. ColorCanyy has no internet permission.</string>
+    <string name="settings_privacy">ColorCanyy doesn\'t send your photos anywhere. It has no internet permission.</string>
+    <string name="privacy_policy">Privacy policy</string>
+    <!-- the policy in the language of this file -->
+    <string name="privacy_policy_address">https://github.com/canyy06/colorcanyy/blob/android/docs/privacy-policy.md</string>
     <string name="source_code">ColorCanyy source code</string>
     <string name="source_code_lightcraft">LightCraft source code</string>
     <string name="error_no_browser">No app on this phone can open the link.</string>
