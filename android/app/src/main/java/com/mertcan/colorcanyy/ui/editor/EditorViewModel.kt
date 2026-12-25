@@ -1148,6 +1148,8 @@ class EditorViewModel(
             // half the size is enough for what moves
             val scale = if (request.draft) 2 else 1
             val size = PreviewRequest(photoId, request.width.dividedBy(scale), request.height.dividedBy(scale), request.draft, maskOverlay = overlay, preset = trying)
+            // other previews are asked for by an edit; this one can come while the photo is without its crop
+            if (trying != null) edits.awaitEarlier()
             val (image, photo) = editor.call { it.renderPreview(size).toBitmap() to it.photo(photoId) }
             val full = IntSize(photo.outputWidth.toInt(), photo.outputHeight.toInt())
             shownEdit = request.edit

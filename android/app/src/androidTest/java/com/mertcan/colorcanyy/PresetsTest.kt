@@ -6,10 +6,14 @@ import android.content.ClipData
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
+import android.os.SystemClock
 import androidx.lifecycle.ViewModelStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import com.mertcan.colorcanyy.data.BuiltInGroups
+import com.mertcan.colorcanyy.data.Crop
+import com.mertcan.colorcanyy.data.CropEdit
+import com.mertcan.colorcanyy.data.CropRect
 import com.mertcan.colorcanyy.data.FAVORITES_GROUP
 import com.mertcan.colorcanyy.data.PRESET_AMOUNT
 import com.mertcan.colorcanyy.data.USER_GROUP
@@ -17,6 +21,7 @@ import com.mertcan.colorcanyy.data.createPreset
 import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.inGroups
 import com.mertcan.colorcanyy.data.readPresetLabel
+import com.mertcan.colorcanyy.data.setCrop
 import com.mertcan.colorcanyy.data.setControl
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.PresetAmount
@@ -335,6 +340,40 @@ class PresetsTest : EditorOnScreen() {
         }
         awaitApplied(null)
         assertEquals(1.0, value("light.exposure"), 0.0)
+    }
+
+    /** While the photo before its edits is made for the Crop tool, the engine has no crop. */
+    @Test
+    fun theAmountIsNotShownWithoutTheCrop() {
+        open(Section.Crop) {
+            engine.setCrop(id, Crop(CropRect(0.0, 0.0, 0.5, 1.0)), CropEdit.Frame)
+            engine.applyPreset(id, SOFT, 100u)
+        }
+        Screen.awaitThat("the frame") { viewModel.state.value.crop?.image }
+        val (begun, goesOn) = CountDownLatch(1) to CountDownLatch(1)
+        val shown = CopyOnWriteArrayList<PresetAmount>()
+        beforePreview = {
+            if (it.before) {
+                begun.countDown()
+                goesOn.await()
+            }
+            it.preset?.let(shown::add)
+        }
+        try {
+            instrumentation.runOnMainSync { viewModel.compare(true) }
+            begun.await()
+            instrumentation.runOnMainSync {
+                viewModel.openCrop(false)
+                assertTrue(viewModel.drag(PRESET_AMOUNT, 150.0))
+            }
+            SystemClock.sleep(500)
+            assertEquals(emptyList<PresetAmount>(), shown)
+        } finally {
+            goesOn.countDown()
+        }
+        Screen.awaitThat("the amount") { shown.firstOrNull() }
+        instrumentation.runOnMainSync { viewModel.endDrag() }
+        awaitApplied(PresetAmount(SOFT, 150u))
     }
 
     /** The app's own presets have no other choice. */
