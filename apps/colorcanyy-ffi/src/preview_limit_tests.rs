@@ -13,7 +13,16 @@ fn import(editor: &Editor, dir: &Scratch, width: u32, height: u32) -> u64 {
 }
 
 fn preview(editor: &Editor, photo_id: u64, max_width: u32, max_height: u32) -> Result<PixelImage, EditorError> {
-    editor.render_preview(crate::PreviewRequest { photo_id, max_width, max_height, draft: false, before: false, mask_overlay: None, preset: None })
+    editor.render_preview(crate::PreviewRequest {
+        photo_id,
+        max_width,
+        max_height,
+        draft: false,
+        before: false,
+        mask_overlay: None,
+        preset: None,
+        stamp: None,
+    })
 }
 
 #[track_caller]

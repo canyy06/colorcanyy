@@ -51,7 +51,7 @@ fn import_colors(editor: &Editor, dir: &Scratch) -> u64 {
 }
 
 fn preview(editor: &Editor, photo_id: u64, before: bool, preset: Option<PresetAmount>) -> Result<PixelImage, EditorError> {
-    editor.render_preview(PreviewRequest { photo_id, max_width: 200, max_height: 200, draft: false, before, mask_overlay: None, preset })
+    editor.render_preview(PreviewRequest { photo_id, max_width: 200, max_height: 200, draft: false, before, mask_overlay: None, preset, stamp: None })
 }
 
 fn region(editor: &Editor, photo_id: u64, before: bool, preset: Option<PresetAmount>) -> Result<RegionImage, EditorError> {
@@ -69,6 +69,7 @@ fn region(editor: &Editor, photo_id: u64, before: bool, preset: Option<PresetAmo
         draft: false,
         mask_overlay: None,
         preset,
+        stamp: None,
     })
 }
 

@@ -27,6 +27,9 @@ pub struct PhotoInfo {
     /// When the photo was last edited, in seconds since 1970 (UTC); none for a photo that is not edited.
     #[uniffi(default = None)]
     pub edited_at: Option<u64>,
+    /// When the photo was taken, by the camera's clock: "2026-07-04T12:30:00". None when the file does not say.
+    #[uniffi(default = None)]
+    pub captured_at: Option<String>,
 }
 
 /// The engine keeps the time the phone's clock showed, without its zone.
@@ -35,6 +38,14 @@ fn edited_at(photo: &Photo) -> Option<u64> {
     // a phone that has changed zone may read a time its new zone skips: near enough to stay in the list
     let seconds = local_instant(shown).or_else(|| dates::iso_seconds(shown))?;
     u64::try_from(seconds).ok()
+}
+
+/// Without the fraction and the zone the engine may keep; none for a date without a day.
+fn captured_at(photo: &Photo) -> Option<String> {
+    let taken = photo.captured.as_deref()?.trim();
+    let clock = dates::civil(dates::iso_seconds(taken)?);
+    // a day its month does not have would come out as one of the next month
+    (clock.get(..10) == taken.get(..10)).then_some(clock)
 }
 
 impl PhotoInfo {
@@ -54,6 +65,7 @@ impl PhotoInfo {
             output_height: u32::try_from(output_height).unwrap_or(u32::MAX),
             // after a reset the engine still has the old time
             edited_at: if edited { edited_at(photo) } else { None },
+            captured_at: captured_at(photo),
         }
     }
 }

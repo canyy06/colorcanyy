@@ -14,6 +14,7 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | Faz 6 köprüsü (Enes) | Kırmızı maske katmanı, `toPhoto` ve `toScreen`, `mask.rename`, `mask.component`; sözleşmesi 6.2 "Maskeler" (Mert onayladı, 2026-12-24) |
 | Faz 5 köprüsü (Enes) | Preset listesi, küçük resim, Miktar ile uygulama, kendi preseti, dosyadan içe aktarma; sözleşmesi 6.2 "Presetler" (Mert taslağı onayladı, 2026-12-24). Kod yazıldı ve telefonda denendi (S24 FE, 2026-12-25) |
 | Faz 7 köprüsü (Enes) | Albüm listesi ve fotoğrafları, albüm adını değiştirme ve silme, son düzenleme zamanı; sözleşmesi 6.2 "Albümler ve son düzenlenenler" (Mert taslağı onayladı, 2026-12-24). Kod yazıldı ve telefonda denendi (S24 FE, 2026-12-26) |
+| "Dijital" presetler ve tarih damgası (Enes) | Sözleşmesi 6.11 (Mert onayladı, 2026-12-26). İkisinin de kodu yazıldı; telefonda ve gerçek fotoğrafta denenmedi |
 | Faz 2 arayüzü (Mert) | Birinci parça `mert/faz2-kutuphane` dalında: gezinme, Photo Picker ile ekleme, ızgara, silme, tam ekran fotoğraf. İkinci parça `mert/faz2-disa-aktar` dalında: dışa aktarma sayfası, galeriye kaydetme, paylaşma. İkisi de sahte motorla yazıldı; `mert/faz2-kopru` dalında sahte motor silindi, uygulama gerçek köprüyle çalışıyor. Emülatörde Android 9 ve 15'te test edildi; Android 8, gerçek telefon ve RAW dosyalar henüz denenmedi |
 | Faz 3 arayüzü (Mert) | Birinci parça `mert/faz3-ayarlar` dalında (2026-12-24, push edildi): ortak slider, araç paneli ve sekmeler, Işık, Canlılık, Doygunluk, Efektler ve Detay slider'ları gerçek motorla. İkinci parça `mert/faz3-renk` dalında: parametrik Eğri, Karıştırıcı, Derecelendirme ve Parlaklık. Üçüncü parça `mert/faz3-menu` dalında: ⋮ menüsü (ayarları kopyala ve yapıştır, geçmiş, tümünü sıfırla, favori). Faz 8'in bir kısmı `mert/faz8-ayarlar` dalında: Ayarlar ekranı (tema, vurgu rengi, dinamik renk, panel yüksekliği, titreşim, dışa aktarma varsayılanları, Hakkında). Dil seçimi ve lisanslar ekranı yeni kütüphane kararı bekliyor. Dördüncü parça `mert/faz3-kalan` dalında: slider'lar `controls()`'tan okunuyor; beyaz dengesi ve damlalık, geri al ve yinele, önce/sonra, siyah-beyaz ve gri tonu karıştırıcısı, `renderRegion` ile yakınlaştırma. Nokta eğrisi henüz yok |
 | Faz 4 arayüzü (Mert) | Yerel `mert/faz4-kirpma` dalında (2026-12-24): serbest ve oranlı kırpma, düzleştirme, döndürme, çevirme, sıfırlama. Gerçek telefonda denenmedi |
@@ -198,6 +199,8 @@ data class PhotoInfo(
     var outputHeight: UInt = 0u,
     /** Seconds since 1970 (UTC); null for a photo that is not edited. */
     var editedAt: ULong? = null,
+    /** When the photo was taken, by the camera's clock: "2026-07-04T12:30:00" (6.11). */
+    var capturedAt: String? = null,
 )
 
 data class AlbumInfo(
@@ -224,6 +227,8 @@ data class PreviewRequest(
     var maskOverlay: UInt? = null,
     /** A preset to show the photo with, without changing it. */
     var preset: PresetAmount? = null,
+    /** The date stamp (6.11). */
+    var stamp: DateStamp? = null,
 )
 
 /** The edges go from 0 to 1 across the photo as shown, cropped and turned. */
@@ -235,6 +240,7 @@ data class RegionRequest(
     var draft: Boolean = false,
     var maskOverlay: UInt? = null,
     var preset: PresetAmount? = null,
+    var stamp: DateStamp? = null,
 )
 
 /** The edges the image really has: the ones asked for, moved to whole pixels. */
@@ -287,6 +293,7 @@ data class ExportSettings(
     var longEdge: UInt?,
     var metadata: ExportMetadata,
     var removeLocation: Boolean = true,
+    var stamp: DateStamp? = null,
 )
 
 data class ExportedFile(var path: String, var fileName: String, var mimeType: String, var width: UInt, var height: UInt)
@@ -662,7 +669,7 @@ Ekranda açmak bunun üstüne küçültme payı ekler (JPEG ve RAW dışında; 2
 ### 6.11 Tarih damgası ve "Dijital" presetler (2026-12-26)
 
 **Durum: Mert onayladı, 2026-12-26.** "Dijital" presetlerin kodu yazıldı, testleri geçiyor; telefonda denenmedi, sayılar öneridir. Tarih damgasının
-kodu henüz yazılmadı: A bölümü kod okunarak yazıldı, denenmedi.
+kodu da yazıldı (`apps/colorcanyy-ffi/src/stamp.rs`), testleri geçiyor; telefonda denenmedi.
 
 #### A) Tarih damgası
 
@@ -672,7 +679,7 @@ data class DateStamp(
     var font: StampFont,
     /** 0xRRGGBB, sRGB. */
     var color: UInt,
-    /** Text height as a part of the photo's short edge, 0.01 to 0.15. */
+    /** The height of a digit as a part of the photo's short edge, 0.01 to 0.15. */
     var size: Double,
     var corner: StampCorner,
 )
@@ -696,7 +703,7 @@ enum class StampCorner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
 - Metin tek satırdır, 1-40 karakter; boş metin, satır sonu, aralık dışı `size` ya da yazı tipinde olmayan karakter `InvalidRequest` verir. Yoksa
   o karakterin yerine boş kutu çizilirdi. `SEGMENT` yalnızca rakam, boşluk, `.`, `:` ve `-` alır; arayüz metin kutusunu buna göre sınırlar.
 - Renk üç yazı tipinde de serbesttir. Hazır renkler ve renk seçici arayüzdedir (Mert).
-- Boyut kısa kenara oranlıdır, kenar boşluğu sabittir (kısa kenarın %4'ü). Fotoğrafa sığmayan metin sığana kadar küçülür.
+- Boyut bir rakamın yüksekliğidir ve kısa kenara oranlıdır; üç yazı tipi aynı boyutta aynı yükseklikte durur. Kenar boşluğu sabittir (kısa kenarın %4'ü). Fotoğrafa sığmayan metin sığana kadar küçülür.
 - Köşe, fotoğrafın ekranda görünen (kırpılmış ve döndürülmüş) hâline göredir.
 - Önizleme, yakınlaştırılmış bölge ve dışa aktarma aynı çizimi kullanır. `renderRegion` damganın yalnızca o bölgeye düşen kısmını gösterir.
 - `before = true` iken damga çizilmez; `preset` alanı da öyle davranıyor.
@@ -709,7 +716,7 @@ enum class StampCorner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
 - Motor sırayla çekim, sayısallaştırma ve dosyadaki genel tarih alanına (`DateTime`) bakar. Yalnızca sonuncusu kalmışsa bu, fotoğrafı
   kaydeden başka bir uygulamanın yazdığı tarih olabilir; ayırt edilmez.
 - Bugün motor, dosyada tarih yoksa yerine dosyanın değişme tarihini yazıyor (`import/job.rs`). Android'de dosya önbelleğe yeni kopyalandığı
-  için bu, eklenme zamanıdır. Köprü `importPhoto`'da motora o tarihi vermeyecek, alan `null` kalacak. `crates/*` değişmez.
+  için bu, eklenme zamanıdır. Köprü `importPhoto`'da motora o tarihi vermez, alan `null` kalır. `crates/*` değişmez.
 - Bu düzeltmeden önce eklenmiş, tarihsiz fotoğraflarda yanlış tarih kayıtlı kalır; ayırt edilemez. Silip yeniden eklemek gerekir. Uygulama
   yayımlanmadığı için yalnızca bizim test kütüphanelerimizi etkiler.
 
@@ -718,9 +725,11 @@ enum class StampCorner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
 - Metin damgasının yazı tipi Inter'e sabit, ama damga metin yerine saydam bir resim de alabiliyor. Köprü yazıyı kendi yazı tipiyle resme çizer,
   dışa aktarırken motora o resmi verir; önizlemede ve bölgede aynı resmi kendisi yerleştirir. Motor değişmez.
 - Çizim için `ab_glyph` kullanılır. Motor onu zaten kullandığından `Cargo.lock`'a yeni paket girmez, yalnızca köprünün `Cargo.toml`'u değişir.
-- Denenecek: önizleme ile dışa aktarılan dosyada damganın aynı yere ve aynı renkle düştüğü (test); damganın 24 ve 50 MP'de dışa aktarma
-  belleğine etkisi. Motor damgalı dışa aktarmada görüntünün bir kopyasını daha tutuyor (piksel başına 4 bayt). Bu, 6.9'daki en yüksek anı
-  yükseltirse `maxExportLongEdge`'e `stamp: Boolean = false` parametresi eklenir.
+- Testle denendi: damga önizlemede ve dışa aktarılan dosyada aynı piksellere düşüyor (tam boyut PNG'de renk farkı en çok 2 basamak).
+- Bellek ölçüldü (2026-12-26, bilgisayarda, kalite 90 JPEG): 24 MP'de en yüksek an damgasız 916, damgalı 916 MiB; 50 MP'de ikisinde de 1914 MiB.
+  En büyük damga (boyut 0,15, fotoğraf eninde) en çok 2 MiB ekliyor. Bu yüzden `maxExportLongEdge` değişmedi.
+- Damganın resmi, dışa aktarma sürerken `outputDir` içinde `.stamp.png` olarak durur ve sonunda silinir. Motor son damganın açılmış hâlini
+  bellekte tutar: her zamanki boyutta 1-2 MiB, en büyüğünde 13 MiB.
 
 **Yazı tipleri**
 
@@ -731,7 +740,7 @@ enum class StampCorner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
 | `PIXEL` | Press Start 2P (CodeMan38) | 8 bit oyun | OFL 1.1, ayrılmış ad "Press Start 2P" | Hepsi var, `/` ve `'` da |
 
 - Lisanslar 2026-12-26'da projelerin kendi lisans dosyalarından okundu. Karakterleri Mert dosyalarda denetledi: DSEG7'de `/`, `'`
-  ve virgül yok. Dosyalar eklenirken bir test bunu yeniden denetler.
+  ve virgül yok. Bir test bunu dosyalarda yeniden denetliyor.
 - **`SEGMENT`'te aralıkları köprü verir.** Yazı tipinin kendi genişlikleriyle nokta sıfır yer kaplar, "1" de hanesinin sağına yaslanır, "26.12.2026"
   yamuk durur. Köprü her karakteri çizilen kısmının sınırlarına göre yerleştirir ve aralarına eşit boşluk koyar: boşluk = 8'in hane
   genişliği eksi çizilen genişliği. Metindeki boşluk karakteri hane genişliğinin 0,55'i kadardır. Ölçüyü Mert denedi. Diğer iki yazı tipi kendi
