@@ -46,12 +46,16 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 
-/** The presets as the app has them, on the photo with this [id]. */
-fun presetsOf(id: ULong, host: EditorHost, edits: EditQueue): PresetsViewModel {
+/** With what runs [beforeFile], a picked one, is opened. */
+fun presetImporterOf(host: EditorHost, beforeFile: (Uri) -> Unit = {}): PresetImporter {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
-    val picked = PickedFiles(context.contentResolver, File(context.cacheDir, "preset-test"))
-    return PresetsViewModel(id, host, edits, PresetPictures(host, edits), PresetImporter(picked, host))
+    val picked = PickedFiles(context.contentResolver, File(context.cacheDir, "preset-test"), read = { uri -> beforeFile(uri).let { context.contentResolver.openInputStream(uri) } })
+    return PresetImporter(picked, host, CoroutineScope(SupervisorJob() + Dispatchers.Default))
 }
+
+/** The presets as the app has them, on the photo with this [id]. */
+fun presetsOf(id: ULong, host: EditorHost, edits: EditQueue, importer: PresetImporter = presetImporterOf(host)) =
+    PresetsViewModel(id, host, edits, PresetPictures(host, edits), importer)
 
 /** The editing screen on a photo in the real engine. */
 abstract class EditorOnScreen {
@@ -86,6 +90,10 @@ abstract class EditorOnScreen {
     /** Runs before the picture of a preset is made. */
     @Volatile
     protected var beforePicture: (String) -> Unit = {}
+
+    /** Runs before a picked file is opened. */
+    @Volatile
+    protected var beforeFile: (Uri) -> Unit = {}
 
     /** Runs before a preset is put on a photo, to make it fail or wait. */
     @Volatile
@@ -133,6 +141,7 @@ abstract class EditorOnScreen {
     protected var left = false
     protected lateinit var viewModel: EditorViewModel
     protected lateinit var presets: PresetsViewModel
+    protected val importer by lazy { presetImporterOf(host) { beforeFile(it) } }
     protected val exporter by lazy { Exporter(scope, host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) } }
 
     @After
@@ -165,7 +174,7 @@ abstract class EditorOnScreen {
         val thumbnails = Thumbnails(host, edits)
         if (thumbnail) runBlocking { thumbnails.load(engine.photo(id)) }
         viewModel = EditorViewModel(id, host, thumbnails, edits)
-        presets = presetsOf(id, host, edits)
+        presets = presetsOf(id, host, edits, importer)
         show(textSize, opened = !thumbnail)
     }
 

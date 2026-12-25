@@ -17,6 +17,7 @@ import com.mertcan.colorcanyy.data.setPresetFavorite
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.EditorInterface
 import com.mertcan.colorcanyy.engine.PresetInfo
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -48,6 +49,10 @@ class PresetsViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow(PresetsState())
     val state = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch { importer.current.collect { if (it != null) follow(it) } }
+    }
 
     fun refresh() {
         viewModelScope.launch { load()?.let(::tell) }
@@ -90,21 +95,22 @@ class PresetsViewModel(
         }
     }
 
-    fun import(files: List<Uri>) {
-        if (files.isEmpty() || _state.value.importing) return
+    /** Goes on when the photo is left; then the next one that is opened tells what came of it. */
+    fun import(files: List<Uri>) = importer.start(files)
+
+    private suspend fun follow(import: Deferred<PresetImportSummary>) {
         _state.update { it.copy(importing = true) }
-        viewModelScope.launch {
-            val notice = try {
-                PresetNotice.Imported(importer.import(files))
-            } catch (e: EditorException) {
-                PresetNotice.Failed(e)
-            }
-            val added = (notice as? PresetNotice.Imported)?.summary?.added.orEmpty()
-            added.forEach { pictures.forget(it.id) } // of a deleted one that had the same id
-            val failure = load()
-            _state.update { it.copy(importing = false, added = added.firstOrNull() ?: it.added) }
-            tell(if (added.isEmpty()) notice else failure ?: notice)
+        val notice = try {
+            PresetNotice.Imported(import.await())
+        } catch (e: EditorException) {
+            PresetNotice.Failed(e)
         }
+        val added = (notice as? PresetNotice.Imported)?.summary?.added.orEmpty()
+        added.forEach { pictures.forget(it.id) } // of a deleted one that had the same id
+        val failure = load()
+        _state.update { it.copy(importing = false, added = added.firstOrNull() ?: it.added) }
+        tell(if (added.isEmpty()) notice else failure ?: notice)
+        importer.told(import)
     }
 
     private fun tell(notice: PresetNotice) = _state.update { it.copy(notice = notice) }

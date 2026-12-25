@@ -47,7 +47,7 @@ class ColorCanyyApplication : Application() {
 
     private val picked by lazy { PickedFiles(contentResolver, importCache) }
     val importer by lazy { PhotoImporter(picked, editor) }
-    val presetImporter by lazy { PresetImporter(picked, editor) }
+    val presetImporter by lazy { PresetImporter(picked, editor, scope) }
 
     val exporter by lazy {
         Exporter(scope, editor, edits, gallery, exportCache, shareCache) { FileProvider.getUriForFile(this, "$packageName.share", it) }

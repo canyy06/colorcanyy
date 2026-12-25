@@ -384,6 +384,7 @@
     <string name="preset_delete_question">“%1$s” silinsin mi?</string>
     <string name="preset_delete_explanation">Uygulandığı fotoğrafların görünümü değişmez.</string>
     <string name="preset_deleted">Preset silindi</string>
+    <string name="presets_importing">Presetler içe aktarılıyor</string>
     <string name="preset_import">Preset içe aktar</string>
     <plurals name="preset_import_added">
         <item quantity="one">%1$d preset içe aktarıldı</item>

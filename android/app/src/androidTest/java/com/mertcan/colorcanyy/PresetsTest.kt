@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
+import androidx.lifecycle.ViewModelStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import com.mertcan.colorcanyy.data.BuiltInGroups
@@ -350,6 +351,29 @@ class PresetsTest : EditorOnScreen() {
         } finally {
             instrumentation.removeMonitor(monitor)
         }
+    }
+
+    /** Leaving the photo does not stop it: some of the files would be missing, and nobody would know. */
+    @Test
+    fun anImportGoesOnWhenThePhotoIsLeft() {
+        val goesOn = CountDownLatch(1)
+        open(Section.Presets)
+        beforeFile = { if (it.lastPathSegment == "cool.lcpreset") goesOn.await() }
+        pick("warm.lcpreset" to presetFile("Warm"), "cool.lcpreset" to presetFile("Cool", """{"light":{"exposure":-0.5}}"""))
+        try {
+            Screen.awaitThat("the first one") { true.takeIf { own().size == 1 } }
+            // it says what it does, also to who cannot see it
+            assertTrue(Screen.await("Importing presets").live)
+            instrumentation.runOnMainSync { ViewModelStore().apply { put("presets", presets) }.clear() }
+        } finally {
+            goesOn.countDown()
+        }
+        Screen.awaitThat("both, there are ${own()}") { true.takeIf { own().map { it.name } == listOf("Warm", "Cool") } }
+        // and what came of it is told at the next photo
+        instrumentation.runOnMainSync { presets = presetsOf(id, host, edits, importer) }
+        show()
+        Screen.await("2 presets imported.")
+        assertNull(importer.current.value)
     }
 
     /** Each outcome has its own words. The group of the first new preset opens. */

@@ -397,6 +397,7 @@
     <string name="preset_delete_question">Delete “%1$s”?</string>
     <string name="preset_delete_explanation">Photos that have it keep their look.</string>
     <string name="preset_deleted">Preset deleted</string>
+    <string name="presets_importing">Importing presets</string>
     <string name="preset_import">Import presets</string>
     <plurals name="preset_import_added">
         <item quantity="one">%1$d preset imported</item>

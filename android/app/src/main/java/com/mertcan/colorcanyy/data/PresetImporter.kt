@@ -3,6 +3,11 @@ package com.mertcan.colorcanyy.data
 import android.net.Uri
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.PresetInfo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 data class PresetImportSummary(
     val added: List<PresetInfo> = emptyList(),
@@ -15,7 +20,21 @@ data class PresetImportSummary(
 )
 
 /** Brings the presets of picked files into the list. */
-class PresetImporter(private val files: PickedFiles, private val editor: EditorHost) {
+class PresetImporter(private val files: PickedFiles, private val editor: EditorHost, private val scope: CoroutineScope) {
+    private val _current = MutableStateFlow<Deferred<PresetImportSummary>?>(null)
+
+    /** Runs whatever is open, and stays here until someone has told what came of it. */
+    val current = _current.asStateFlow()
+
+    /** One at a time. */
+    fun start(uris: List<Uri>) {
+        if (uris.isNotEmpty() && current.value == null) _current.value = scope.async { import(uris) }
+    }
+
+    fun told(import: Deferred<PresetImportSummary>) {
+        _current.compareAndSet(import, null)
+    }
+
     /** Throws only when the library cannot be opened. A full disk ends the import, and the files left count as failed. */
     suspend fun import(uris: List<Uri>): PresetImportSummary {
         var known = editor.call { it.presets() }.ids // opening removes what an earlier process left in the cache, so it comes before the first copy

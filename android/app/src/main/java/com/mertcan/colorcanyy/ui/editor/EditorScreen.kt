@@ -287,7 +287,7 @@ fun EditorScreen(
                         // a color wheel and room to scroll beside it at least
                         val width = min(size.width, (maxWidth / 2).coerceAtLeast(160.dp))
                         Row {
-                            Photo(state, snackbars, viewModel, guides, zoom, onPick, tools, Modifier.weight(1f).fillMaxHeight())
+                            Photo(state, snackbars, viewModel, guides, zoom, onPick, tools, presets.importing, Modifier.weight(1f).fillMaxHeight())
                             panel(Modifier.width(width).fillMaxHeight())
                         }
                     }
@@ -306,7 +306,7 @@ fun EditorScreen(
                         }
                         val height = (screen * size.heightShare).coerceAtLeast(least).coerceAtMost(maxHeight / 2)
                         Column {
-                            Photo(state, snackbars, viewModel, guides, zoom, onPick, tools, Modifier.weight(1f).fillMaxWidth())
+                            Photo(state, snackbars, viewModel, guides, zoom, onPick, tools, presets.importing, Modifier.weight(1f).fillMaxWidth())
                             panel(Modifier.height(height).fillMaxWidth())
                         }
                     }
@@ -401,6 +401,8 @@ private fun Photo(
     onPick: ((x: Double, y: Double) -> Unit)?,
     /** What a tool has on the photo: it takes the touches too. */
     tools: (@Composable (Modifier) -> Unit)?,
+    /** Presets are being read from files: that goes on whatever is open. */
+    importing: Boolean,
     modifier: Modifier,
 ) {
     val part = zoom.takeIf { it.isClose }?.run { area?.part(now) }
@@ -442,6 +444,7 @@ private fun Photo(
         // below each other where there is no room for both
         FlowRow(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
             if (before != null) PhotoNote(stringResource(R.string.before), announced = true)
+            if (importing) PhotoNote(stringResource(R.string.presets_importing), announced = true)
             Spacer(Modifier.weight(1f))
             if (detail?.reduced == true && !hasFrame) PhotoNote(stringResource(R.string.detail_reduced), announced = true)
         }

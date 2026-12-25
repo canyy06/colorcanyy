@@ -252,6 +252,8 @@ Köprü sözleşmesi `docs/android.md` 6.2 "Presetler (Faz 5)"dedir; ayrıldıkl
   - İçe aktar: sistem dosya seçicisi (`ACTION_OPEN_DOCUMENT`, çoklu). Android bu dosya türlerini tanımadığı için seçici bütün dosyaları gösterir;
     yalnızca `.lcpreset` ve `.xmp` uzantıları kabul edilir, gerisi kopyalanmadan reddedilir. Dosya önce uygulamanın önbelleğine kopyalanır
     (16 MB'ı geçerse durur), içe aktarılır, kopya her sonuçta silinir. İlk yeni presetin grubu açılır. Mesajlar Bölüm 10'da.
+    Sürerken fotoğrafın üstünde EN "Importing presets" / TR "Presetler içe aktarılıyor" yazar ve duyurulur. Fotoğraftan çıkmak durdurmaz;
+    sonucu bir sonraki açılan fotoğraf söyler.
 
 ### 4.2 Kırp
 

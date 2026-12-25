@@ -19,6 +19,9 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,6 +43,7 @@ class PresetImporterTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val dir = File(context.filesDir, "preset-importer-test")
     private val cache = File(dir, "cache")
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val engine by lazy { Editor.open(dir.path, (4L shl 30).toULong()) }
 
     @Before
@@ -54,7 +58,7 @@ class PresetImporterTest {
     }
 
     private fun importer(read: (Uri) -> InputStream? = context.contentResolver::openInputStream, write: (File) -> OutputStream = ::FileOutputStream, wrap: (EditorInterface) -> EditorInterface = { it }) =
-        PresetImporter(PickedFiles(context.contentResolver, cache, read, write), EditorHost { wrap(engine) })
+        PresetImporter(PickedFiles(context.contentResolver, cache, read, write), EditorHost { wrap(engine) }, scope)
 
     private fun file(name: String, content: String) = Uri.fromFile(File(dir, name).apply { writeText(content) })
 
