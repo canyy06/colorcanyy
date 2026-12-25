@@ -6,9 +6,6 @@ use lightcraft_codecs::{EncodeImage, EncodeMeta, Samples, encode_png};
 use lightcraft_engine::catalog::PhotoId;
 use serde_json::{Value, json};
 
-/// A built-in preset of the engine.
-const PRESET: &str = "lc.warm-glow";
-
 /// Two small photos with different content, added straight through the engine; returns their ids.
 fn two_photos(dir: &Scratch, editor: &Editor) -> (u64, u64) {
     let paths: Vec<String> = [40u8, 200]
@@ -53,6 +50,7 @@ fn commands_that_delete_import_download_select_or_undo_are_refused() {
     for command in [
         "library.import",
         "preset.import",
+        "preset.apply",
         "library.select",
         "library.selectAll",
         "photo.delete",
@@ -202,7 +200,6 @@ fn every_command_for_many_photos_acts_on_the_named_ones_only() {
         ("photo.flipVertical", json!({})),
         ("develop.paste", json!({})),
         ("develop.reset", json!({})),
-        ("preset.apply", json!({"id": PRESET})),
         ("album.addPhotos", json!({"id": album})),
         ("album.removePhotos", json!({"id": album})),
     ] {

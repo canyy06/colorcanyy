@@ -24,7 +24,7 @@ fn masks(editor: &Editor, photo: u64) -> Value {
 }
 
 fn preview(editor: &Editor, photo_id: u64, draft: bool, mask_overlay: Option<u32>) -> PixelImage {
-    editor.render_preview(PreviewRequest { photo_id, max_width: 8, max_height: 8, draft, before: false, mask_overlay }).unwrap()
+    editor.render_preview(PreviewRequest { photo_id, max_width: 8, max_height: 8, draft, before: false, mask_overlay, preset: None }).unwrap()
 }
 
 /// How far one row moved towards red.
@@ -59,6 +59,7 @@ fn a_mask_shows_in_red_where_it_selects() {
             before: false,
             draft: false,
             mask_overlay,
+            preset: None,
         };
         editor.render_region(whole).unwrap().image
     };

@@ -35,7 +35,7 @@ fn jpeg() -> Vec<u8> {
 }
 
 /// A file in the folder Kotlin copies a picked photo to.
-fn source(dir: &Scratch, name: &str, bytes: &[u8]) -> PathBuf {
+pub(crate) fn source(dir: &Scratch, name: &str, bytes: &[u8]) -> PathBuf {
     let folder = dir.path().join("cache");
     std::fs::create_dir_all(&folder).unwrap();
     let path = folder.join(name);
@@ -336,7 +336,15 @@ fn importing_a_photo_again_brings_its_lost_or_shortened_copy_back() {
     let copy = originals(&dir).pop().unwrap();
     editor.execute(Some(id), "develop.set".into(), json!({"control": "light.exposure", "value": 1.0}).to_string()).unwrap();
     let show = || {
-        editor.render_preview(crate::PreviewRequest { photo_id: id, max_width: 40, max_height: 40, draft: false, before: false, mask_overlay: None })
+        editor.render_preview(crate::PreviewRequest {
+            photo_id: id,
+            max_width: 40,
+            max_height: 40,
+            draft: false,
+            before: false,
+            mask_overlay: None,
+            preset: None,
+        })
     };
 
     for lose in [|p: &Path| std::fs::remove_file(p).unwrap(), |p: &Path| std::fs::write(p, b"short").unwrap()] {
