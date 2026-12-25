@@ -69,7 +69,7 @@ private val Source = setOf(SOURCE_X, SOURCE_Y)
 
 /** The spots on the photo. One finger adds, selects and moves; for a keyboard and a screen reader there is a cross that does. */
 @Composable
-fun RetouchCanvas(retouch: Retouch, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier = Modifier) {
+fun RetouchCanvas(retouch: Retouch, sizing: Boolean, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier = Modifier) {
     val area = zoom.area
     val size = retouch.frame.size
     val place = remember(area, zoom.now, retouch.frame) { area?.let { PhotoPlace(it.place(zoom.now), retouch.frame, it.screen) } }
@@ -120,6 +120,7 @@ fun RetouchCanvas(retouch: Retouch, zoom: PhotoZoom, viewModel: EditorViewModel,
 
     val spots = remember(retouch.spots, size) { retouch.spots.map { outline(it.points, it.size, size) } }
     val eyes = remember(retouch.eyes, size) { retouch.eyes.map { ring(it, size) } }
+    val isTipSeen = isTipSeen(sizing, retouch.brush.size, retouch.brush.feather)
     Canvas(
         modifier
             .clipToBounds()
@@ -197,6 +198,8 @@ fun RetouchCanvas(retouch: Retouch, zoom: PhotoZoom, viewModel: EditorViewModel,
                 seen(under)
             }
         }
+        // the ring of a spot that is selected changes itself; the engine makes no spot softer than a fifth from its middle
+        if (isTipSeen && !isEye && retouch.spot == null) tip(place.place, retouch.brush.size.toFloat() * place.scale, retouch.brush.feather * 0.8)
         if (stroke.isEmpty() && isCrossSeen) cross.onScreen()?.let { cross(it) }
     }
 }

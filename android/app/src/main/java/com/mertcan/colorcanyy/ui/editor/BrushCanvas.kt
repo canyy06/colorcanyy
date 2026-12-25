@@ -34,7 +34,7 @@ import kotlin.math.roundToLong
 
 /** What was painted for a mask. One finger paints on it or erases; for a keyboard and a screen reader there is a cross that does. */
 @Composable
-fun BrushCanvas(masks: Masks, painted: Painted, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier = Modifier) {
+fun BrushCanvas(masks: Masks, painted: Painted, sizing: Boolean, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier = Modifier) {
     val area = zoom.area
     val place = remember(area, zoom.now, masks.frame) { area?.let { PhotoPlace(it.place(zoom.now), masks.frame, it.screen) } }
     fun now() = viewModel.state.value.masks
@@ -67,6 +67,7 @@ fun BrushCanvas(masks: Masks, painted: Painted, zoom: PhotoZoom, viewModel: Edit
         painted.strokes.map { stroke -> stroke to (known[stroke] ?: line(stroke.points, masks.frame)).also { lines[stroke] = it } }
     }
     val erases = masks.erases
+    val isTipSeen = isTipSeen(sizing, masks.brush.size, masks.brush.feather)
     Canvas(
         modifier
             .clipToBounds()
@@ -131,6 +132,7 @@ fun BrushCanvas(masks: Masks, painted: Painted, zoom: PhotoZoom, viewModel: Edit
                 },
             )
         }
+        if (isTipSeen) tip(place.place, masks.brush.size.toFloat() * place.scale, masks.brush.feather, dashed = erases)
         if (isCrossSeen) {
             cross.onScreen()?.let {
                 val radius = masks.brush.size.toFloat() * place.scale

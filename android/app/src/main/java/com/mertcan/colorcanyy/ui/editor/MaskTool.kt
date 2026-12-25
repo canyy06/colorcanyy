@@ -292,9 +292,9 @@ private fun RadialGradient.turnSide(place: PhotoPlace, distance: Float, size: Ph
 
 /** The shape of the selected mask on the photo, to be changed there. */
 @Composable
-fun MaskCanvas(masks: Masks, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier = Modifier) =
+fun MaskCanvas(masks: Masks, sizing: Boolean, zoom: PhotoZoom, viewModel: EditorViewModel, modifier: Modifier = Modifier) =
     when (val shape = masks.shape) {
-        is Painted -> BrushCanvas(masks, shape, zoom, viewModel, modifier)
+        is Painted -> BrushCanvas(masks, shape, sizing, zoom, viewModel, modifier)
         is LinearGradient, is RadialGradient -> HandleCanvas(masks, shape, zoom, viewModel, modifier)
         is OtherShape, null -> Unit
     }

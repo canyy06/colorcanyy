@@ -139,6 +139,8 @@ data class EditorState(
     val retouch: Retouch = Retouch(),
     /** And these when the Mask tool does. */
     val masks: Masks = Masks(),
+    /** A finger is on a slider for the size of the next stroke. */
+    val sizing: Boolean = false,
 ) {
     /** With the sliders of what is selected on the photo. */
     fun withLocal() = copy(controls = controls.filterKeys { !isLocal(it) } + retouch.controls + masks.controls)
@@ -395,7 +397,10 @@ class EditorViewModel(
     fun drag(values: Map<String, Double>, label: String = editLabel(values.keys)): Boolean {
         if (values.keys == cut) return false
         if (CROP_ANGLE in values) return moveCrop(CropEdit.Straighten) { it.straightened(values.getValue(CROP_ANGLE), size(it)) }
-        if (drag == null && forNextSpot(values)) return true
+        if (drag == null && forNextSpot(values)) {
+            _state.update { it.copy(sizing = values.keys.any(::isOfTip)) }
+            return true
+        }
         if (isHeld(values.keys)) return false
         val drag = hold(values.keys) ?: return false
         val moved = engineValues(values, drag.from)
@@ -441,6 +446,7 @@ class EditorViewModel(
 
     /** Lets go of the slider or wheel for [controls], or of whatever is held. */
     fun endDrag(controls: Set<String>? = null) {
+        if (controls == null || controls.any(::isOfTip)) _state.update { it.copy(sizing = false) }
         if (controls != null && controls == cut) cut = null
         if (controls == null) endCrop() else if (controls == setOf(CROP_ANGLE)) endCrop(CropEdit.Straighten)
         val drag = drag?.takeIf { controls == null || it.controls == controls } ?: return

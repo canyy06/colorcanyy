@@ -37,6 +37,7 @@ import com.mertcan.colorcanyy.engine.ImagePoint
 import com.mertcan.colorcanyy.engine.PointSpace
 import com.mertcan.colorcanyy.ui.editor.Section
 import java.util.concurrent.CountDownLatch
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
@@ -183,6 +184,36 @@ class RetouchTest : EditorOnScreen() {
         tap(PointF(area.left + now.x * photo.width, area.top + now.y * photo.height))
         awaitImage("the dot is gone") { !hasDot(it) }
         awaitSpots(1)
+    }
+
+    /** With a spot selected that one shows it. */
+    @Test
+    fun theSizeOfTheNextSpotIsSeenWhileItIsChanged() {
+        open(Section.Retouch, wall(0.3 to 0.4))
+        val at = dot()
+        val photo = photoIn(context.getString(R.string.retouch_tap))
+        /** How much lighter it is in the middle of the photo than beside the ring. */
+        fun isRingSeen(): Boolean {
+            val screen = checkNotNull(instrumentation.uiAutomation.takeScreenshot()).copy(Bitmap.Config.ARGB_8888, false)
+            fun light(x: Float) = light(screen.getPixel((photo.centerX() + x).toInt(), photo.centerY().toInt()))
+            val radius = retouch.brush.size.toFloat() * photo.width()
+            return light(0f) > light(radius + 20) + 40 && abs(light(radius * 1.2f + 20) - light(radius + 20)) < 15
+        }
+        fun drag(value: Double) = instrumentation.runOnMainSync { assertTrue(viewModel.drag(SPOT_SIZE, value)) }
+        assertFalse(isRingSeen())
+        for (value in listOf(40.0, 60.0)) {
+            drag(value)
+            Screen.awaitThat("the size $value") { true.takeIf { isRingSeen() } }
+        }
+        instrumentation.runOnMainSync { viewModel.endDrag(SPOT_SIZE) }
+        Screen.awaitThat("the photo without it") { true.takeIf { !isRingSeen() } }
+        assertEquals(0, steps())
+        tap(at)
+        awaitSpots(1)
+        drag(50.0)
+        Screen.awaitStill()
+        assertFalse("the spot shows its own", isRingSeen())
+        instrumentation.runOnMainSync { viewModel.endDrag(SPOT_SIZE) }
     }
 
     @Test

@@ -190,8 +190,8 @@ fun EditorScreen(
         LaunchedEffect(section) { if (section != Section.Retouch) marksHidden = false }
         BackHandler(section == Section.Retouch && state.retouch.selected != null) { viewModel.select(null) }
         val tools: (@Composable (Modifier) -> Unit)? = when {
-            section == Section.Retouch && !marksHidden -> ({ RetouchCanvas(state.retouch, zoom, viewModel, it) })
-            section == Section.MaskShape && state.masks.shape?.kind.isDrawn -> ({ MaskCanvas(state.masks, zoom, viewModel, it) })
+            section == Section.Retouch && !marksHidden -> ({ RetouchCanvas(state.retouch, state.sizing, zoom, viewModel, it) })
+            section == Section.MaskShape && state.masks.shape?.kind.isDrawn -> ({ MaskCanvas(state.masks, state.sizing, zoom, viewModel, it) })
             else -> null
         }
         val help = stringResource(R.string.pick_neutral_help)

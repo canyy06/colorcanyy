@@ -343,7 +343,8 @@ slider'ları durur; bunlar hem hassas ayar hem de erişilebilir yoldur. En altta
   ona geçer. Yakınlaştırılmış fotoğrafta da vardır, "önce" görüntüsünde yoktur. Maske aracı kapanınca kendiliğinden kapanır, maske yokken
   düğme görünmez. Dışa aktarmaya girmez.
 - **Tuvalde** (yalnızca Şekil bölümünde; Ayarlar'da dokunuşlar yine önce/sonra ve yakınlaştırmadır): Fırça tek parmakla canlı boyar,
-  boyanan alanın kenarı çizgiyle görünür. Doğrusal gradyanda üç çizgi (başlangıç, orta, bitiş); radyalde elips, kenar tutamakları,
+  boyanan alanın kenarı çizgiyle görünür. Boyut ya da Yumuşaklık değişirken fotoğrafın ortasında fırçanın gerçek kalınlığında bir halka
+  durur, içindeki geçiş yumuşaklığı gösterir; parmak slider'dan kalkınca bir saniye sonra kaybolur. Doğrusal gradyanda üç çizgi (başlangıç, orta, bitiş); radyalde elips, kenar tutamakları,
   döndürme tutamağı ve yumuşaklık halkası. Elipsin ortasından tutan parmak, tutamaklar yakın olsa da onu taşır. Kaydırma ve yakınlaştırma
   iki parmakla yapılır; ikinci parmak gelince yarım çizgi ya da sürükleme geri alınır. Bir parmak yalnızca dokunduğu şekli değiştirir:
   o sırada başka maske seçilir ya da geri alınırsa parmak kalkana kadar bir şey yapmaz. Lens düzeltmeli fotoğrafta çizgiler ve elips,
@@ -362,7 +363,8 @@ slider'ları durur; bunlar hem hassas ayar hem de erişilebilir yoldur. En altta
 
 - Mod çipleri: Leke sil, İyileştir, Klonla, Kırmızı göz (motorun `remove`, `heal`, `clone` modları ve `redeye.add`). İçerikle doldurma
   (`fill`) v1 listesinde olmadığı için gösterilmez.
-- Leke sil / İyileştir / Klonla: Boyut, Yumuşaklık, Opaklık slider'ları. Lekeye dokunmak ya da üzerinden boyamak bir nokta ekler
+- Leke sil / İyileştir / Klonla: Boyut, Yumuşaklık, Opaklık slider'ları. Seçili nokta yokken Boyut ve Yumuşaklık, 4.7'deki fırça gibi
+  fotoğrafın ortasında halkayla görünür; nokta seçiliyken onun kendi halkası değişir. Lekeye dokunmak ya da üzerinden boyamak bir nokta ekler
   (`spot.add`). Slider'lar ve çip seçili noktayı değiştirir; seçim yokken sonraki noktanın ayarıdır. Seçili noktaya yeniden dokunmak,
   sistemin geri tuşu ya da "Seçimi bırak" seçimi bırakır. Motor boyutu uzun kenarın oranı olarak ister (0,001–0,25); slider 1–100'dür ve küçük
   boyutlara daha çok yer verir. Kaynak otomatik seçilir ve kesik çizgili bir halka ile okla gösterilir. Kaynak halkası sürüklenerek değiştirilebilir;

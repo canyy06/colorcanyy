@@ -855,6 +855,44 @@ class MaskTest : EditorOnScreen() {
         Screen.awaitStill()
     }
 
+    /** How far the brush reaches is seen before anything is painted. */
+    @Test
+    fun theBrushShowsHowLargeItIsWhileItsSliderIsHeld() {
+        open(Section.MaskShape, grey())
+        add("Brush")
+        val photo = photoIn(brushHelp)
+        val slider = Screen.awaitThat("the slider") { Screen.find("Size") ?: null.also { Screen.scroll(forward = true); Screen.lookAgain() } }
+        /** From the middle of the photo to the ring around it. Null when there is none. */
+        fun ring(): Float? {
+            val screen = checkNotNull(instrumentation.uiAutomation.takeScreenshot()).copy(Bitmap.Config.ARGB_8888, false)
+            val row = (photo.centerX().toInt() until photo.right.toInt()).map { Color.blue(screen.getPixel(it, photo.centerY().toInt())) }
+            return row.indices.filter { row[it] > 230 }.takeIf { it.isNotEmpty() }?.average()?.toFloat()
+        }
+        fun awaitRing() = Screen.awaitThat("a ring as large as the brush, ${masks.brush.size}, not ${ring()}") {
+            ring()?.takeIf { abs(it - masks.brush.size.toFloat() * photo.width()) < 4 }
+        }
+        assertNull(ring())
+        val finger = Screen.Finger(slider.bounds.centerX().toFloat(), slider.bounds.centerY().toFloat())
+        finger.move(80f)
+        val small = awaitRing()
+        SystemClock.sleep(1500)
+        assertNotNull("as long as the finger is there", ring())
+        finger.move(60f)
+        val large = awaitRing()
+        assertTrue("$small, $large", large > small + 10)
+        finger.lift()
+        Screen.awaitThat("the photo without it") { true.takeIf { ring() == null } }
+        assertEquals("nothing was painted", 1, steps())
+        // also when no finger does it
+        change { viewModel.set(BRUSH_SIZE, 30.0) }
+        val far = awaitRing()
+        Screen.awaitThat("the photo without it") { true.takeIf { ring() == null } }
+        zoom(brushHelp, closer = true)
+        change { viewModel.set(BRUSH_SIZE, 29.0) }
+        Screen.awaitThat("a larger one on a photo that is closer, than $far") { true.takeIf { (ring() ?: 0f) > 1.5f * far } }
+        assertFalse(viewModel.state.value.sizing)
+    }
+
     /** Where a tap paints is known to be right; the photo was somewhere else when the brush was opened. */
     @Test
     fun aStrokeStaysUnderTheFingerAfterAZoom() {
