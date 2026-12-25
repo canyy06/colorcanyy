@@ -92,7 +92,7 @@ class ExportSheetTest {
 
     @Test
     fun sizesThatDoNotFitAreClosedAndSayWhy() {
-        show(ram = 100L shl 20)
+        show(ram = 60L shl 20)
         Screen.await("Too large for this phone's memory")
         assertFalse(Screen.await("Full size").control().enabled)
         assertTrue(Screen.await("Custom").control().checked)
