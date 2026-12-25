@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.mertcan.colorcanyy.engine.AlbumInfo
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.ExportFormat
@@ -214,6 +215,28 @@ class BridgeTest {
             editor.execute(photo, "history.previous", "{}")
             assertNull(editor.appliedPreset(photo))
             shown(null).zip(plain).forEach { (now, before) -> assertArrayEquals(before.rgba, now.rgba) }
+        }
+    }
+
+    @Test
+    fun anAlbumListsItsPhotosAndAnEditedPhotoItsTime() {
+        open().use { editor ->
+            val photo = importGray(editor)
+            val id = JSONObject(editor.execute(null, "album.create", """{"name": "Ada", "ids": [$photo]}""")).getLong("id").toULong()
+            editor.execute(null, "album.rename", """{"id": $id, "name": " Çeşme "}""")
+            assertEquals(listOf(AlbumInfo(id, "Çeşme", 1u, photo)), editor.albums())
+            assertEquals(listOf(editor.photo(photo)), editor.albumPhotos(id))
+
+            assertNull(editor.photo(photo).editedAt)
+            val before = System.currentTimeMillis() / 1000
+            editor.execute(photo, "develop.set", """{"control": "light.exposure", "value": 1.0}""")
+            // the engine reads the phone's time zone to store the time, and again to give it back
+            assertTrue(editor.photo(photo).editedAt!!.toLong() in before..System.currentTimeMillis() / 1000)
+
+            editor.execute(null, "album.delete", """{"id": $id}""")
+            assertEquals(emptyList<AlbumInfo>(), editor.albums())
+            assertThrows(EditorException.InvalidRequest::class.java) { editor.albumPhotos(id) }
+            assertEquals(1, editor.photos().size)
         }
     }
 
