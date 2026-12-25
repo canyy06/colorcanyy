@@ -61,6 +61,11 @@
         <item quantity="one">This photo is already in your library.</item>
         <item quantity="other">These photos are already in your library.</item>
     </plurals>
+    <plurals name="import_without_marks">
+        <item quantity="one">%1$d photo had too many retouched spots and masks, so it was added without them. The original file hasn\'t changed.</item>
+        <item quantity="other">%1$d photos had too many retouched spots and masks, so they were added without them. The original files haven\'t changed.</item>
+    </plurals>
+    <string name="import_without_marks_detail">Added without its retouched spots and masks, because there were too many. The original file hasn\'t changed.</string>
     <string name="import_details">Details</string>
     <string name="import_details_title">Photos that couldn\'t be added</string>
 

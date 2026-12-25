@@ -57,6 +57,11 @@
         <item quantity="one">Bu fotoğraf zaten kütüphanende.</item>
         <item quantity="other">Bu fotoğraflar zaten kütüphanende.</item>
     </plurals>
+    <plurals name="import_without_marks">
+        <item quantity="one">%1$d fotoğrafta çok fazla rötuş ve maske vardı, bu yüzden onlar olmadan eklendi. Orijinal dosya değişmedi.</item>
+        <item quantity="other">%1$d fotoğrafta çok fazla rötuş ve maske vardı, bu yüzden onlar olmadan eklendi. Orijinal dosyalar değişmedi.</item>
+    </plurals>
+    <string name="import_without_marks_detail">Rötuş ve maskeleri çok fazla olduğu için onlar olmadan eklendi. Orijinal dosya değişmedi.</string>
     <string name="import_details">Ayrıntılar</string>
     <string name="import_details_title">Eklenemeyen fotoğraflar</string>
 

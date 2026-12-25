@@ -8,7 +8,13 @@ enum class FailureReason { Unsupported, Heic, TooLarge, Corrupt, OutOfMemory, St
 
 data class ImportFailure(val fileName: String, val reason: FailureReason)
 
-data class ImportSummary(val added: Int, val alreadyThere: Int, val failures: List<ImportFailure>)
+data class ImportSummary(
+    val added: Int,
+    val alreadyThere: Int,
+    val failures: List<ImportFailure>,
+    /** The names of those of the [added] ones that came with more spots and masks than the engine takes, and are without any now. */
+    val withoutMarks: List<String> = emptyList(),
+)
 
 /** Brings picked photos into the library. */
 class PhotoImporter(private val files: PickedFiles, private val editor: EditorHost) {
@@ -19,6 +25,7 @@ class PhotoImporter(private val files: PickedFiles, private val editor: EditorHo
         var alreadyThere = 0
         var full = false
         val failures = mutableListOf<ImportFailure>()
+        val withoutMarks = mutableListOf<String>()
         uris.forEachIndexed { index, uri ->
             onProgress(index)
             val mimeType = files.mimeType(uri)
@@ -26,6 +33,7 @@ class PhotoImporter(private val files: PickedFiles, private val editor: EditorHo
             val reason = if (full) FailureReason.StorageFull else try {
                 val result = files.withCopy(uri, name) { copy -> editor.call { it.importPhoto(copy.path) } }
                 if (result.alreadyInLibrary) alreadyThere++ else added++
+                if (result.spotsAndMasksLeftOut) withoutMarks += name
                 null
             } catch (_: SourceUnavailable) {
                 FailureReason.SourceUnavailable
@@ -35,7 +43,7 @@ class PhotoImporter(private val files: PickedFiles, private val editor: EditorHo
             if (reason != null) failures += ImportFailure(name, reason)
             full = reason == FailureReason.StorageFull
         }
-        return ImportSummary(added, alreadyThere, failures)
+        return ImportSummary(added, alreadyThere, failures, withoutMarks)
     }
 
     private fun reason(e: EditorException, name: String, mimeType: String?): FailureReason {

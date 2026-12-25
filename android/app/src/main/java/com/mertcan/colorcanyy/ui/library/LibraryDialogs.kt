@@ -48,6 +48,7 @@ fun NoticeHost(notice: Notice?, snackbars: SnackbarHostState, onShown: (Notice) 
         LaunchedEffect(Unit) { details = false }
         return
     }
+    val resources = LocalResources.current
     val summary = (notice as? Notice.Imported)?.summary
     val onlyFailure = summary?.failures?.singleOrNull()?.reason?.takeIf { summary.added + summary.alreadyThere == 0 }
     val close = {
@@ -55,11 +56,13 @@ fun NoticeHost(notice: Notice?, snackbars: SnackbarHostState, onShown: (Notice) 
         onShown(notice)
     }
     when {
-        summary != null && details -> DetailsDialog(stringResource(R.string.import_details_title), summary.failures.map { it.fileName to stringResource(it.reason.message) }, close)
+        summary != null && details -> {
+            val title = if (summary.withoutMarks.isEmpty()) R.string.import_details_title else R.string.import_details
+            DetailsDialog(stringResource(title), summary.details(resources), close)
+        }
         summary != null && summary.failures.any { it.reason == FailureReason.StorageFull } -> StorageFullDialog(summary, close)
         onlyFailure != null && !onlyFailure.passes -> MessageDialog(stringResource(onlyFailure.message), close)
         else -> {
-            val resources = LocalResources.current
             LaunchedEffect(notice) {
                 try {
                     val result = when (notice) {
@@ -69,7 +72,7 @@ fun NoticeHost(notice: Notice?, snackbars: SnackbarHostState, onShown: (Notice) 
                         is Notice.Done -> snackbars.showSnackbar(resources.getString(notice.text))
                         is Notice.Imported -> snackbars.showSnackbar(
                             message = if (onlyFailure != null) resources.getString(onlyFailure.message) else notice.summary.sentence(resources),
-                            actionLabel = if (onlyFailure != null || notice.summary.failures.isEmpty()) null else resources.getString(R.string.import_details),
+                            actionLabel = if (onlyFailure != null || notice.summary.details(resources).isEmpty()) null else resources.getString(R.string.import_details),
                             duration = SnackbarDuration.Long,
                         )
                     }
