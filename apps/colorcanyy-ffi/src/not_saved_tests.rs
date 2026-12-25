@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 /// A library whose catalog stops taking writes once `fail` is set.
-fn flaky_library(dir: &Scratch) -> (Arc<Editor>, Flaky) {
+pub(crate) fn flaky_library(dir: &Scratch) -> (Arc<Editor>, Flaky) {
     let editor = dir.open();
     let store = Flaky::default();
     let stores = LibraryStores { dir: "flaky".into(), catalog: Box::new(store.clone()), files: Box::new(MemStore::new()), on_disk: false };
