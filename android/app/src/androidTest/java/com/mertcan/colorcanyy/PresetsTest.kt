@@ -15,6 +15,7 @@ import com.mertcan.colorcanyy.data.Crop
 import com.mertcan.colorcanyy.data.CropEdit
 import com.mertcan.colorcanyy.data.CropRect
 import com.mertcan.colorcanyy.data.FAVORITES_GROUP
+import com.mertcan.colorcanyy.data.IMPORTED_GROUP
 import com.mertcan.colorcanyy.data.PRESET_AMOUNT
 import com.mertcan.colorcanyy.data.USER_GROUP
 import com.mertcan.colorcanyy.data.createPreset
@@ -267,6 +268,10 @@ class PresetsTest : EditorOnScreen() {
         save("Elsewhere", group = "Holiday")
         tile("Elsewhere")
         Screen.awaitThat("its chip") { Screen.lookAgain().let { Screen.find("Holiday")?.control()?.takeIf { it.checked } } }
+        // that word means the ones with a heart
+        save("Loved", group = "Favorites")
+        val loved = awaitOwn("three presets") { it.size == 3 }.single { it.name == "Loved" }
+        assertEquals(USER_GROUP to true, loved.group to loved.favorite)
         // without a name there is nothing to save
         addPresets("Create preset")
         awaitButton("Save", enabled = false)
@@ -305,6 +310,23 @@ class PresetsTest : EditorOnScreen() {
         Screen.awaitGone("Amount")
         assertEquals(before + 1, steps())
         assertEquals(1.5, value("light.exposure"), 0.0)
+    }
+
+    /** In Turkish capitals too, whose dotted and dotless i are two letters. */
+    @SdkSuppress(minSdkVersion = 33)
+    @Test
+    fun aGroupIsFoundByItsTurkishName() {
+        Language.set("tr")
+        open(Section.Presets)
+        for ((typed, group) in listOf("FİLM" to "Film", "içe aktarılanlar" to IMPORTED_GROUP, "KENDİ PRESETLERİM" to USER_GROUP)) {
+            awaitButton("Preset ekle").click()
+            awaitButton("Preset oluştur").click()
+            type("Ad $typed")
+            type(typed, field = 1)
+            awaitButton("Kaydet").click()
+            Screen.awaitGone("Yeni preset")
+            assertEquals(group, awaitOwn(typed) { all -> all.any { it.name == "Ad $typed" } }.single { it.name == "Ad $typed" }.group)
+        }
     }
 
     /** What is on its way is not on the photo yet: the preset that shows can be gone when it is. */

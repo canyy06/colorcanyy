@@ -246,7 +246,8 @@ Köprü sözleşmesi `docs/android.md` 6.2 "Presetler (Faz 5)"dedir; ayrıldıkl
 - **Uzun basma menüsü:** Favorilere ekle / Favorilerden çıkar; kendi presetlerinde ve içe aktarılanlarda ayrıca Yeniden adlandır ve Sil (onaylı).
   Aynı eylemler, uygulanmış preset açık gruptaysa Miktar'ın altında düğme olarak da durur (Bölüm 11). Silmek fotoğrafları değiştirmez.
 - **"+" düğmesi** (çip satırının sonunda, sabit): "Preset oluştur" ve "Preset içe aktar". Tek düğme, çünkü iki düğme dar telefonda çiplere yer bırakmıyordu.
-  - Oluştur: ad (1–100 karakter), grup (varsayılan "Kendi presetlerim"; hazır bir grubun görünen adı yazılırsa oraya girer) ve dahil edilecek
+  - Oluştur: ad (1–100 karakter), grup (varsayılan "Kendi presetlerim"; hazır bir grubun görünen adı yazılırsa oraya girer, "Favoriler"
+    yazılırsa "Kendi presetlerim"e favori olarak) ve dahil edilecek
     ayar grupları (kopyala ile aynı liste; kırpma, maske, rötuş ve kırmızı göz seçili gelmez) sorulur. Kaydedince o grup açılır. Preset
     fotoğrafa uygulanmış sayılmaz.
   - İçe aktar: sistem dosya seçicisi (`ACTION_OPEN_DOCUMENT`, çoklu). Android bu dosya türlerini tanımadığı için seçici bütün dosyaları gösterir;

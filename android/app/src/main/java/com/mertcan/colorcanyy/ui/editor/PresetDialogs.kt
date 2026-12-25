@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.mertcan.colorcanyy.R
-import com.mertcan.colorcanyy.data.FAVORITES_GROUP
 import com.mertcan.colorcanyy.data.NAME_LENGTH
 import com.mertcan.colorcanyy.data.USER_GROUP
 import com.mertcan.colorcanyy.data.typedName
@@ -36,13 +35,18 @@ import com.mertcan.colorcanyy.ui.theme.Spacing
 @Composable
 fun SavePresetSheet(onSave: (name: String, group: String, parts: Set<CopyGroup>) -> Unit, onClose: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
-    val mine = USER_GROUP.groupTitle
-    var group by rememberSaveable { mutableStateOf(mine) }
+    /** Null until something is typed: the app's word for its own group is another one after a change of language. */
+    var group by rememberSaveable { mutableStateOf<String?>(null) }
     var parts by rememberSaveable { mutableStateOf(CopyGroup.Usual) }
     /** The app's words for the engine's groups: with one of them the preset goes where it says. */
-    val known = (PresetGroups.keys - FAVORITES_GROUP).associateBy { it.groupTitle.lowercase() }
+    val groups = PresetGroups.keys.associateWith { it.groupTitle }
     // read again when it is saved: the button can be pressed before what was typed last is drawn
-    fun groupTyped() = if (group.isBlank()) USER_GROUP else typedName(group)?.let { known[it.lowercase()] ?: it }
+    fun groupTyped(): String? {
+        val text = group
+        if (text.isNullOrBlank()) return USER_GROUP
+        // not by small letters: the Turkish dotted capital has no single one of its own there
+        return typedName(text)?.let { typed -> groups.entries.firstOrNull { it.value.equals(typed, ignoreCase = true) }?.key ?: typed }
+    }
 
     Sheet(onClose) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
@@ -55,7 +59,7 @@ fun SavePresetSheet(onSave: (name: String, group: String, parts: Set<CopyGroup>)
                 isError = name.isNotEmpty() && typedName(name) == null, keyboardOptions = words, singleLine = true,
             )
             OutlinedTextField(
-                group, { group = it }, padding, label = { Text(stringResource(R.string.preset_group_label)) }, supportingText = if (groupTyped() == null) rule else null,
+                group ?: groups.getValue(USER_GROUP), { group = it }, padding, label = { Text(stringResource(R.string.preset_group_label)) }, supportingText = if (groupTyped() == null) rule else null,
                 isError = groupTyped() == null, keyboardOptions = words.copy(imeAction = ImeAction.Done), singleLine = true,
             )
             Text(stringResource(R.string.preset_include), padding.semantics { heading() }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)

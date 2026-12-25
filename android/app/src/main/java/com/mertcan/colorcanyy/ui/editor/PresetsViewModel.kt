@@ -7,9 +7,11 @@ import androidx.lifecycle.viewModelScope
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
+import com.mertcan.colorcanyy.data.FAVORITES_GROUP
 import com.mertcan.colorcanyy.data.PresetImportSummary
 import com.mertcan.colorcanyy.data.PresetImporter
 import com.mertcan.colorcanyy.data.PresetPictures
+import com.mertcan.colorcanyy.data.USER_GROUP
 import com.mertcan.colorcanyy.data.createPreset
 import com.mertcan.colorcanyy.data.deletePreset
 import com.mertcan.colorcanyy.data.renamePreset
@@ -66,9 +68,12 @@ class PresetsViewModel(
         PresetNotice.Failed(e)
     }
 
-    /** Of the photo as it is after the edits made before this call. */
+    /** Of the photo as it is after the edits made before this call. In the group of favorites it is one of the user's own with a heart. */
     fun create(name: String, group: String, parts: Set<CopyGroup>) = change(R.string.preset_created) { editor ->
-        editor.createPreset(photoId, name, group, parts.map { it.id }).also(pictures::forget)
+        editor.createPreset(photoId, name, group.ifEmpty { USER_GROUP }, parts.map { it.id }).also {
+            pictures.forget(it)
+            if (group == FAVORITES_GROUP) editor.setPresetFavorite(it, true)
+        }
     }
 
     fun rename(id: String, name: String) = change(R.string.preset_renamed) { it.renamePreset(id, name).let { null } }
