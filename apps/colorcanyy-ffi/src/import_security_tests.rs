@@ -2,8 +2,9 @@
 
 use crate::tests::Scratch;
 use crate::{Editor, EditorError, ImportResult, limits};
-use lightcraft_codecs::{ChromaSubsampling, EncodeImage, EncodeMeta, Samples, encode_jpeg, encode_png};
+use lightcraft_codecs::{ChromaSubsampling, EncodeImage, EncodeMeta, JxlOptions, Samples, encode_jpeg, encode_jxl, encode_png};
 use lightcraft_engine::catalog::{PhotoId, Source};
+use lightcraft_raw::{BlackLevel, Cfa, ColorData, DngWriteOptions, OpcodeLists, Orientation, RawData, RawFormat, RawImage, Rect, write_dng};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
@@ -128,8 +129,65 @@ fn a_photo_with_too_many_pixels_is_refused_from_its_header() {
     let frame = bytes.windows(2).position(|w| w[0] == 0xff && (0xc0..=0xc2).contains(&w[1])).unwrap();
     // marker, length, precision, then height and width
     bytes[frame + 5..frame + 9].copy_from_slice(&[0x0f, 0xa0, 0x0f, 0xa0]);
-    assert!(4000 * 4000 > limits::max_pixels(RAM));
+    assert!(4000 * 4000 > limits::max_pixels(RAM, 12));
     let result = import(&editor, &source(&dir, "huge.jpg", &bytes));
+    assert!(matches!(result, Err(EditorError::TooLarge(_))), "{result:?}");
+    assert_nothing_kept(&dir, &editor);
+}
+
+#[test]
+fn a_format_that_is_opened_whole_may_have_fewer_pixels() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    // 487 MB were measured for 24 MP of this kind: the largest that fits a fifth of the RAM is 1599 x 1599
+    let result = import(&editor, &source(&dir, "large.png", &png(1700, 1700, 0)));
+    assert!(matches!(result, Err(EditorError::TooLarge(_))), "{result:?}");
+    assert_nothing_kept(&dir, &editor);
+    import(&editor, &source(&dir, "fits.png", &png(1500, 1500, 0))).unwrap();
+}
+
+#[test]
+fn a_jpeg_xl_photo_is_measured_before_it_is_decoded() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let data = vec![90; 1000 * 1000 * 3];
+    let image = EncodeImage { width: 1000, height: 1000, channels: 3, samples: Samples::U8(&data) };
+    let mut bytes = encode_jxl(&image, &JxlOptions::default(), &EncodeMeta::default()).unwrap();
+    // the size is all that is left, so decoding it would say that the file is damaged
+    bytes.truncate(bytes.len() / 2);
+    let result = import(&editor, &source(&dir, "large.jxl", &bytes));
+    assert!(matches!(result, Err(EditorError::TooLarge(_))), "{result:?}");
+    assert_nothing_kept(&dir, &editor);
+}
+
+#[test]
+fn a_raw_photo_is_measured_by_its_sensor_not_by_its_crop() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let (width, height) = (2400, 2000);
+    let raw = RawImage {
+        format: RawFormat::Dng,
+        width,
+        height,
+        cpp: 1,
+        data: RawData::U16(vec![900; width * height]),
+        cfa: Cfa::bayer("RGGB"),
+        bits: 12,
+        black: BlackLevel::uniform(64.0),
+        white: vec![4095.0],
+        active_area: Rect::new(0, 0, width, height),
+        crop: Rect::new(1000, 900, 64, 48),
+        orientation: Orientation::Normal,
+        color: ColorData::default(),
+        wb_multipliers: None,
+        linearized: false,
+        pixel_aspect: 1.0,
+        opcodes: OpcodeLists::default(),
+        metadata: Default::default(),
+        lens_metadata: Default::default(),
+    };
+    let bytes = write_dng(&raw, &DngWriteOptions::default()).unwrap();
+    let result = import(&editor, &source(&dir, "sensor.dng", &bytes));
     assert!(matches!(result, Err(EditorError::TooLarge(_))), "{result:?}");
     assert_nothing_kept(&dir, &editor);
 }
@@ -219,4 +277,85 @@ fn an_import_does_not_end_a_drag_or_change_the_active_photo() {
     let session = editor.session.lock().unwrap();
     assert_eq!(session.active(), before);
     assert!(session.interaction.is_some());
+}
+
+/// A raw photo with a small JPEG inside, as cameras write them; `damaged`: from which byte its raw data is noise.
+fn dng_with_jpeg(damaged: Option<usize>) -> Vec<u8> {
+    let mut b = crate::import_tests::dng_packed(128, 96, [0.5, 1.0, 0.7]);
+    let u32_at = |b: &[u8], at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap()) as usize;
+    let ifd = u32_at(&b, 4);
+    let entries = usize::from(u16::from_le_bytes([b[ifd], b[ifd + 1]]));
+    let value =
+        |b: &[u8], tag: u16| (0..entries).map(|i| ifd + 2 + 12 * i).find(|&at| b[at..at + 2] == tag.to_le_bytes()).map(|at| u32_at(b, at + 8));
+    let (tile, len) = (value(&b, 324).unwrap(), value(&b, 325).unwrap());
+    if let Some(from) = damaged {
+        b[tile + from..tile + len].fill(0xab);
+    }
+    let picture = jpeg();
+    let at = b.len();
+    b.extend_from_slice(&picture);
+    b.resize(b.len().next_multiple_of(2), 0);
+    let second = b.len();
+    let next = ifd + 2 + 12 * entries;
+    b[next..next + 4].copy_from_slice(&(second as u32).to_le_bytes());
+    let tags: [(u16, u32); 8] = [(254, 1), (256, 64), (257, 48), (259, 7), (262, 6), (273, at as u32), (278, 48), (279, picture.len() as u32)];
+    b.extend_from_slice(&(tags.len() as u16).to_le_bytes());
+    for (tag, value) in tags {
+        b.extend_from_slice(&[tag.to_le_bytes(), 4u16.to_le_bytes()].concat());
+        b.extend_from_slice(&[1u32.to_le_bytes(), value.to_le_bytes()].concat());
+    }
+    b.extend_from_slice(&[0; 4]);
+    b
+}
+
+#[test]
+fn a_raw_with_damaged_pixels_is_not_replaced_by_the_jpeg_inside_it() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    // the header of the raw data, which is looked at first, and what follows it
+    for from in [0, 2, 60] {
+        let bytes = dng_with_jpeg(Some(from));
+        let shown = lightcraft_engine::files::load_bytes(&bytes, 256);
+        assert!(shown.is_ok_and(|(_, info)| !info.raw), "{from}: the engine does not use the JPEG, so this shows nothing");
+        let result = import(&editor, &source(&dir, "a.dng", &bytes));
+        assert!(matches!(result, Err(EditorError::Corrupt(_))), "{from}: {result:?}");
+        assert!(editor.photos().unwrap().is_empty() && originals(&dir).is_empty());
+    }
+
+    let whole = import(&editor, &source(&dir, "b.dng", &dng_with_jpeg(None))).unwrap();
+    assert!(whole.photo.is_raw);
+}
+
+#[test]
+fn importing_a_photo_again_brings_its_lost_or_shortened_copy_back() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let bytes = png(64, 48, 1);
+    let path = source(&dir, "a.png", &bytes);
+    let id = import(&editor, &path).unwrap().photo.id;
+    let copy = originals(&dir).pop().unwrap();
+    editor.execute(Some(id), "develop.set".into(), json!({"control": "light.exposure", "value": 1.0}).to_string()).unwrap();
+    let show = || {
+        editor.render_preview(crate::PreviewRequest { photo_id: id, max_width: 40, max_height: 40, draft: false, before: false, mask_overlay: None })
+    };
+
+    for lose in [|p: &Path| std::fs::remove_file(p).unwrap(), |p: &Path| std::fs::write(p, b"short").unwrap()] {
+        lose(&copy);
+        editor.trim_memory();
+        let _ = show();
+        let again = import(&editor, &path).unwrap();
+        assert!(again.already_in_library && again.photo.id == id && again.photo.edited);
+        assert_eq!(std::fs::read(&copy).unwrap(), bytes);
+        editor.trim_memory();
+        show().unwrap();
+    }
+}
+
+#[test]
+fn an_import_does_not_read_the_photo_while_the_other_calls_wait() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    editor.session.lock().unwrap().media.file_probe = Some(std::sync::Arc::new(|_| Err("read under the session's lock".into())));
+    let result = import(&editor, &source(&dir, "a.png", &png(64, 48, 1)));
+    assert!(result.is_ok(), "{result:?}");
 }

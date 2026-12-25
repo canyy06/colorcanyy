@@ -1,8 +1,9 @@
 //! What an export must not carry out of the phone, must not leave behind, and must not attempt.
 
 use crate::tests::Scratch;
-use crate::{Editor, EditorError, ExportFormat, ExportListener, ExportMetadata, ExportSettings, ExportStage, ExportedFile};
+use crate::{Editor, EditorError, ExportFormat, ExportListener, ExportMetadata, ExportSettings, ExportStage, ExportedFile, limits};
 use lightcraft_codecs::{ChromaSubsampling, EncodeImage, EncodeMeta, Samples, encode_jpeg, encode_png};
+use lightcraft_engine::catalog::PhotoId;
 use lightcraft_meta::{Metadata, extract, write_exif};
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -124,6 +125,18 @@ fn the_camera_is_left_out_when_asked() {
 }
 
 #[test]
+fn an_export_names_this_app_as_its_software() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let id = import(&editor, &dir, 32, 24);
+    for format in FORMATS {
+        let file = export(&editor, &dir, id, settings(format)).unwrap();
+        let bytes = std::fs::read(&file.path).unwrap();
+        assert_eq!(extract(&bytes).software.as_deref(), Some("ColorCanyy"), "{format:?}");
+    }
+}
+
+#[test]
 fn a_cancelled_or_failing_export_leaves_no_file() {
     let dir = Scratch::new();
     let editor = dir.open();
@@ -200,9 +213,11 @@ fn check_limit(editor: &Editor, dir: &Scratch, id: u64) -> u32 {
 #[test]
 fn an_export_larger_than_the_memory_is_refused_at_the_advertised_size() {
     let dir = Scratch::new();
-    let small_phone = || Editor::open(dir.path().to_str().unwrap().into(), 16 << 20).unwrap();
+    let small_phone = || Editor::open(dir.path().to_str().unwrap().into(), 32 << 20).unwrap();
     let editor = small_phone();
     let id = import(&editor, &dir, 520, 520);
+    let untouched = editor.session.lock().unwrap().catalog.photo(PhotoId(id)).map(|p| limits::bytes_per_output_pixel(&p.develop));
+    assert_eq!(untouched, Some(30), "a photo as it was imported counts as edited");
     let whole = check_limit(&editor, &dir, id);
     // a tight crop needs the source at more than twice the output's size
     set(&editor, id, "crop.set", json!({"rect": [0.3, 0.3, 0.7, 0.7]}));
@@ -220,7 +235,7 @@ fn an_export_larger_than_the_memory_is_refused_at_the_advertised_size() {
 #[test]
 fn the_advertised_size_holds_where_the_source_changes() {
     let dir = Scratch::new();
-    let editor = Editor::open(dir.path().to_str().unwrap().into(), 16 << 20).unwrap();
+    let editor = Editor::open(dir.path().to_str().unwrap().into(), 32 << 20).unwrap();
     let id = import(&editor, &dir, 3000, 90);
     check_limit(&editor, &dir, id);
 }
@@ -254,4 +269,21 @@ fn the_name_follows_the_original_and_small_photos_are_not_enlarged() {
         let header = lightcraft_codecs::read_header(&std::fs::read(&file.path).unwrap()).unwrap();
         assert_eq!((header.width, header.height), (32, 24));
     }
+}
+
+#[test]
+fn a_webp_longer_than_the_format_allows_is_refused_before_the_work() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let id = import(&editor, &dir, limits::MAX_WEBP_EDGE as u32 + 100, 8);
+    let stages = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let seen = stages.clone();
+    let listener = Answer(Box::new(move |_| seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < u32::MAX));
+    let result = editor.export_photo(id, settings(ExportFormat::Webp), out_dir(&dir).to_str().unwrap().into(), Box::new(listener));
+    assert!(matches!(result, Err(EditorError::TooLarge(_))), "{result:?}");
+    assert_eq!(stages.load(std::sync::atomic::Ordering::Relaxed), 0);
+
+    let fits = ExportSettings { long_edge: Some(limits::MAX_WEBP_EDGE as u32), ..settings(ExportFormat::Webp) };
+    export(&editor, &dir, id, fits).unwrap();
+    export(&editor, &dir, id, settings(ExportFormat::Png)).unwrap();
 }

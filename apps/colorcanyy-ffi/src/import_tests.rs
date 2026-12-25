@@ -5,7 +5,8 @@ use crate::{Editor, EditorError, ImportResult};
 use lightcraft_codecs::exif::minimal_exif;
 use lightcraft_codecs::{ChromaSubsampling, EncodeImage, EncodeMeta, Samples, encode_jpeg, encode_png, encode_webp_lossless};
 use lightcraft_raw::{
-    BlackLevel, Cfa, ColorData, DngCompression, DngWriteOptions, Mat3, OpcodeLists, Orientation, RawData, RawFormat, RawImage, Rect, write_dng,
+    BlackLevel, Cfa, ColorData, DngCompression, DngWriteOptions, Mat3, Opcode, OpcodeLists, Orientation, RawData, RawFormat, RawImage, Rect,
+    write_dng,
 };
 use serde_json::json;
 use std::path::PathBuf;
@@ -123,13 +124,45 @@ fn unknown_photo_id_is_invalid_request() {
     assert!(matches!(editor.photo(u64::MAX), Err(EditorError::InvalidRequest(_))));
 }
 
-#[test]
-fn dng_imports_as_raw() {
-    let dir = Scratch::new();
-    let editor = dir.open();
-    let (w, h) = (32, 24);
+/// A raw photo whose camera read `neutral` as neutral.
+pub(crate) fn dng(w: usize, h: usize, neutral: [f64; 3]) -> Vec<u8> {
+    written(&raw_image(w, h, neutral), DngCompression::Uncompressed, None)
+}
+
+/// [`dng`] with its pixels in one compressed tile.
+pub(crate) fn dng_packed(w: usize, h: usize, neutral: [f64; 3]) -> Vec<u8> {
+    written(&raw_image(w, h, neutral), DngCompression::Lj92 { tile: 256 }, None)
+}
+
+/// [`dng`] whose lens bends straight lines: a point `r` from the middle (1 in the corners) was recorded at
+/// `r * (1 + bend * r * r)`.
+pub(crate) fn dng_with_lens(w: usize, h: usize, neutral: [f64; 3], bend: f64) -> Vec<u8> {
+    written(&bent(raw_image(w, h, neutral), bend), DngCompression::Uncompressed, None)
+}
+
+/// [`dng_with_lens`] that another program has edited: `edits` are its `crs:` attributes, `parts` its `crs:` elements.
+/// `light` is how bright each pixel is.
+pub(crate) fn dng_edited(w: usize, h: usize, bend: f64, edits: &str, parts: &str, light: impl Fn(usize, usize) -> u16) -> Vec<u8> {
+    let mut raw = bent(raw_image(w, h, [0.5, 1.0, 0.7]), bend);
+    raw.data = RawData::U16((0..w * h).map(|i| light(i % w, i / w)).collect());
+    let xmp = format!(
+        r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" {edits}>{parts}</rdf:Description></rdf:RDF></x:xmpmeta>"#
+    );
+    written(&raw, DngCompression::Uncompressed, Some(xmp))
+}
+
+fn bent(mut raw: RawImage, bend: f64) -> RawImage {
+    raw.opcodes.list3.push(Opcode::WarpRectilinear { planes: vec![[1.0, bend, 0.0, 0.0, 0.0, 0.0]], center: [0.5, 0.5] });
+    raw
+}
+
+fn written(raw: &RawImage, compression: DngCompression, xmp: Option<String>) -> Vec<u8> {
+    write_dng(raw, &DngWriteOptions { compression, xmp, ..Default::default() }).unwrap()
+}
+
+fn raw_image(w: usize, h: usize, neutral: [f64; 3]) -> RawImage {
     let data: Vec<u16> = (0..w * h).map(|i| (64 + (i * 31) % 3000) as u16).collect();
-    let raw = RawImage {
+    RawImage {
         format: RawFormat::Dng,
         width: w,
         height: h,
@@ -145,7 +178,7 @@ fn dng_imports_as_raw() {
         color: ColorData {
             illuminant: [21, 0],
             color_matrix: [Some(Mat3([[0.7, -0.1, -0.05], [-0.4, 1.2, 0.2], [-0.1, 0.2, 0.6]])), None],
-            as_shot_neutral: Some([0.5, 1.0, 0.7]),
+            as_shot_neutral: Some(neutral),
             ..Default::default()
         },
         wb_multipliers: None,
@@ -154,8 +187,15 @@ fn dng_imports_as_raw() {
         opcodes: OpcodeLists::default(),
         metadata: Default::default(),
         lens_metadata: Default::default(),
-    };
-    let dng = write_dng(&raw, &DngWriteOptions { compression: DngCompression::Uncompressed, ..Default::default() }).unwrap();
+    }
+}
+
+#[test]
+fn dng_imports_as_raw() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let (w, h) = (32, 24);
+    let dng = dng(w, h, [0.5, 1.0, 0.7]);
 
     let imported = import(&editor, &write_source(&dir, "shot.dng", &dng)).unwrap();
     assert!(imported.photo.is_raw);

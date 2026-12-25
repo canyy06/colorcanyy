@@ -1,6 +1,7 @@
 package com.mertcan.colorcanyy
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.engine.Editor
@@ -10,12 +11,20 @@ import com.mertcan.colorcanyy.engine.ExportListener
 import com.mertcan.colorcanyy.engine.ExportMetadata
 import com.mertcan.colorcanyy.engine.ExportSettings
 import com.mertcan.colorcanyy.engine.ExportStage
+import com.mertcan.colorcanyy.engine.ImagePoint
+import com.mertcan.colorcanyy.engine.PixelImage
+import com.mertcan.colorcanyy.engine.PointSpace
 import com.mertcan.colorcanyy.engine.PreviewRequest
+import com.mertcan.colorcanyy.engine.RegionRequest
 import com.mertcan.colorcanyy.engine.engineVersion
 import java.io.File
+import kotlin.math.abs
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -105,4 +114,77 @@ class BridgeTest {
             assertThrows(EditorException.InvalidRequest::class.java) { editor.execute(null, "lens.downloadDatabase", "{}") }
         }
     }
+
+    private fun importGray(editor: Editor): ULong {
+        val source = File(dir, "picked/gray.png")
+        source.parentFile!!.mkdirs()
+        val bitmap = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GRAY) }
+        source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return editor.importPhoto(source.path).photo.id
+    }
+
+    private fun Editor.masks(photo: ULong): JSONArray = JSONObject(execute(photo, "develop.get", "{}")).getJSONArray("masks")
+
+    private fun assertNear(expected: ImagePoint, actual: ImagePoint?) {
+        assertTrue("$expected came as $actual", actual != null && abs(expected.x - actual.x) < 1e-3 && abs(expected.y - actual.y) < 1e-3)
+    }
+
+    /** The list of nullable records is what only this binding has: a null must stay in its place between two points. */
+    @Test
+    fun pointsGoToThePhotoAndComeBack() {
+        open().use { editor ->
+            val photo = importGray(editor)
+            editor.execute(photo, "crop.set", """{"rect": [0.1, 0.2, 0.7, 0.9]}""")
+            editor.execute(photo, "develop.set", """{"control": "optics.distortion", "value": 30}""")
+            val shown = listOf(ImagePoint(0.0, 0.0), ImagePoint(0.8, 0.3), ImagePoint(-0.2, 1.2))
+            val onPhoto = PointSpace.values().associateWith { editor.toPhoto(photo, shown, it) }
+            for ((space, points) in onPhoto) {
+                val back = editor.toScreen(photo, points, space)
+                assertEquals(shown.size, back.size)
+                shown.zip(back).forEach { (from, to) -> assertNear(from, to) }
+            }
+            // only mask points also undo the lens correction
+            assertTrue(abs(onPhoto.getValue(PointSpace.MASK)[0].x - onPhoto.getValue(PointSpace.RETOUCH)[0].x) > 1e-3)
+
+            val near = onPhoto.getValue(PointSpace.MASK)[1]
+            val mixed = editor.toScreen(photo, listOf(near, ImagePoint(9.0, 9.0), near), PointSpace.MASK)
+            assertEquals(3, mixed.size)
+            assertNear(shown[1], mixed[0])
+            assertNull(mixed[1])
+            assertNear(shown[1], mixed[2])
+
+            assertThrows(EditorException.InvalidRequest::class.java) { editor.toPhoto(photo + 1u, shown, PointSpace.MASK) }
+            assertThrows(EditorException.InvalidRequest::class.java) { editor.toScreen(photo, listOf(ImagePoint(Double.NaN, 0.0)), PointSpace.MASK) }
+        }
+    }
+
+    @Test
+    fun aMaskIsShownInRedNamedAndTakenApart() {
+        open().use { editor ->
+            val photo = importGray(editor)
+            val added = JSONObject(editor.execute(photo, "mask.add", """{"kind": "linear", "start": [0.5, 0.4], "end": [0.5, 0.6]}"""))
+            val mask = added.getInt("activeMask")
+            fun preview(overlay: UInt?) = editor.renderPreview(PreviewRequest(photo, 32u, 32u, false, maskOverlay = overlay))
+            fun region(overlay: UInt?) =
+                editor.renderRegion(RegionRequest(photo, 0.0, 0.0, 1.0, 1.0, 32u, 32u, maskOverlay = overlay)).image
+            for (render in listOf(::preview, ::region)) {
+                val (without, with) = render(null) to render(mask.toUInt())
+                val last = without.rgba.size - 4
+                assertTrue(with.redness(0) > without.redness(0) + 50)
+                assertEquals(without.redness(last), with.redness(last))
+            }
+
+            editor.execute(photo, "mask.rename", """{"id": $mask, "name": " Gökyüzü "}""")
+            assertEquals("Gökyüzü", editor.masks(photo).getJSONObject(0).getString("name"))
+            assertThrows(EditorException.InvalidRequest::class.java) { editor.execute(photo, "mask.rename", """{"id": $mask, "name": " "}""") }
+
+            editor.execute(photo, "mask.addComponent", """{"id": $mask, "op": "subtract", "kind": "radial"}""")
+            assertEquals(2, editor.masks(photo).getJSONObject(0).getJSONArray("components").length())
+            editor.execute(photo, "mask.component", """{"id": $mask, "component": 1, "action": "delete"}""")
+            assertEquals(1, editor.masks(photo).getJSONObject(0).getJSONArray("components").length())
+        }
+    }
+
+    /** How much redder than green the pixel at a byte offset is. */
+    private fun PixelImage.redness(at: Int) = (rgba[at].toInt() and 0xff) - (rgba[at + 1].toInt() and 0xff)
 }

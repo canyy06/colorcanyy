@@ -1,8 +1,9 @@
 //! Writing a photo out as a JPEG, PNG or WebP file.
 
+use crate::preview::trim;
 use crate::{Editor, EditorError, catch, check_photo, limits};
 use lightcraft_engine::Session;
-use lightcraft_engine::catalog::PhotoId;
+use lightcraft_engine::catalog::{MediaKind, PhotoId};
 use lightcraft_engine::export::{ExportOptions, MetadataPolicy, Resize, output_size, prepare_export};
 use lightcraft_engine::pipeline::{OutputDepth, OutputSpace};
 use std::path::PathBuf;
@@ -86,12 +87,14 @@ impl Editor {
         let photo = session.catalog.photo(id).ok_or_else(|| EditorError::InvalidRequest(format!("no such photo {}", id.0)))?;
         let full = u128::from(photo.width) * u128::from(photo.height);
         let long = u128::from(photo.width.max(photo.height).max(1));
+        let is_raw = photo.kind == MediaKind::Raw;
         let (w, h) = output_size(photo, o);
         // the engine picks the source: a tight crop needs a larger one than its output suggests
         let job = session.export_job(id, w, h, OutputSpace::Srgb, OutputDepth::U8).map_err(EditorError::Corrupt)?;
         let edge = (job.level.max_edge() as u128).min(long);
         let source = u64::try_from(full * edge * edge / (long * long)).unwrap_or(u64::MAX);
-        Ok(limits::export_fits(self.device_ram_bytes, source, (w as u64).saturating_mul(h as u64)))
+        let bytes = limits::export_bytes(source, (w as u64).saturating_mul(h as u64), &job.settings, is_raw);
+        Ok(limits::export_fits(self.device_ram_bytes, bytes))
     }
 }
 
@@ -148,9 +151,15 @@ impl Editor {
             let prepared = {
                 let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
                 check_photo(&session, photo_id)?;
+                let (w, h) = session.catalog.photo(PhotoId(photo_id)).map(|p| output_size(p, &o)).unwrap_or_default();
+                if settings.format == ExportFormat::Webp && w.max(h) > limits::MAX_WEBP_EDGE {
+                    return Err(EditorError::TooLarge(format!("a WebP file has at most {} pixels a side", limits::MAX_WEBP_EDGE)));
+                }
                 if !self.export_fits(&mut session, PhotoId(photo_id), &o)? {
                     return Err(EditorError::OutOfMemory("not enough memory for this size; choose a smaller one".into()));
                 }
+                // what the photos looked at before left in memory would come on top
+                trim(&mut session);
                 prepare_export(&mut session, PhotoId(photo_id), &o, 1).map_err(EditorError::Corrupt)?
             };
             go_on(ExportStage::Rendering)?;
