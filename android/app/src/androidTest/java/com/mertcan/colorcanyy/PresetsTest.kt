@@ -5,6 +5,8 @@ import android.app.Instrumentation
 import android.content.ClipData
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.ViewModelStore
@@ -432,6 +434,24 @@ class PresetsTest : EditorOnScreen() {
         awaitOwn("the new one") { all -> all.any { it.name == "Last one" } }
         Screen.awaitThat("an end of it") { true.takeIf { presets.state.value.run { added == null && all.orEmpty().any { it.name == "Last one" } } } }
         finger.lift()
+    }
+
+    /** With text twice as large. */
+    @SdkSuppress(minSdkVersion = 28)
+    @Test
+    fun aNameKeepsItsWordsWhole() {
+        val font = 2f
+        open(Section.Presets, textSize = font)
+        chip("Landscape").click()
+        val words = engine.presets().filter { it.builtIn }.flatMap { it.name.split(' ') }
+        val paint = Paint().apply {
+            textSize = 11 * font * density
+            typeface = Typeface.create(Typeface.DEFAULT, 500, false)
+            letterSpacing = 0.5f / 11
+        }
+        val widest = words.maxOf(paint::measureText)
+        val tile = Screen.awaitThat("a tile") { Screen.nodes().firstOrNull { n -> n.control().run { checkable && bounds.height() > 90 * density } } }.control().bounds
+        assertTrue("$widest in $tile", tile.width() >= widest)
     }
 
     /** The app's own presets have no other choice. */

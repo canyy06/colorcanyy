@@ -226,7 +226,7 @@ private fun PresetTile(preset: PresetInfo, picture: PresetPicture?, selected: Bo
     val overPicture = scheme.background.copy(alpha = 0.8f)
     // large text gets more room, or words are broken in two
     Column(
-        Modifier.width(side * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)).focusRing()
+        Modifier.width(side * LocalDensity.current.fontScale.coerceIn(1f, 2f)).focusRing()
             .combinedClickable(role = Role.RadioButton, onLongClickLabel = stringResource(R.string.preset_options), onLongClick = { menu = true }, onClick = onClick)
             .semantics { this.selected = selected },
         horizontalAlignment = Alignment.CenterHorizontally,

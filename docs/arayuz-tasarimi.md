@@ -232,7 +232,7 @@ Köprü sözleşmesi `docs/android.md` 6.2 "Presetler (Faz 5)"dedir; ayrıldıkl
 - **İlk açılan grup:** fotoğrafa uygulanmış presetin grubu, yoksa favori varsa Favoriler, o da yoksa Siyah-beyaz. Preset uygulamak ya da favoriye
   eklemek açık grubu değiştirmez.
 - **Küçük resim şeridi:** yatay kayan liste. Her öğe 72dp kare küçük resim (Kompakt panelde 64dp) ve altında en fazla iki satır ad; büyük yazıda
-  öğe genişler, sözcükler bölünmez. Küçük resim presetin **bu fotoğraftaki** hâlidir: uygulanmış preset varsa ondan önceki, yoksa şimdiki ayarların
+  öğe genişler (en çok iki katına), sözcükler bölünmez. Küçük resim presetin **bu fotoğraftaki** hâlidir: uygulanmış preset varsa ondan önceki, yoksa şimdiki ayarların
   üstüne (`presetThumbnail`, 192px). Yani preset uygulamak ya da Miktar'ı değiştirmek şeridi değiştirmez.
   - En çok üç resim aynı anda çizilir, ekrandan çıkanın sırası iptal olur. Bellekte 8 MB tutulur, `onTrimMemory`'de boşaltılır; diske yazılmaz.
   - Hazır olana kadar nötr bir yer tutucu hafifçe nabız atar, çizilemeyenin yerinde kırık resim ikonu durur.
