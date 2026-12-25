@@ -64,6 +64,7 @@ import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.CROP_ANGLE
 import com.mertcan.colorcanyy.data.CropEdit
 import com.mertcan.colorcanyy.data.CropRect
+import com.mertcan.colorcanyy.data.inGroups
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.ui.IconAction
 import com.mertcan.colorcanyy.ui.SwitchRow
@@ -81,12 +82,15 @@ import kotlinx.coroutines.delay
 fun EditorScreen(
     viewModel: EditorViewModel,
     exportViewModel: ExportViewModel,
+    presetsViewModel: PresetsViewModel,
     /** In the order they were last used, see [open]. */
     sections: List<Section>,
     onSections: (List<Section>) -> Unit,
     onBack: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val presets by presetsViewModel.state.collectAsStateWithLifecycle()
+    val presetGroups = remember(presets.all) { presets.all?.inGroups() }
     val exports by exportViewModel.exports.collectAsStateWithLifecycle()
     LaunchedEffect(exports.isBusy) { if (!exports.isBusy) viewModel.completeDetail() }
     val snackbars = remember { SnackbarHostState() }
@@ -97,6 +101,8 @@ fun EditorScreen(
     var naming by rememberSaveable { mutableStateOf<Long?>(null) }
     /** The band or region that is open in a section with a choice of them. */
     var chosen by rememberSaveable { mutableStateOf(mapOf<Section, Int>()) }
+    /** The group of presets that is open; null until there are any. */
+    var presetGroup by rememberSaveable { mutableStateOf<String?>(null) }
     var guides by rememberSaveable { mutableStateOf(Guides.Thirds) }
     /** The next touch on the photo says what is grey. */
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -144,6 +150,17 @@ fun EditorScreen(
         }
     }
 
+    presets.notice?.let { notice ->
+        val message = stringResource(notice.text)
+        LaunchedEffect(notice) {
+            try {
+                snackbars.showSnackbar(message)
+            } finally {
+                presetsViewModel.noticeShown(notice)
+            }
+        }
+    }
+
     state.done?.let { done ->
         val message = stringResource(done.text)
         LaunchedEffect(done) {
@@ -179,7 +196,13 @@ fun EditorScreen(
         // also behind the system's buttons, next to the panel
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) { padding ->
-        val section = sections.lastOrNull() ?: Section.Light
+        val section = sections.lastOrNull() ?: Section.Presets
+        // the photo first: there is nothing to show the presets on without it
+        LaunchedEffect(presetsViewModel, section == Section.Presets && state.opened) { if (section == Section.Presets && state.opened) presetsViewModel.refresh() }
+        // chosen once: a preset that is applied or made a favorite later opens no other group
+        LaunchedEffect(presetGroups, state.version == null) {
+            if (presetGroups != null && state.version != null && presetGroup !in presetGroups) presetGroup = presetGroups.opensWith(state.preset?.presetId)
+        }
         LaunchedEffect(viewModel, section == Section.Crop) { viewModel.openCrop(section == Section.Crop) }
         // again once the frame is there: until then the photo can be zoomed
         LaunchedEffect(section == Section.Crop, state.crop?.image == null) { if (section == Section.Crop) zoom.reset() }
@@ -213,6 +236,12 @@ fun EditorScreen(
                 },
                 hasSections = section.tool != Tool.Mask || state.masks.mask != null,
                 above = {
+                    if (section == Section.Presets) {
+                        PresetStrip(
+                            presetGroups, presetGroup, state.preset?.presetId, state.version, presetsViewModel.photoId, presetsViewModel.pictures,
+                            onOpen = { presetGroup = it }, onApply = viewModel::applyPreset,
+                        )
+                    }
                     if (section == Section.Crop) CropRatios(state.crop, viewModel, say)
                     if (section.tool == Tool.Detail) DetailHeader(zoom, say)
                     if (section == Section.Retouch) RetouchHeader(state.retouch, viewModel)
@@ -257,8 +286,13 @@ fun EditorScreen(
                 val screen = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
                 Column {
                     BoxWithConstraints(Modifier.weight(1f)) {
-                        // two sliders under the section buttons at least; the Mask tool has its list and a heading there too
-                        val least = if (section.tool == Tool.Mask) 284.dp else 200.dp
+                        // two sliders under the section buttons at least; the Mask tool has its list and a heading there too, and the
+                        // presets have one slider under two rows
+                        val least = when (section.tool) {
+                            Tool.Mask -> 284.dp
+                            Tool.Presets -> 240.dp
+                            else -> 200.dp
+                        }
                         val height = (screen * size.heightShare).coerceAtLeast(least).coerceAtMost(maxHeight / 2)
                         Column {
                             Photo(state, snackbars, viewModel, guides, zoom, onPick, tools, Modifier.weight(1f).fillMaxWidth())
@@ -369,7 +403,7 @@ private fun Photo(
             if (tools != null && !state.comparing) tools(Modifier.fillMaxSize())
         }
         if (state.loading && !state.opened) Loading(isRaw = state.photo?.isRaw == true)
-        if ((state.loading && state.opened) || (state.comparing && before == null) || state.detailing) Refreshing(Modifier.align(Alignment.TopCenter))
+        if ((state.loading && state.opened) || (state.comparing && before == null) || state.detailing || state.applying) Refreshing(Modifier.align(Alignment.TopCenter))
         // below each other where there is no room for both
         FlowRow(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
             if (before != null) PhotoNote(stringResource(R.string.before), announced = true)

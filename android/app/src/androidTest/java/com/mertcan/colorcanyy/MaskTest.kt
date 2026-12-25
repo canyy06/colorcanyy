@@ -729,7 +729,7 @@ class MaskTest : EditorOnScreen() {
         scenario!!.onActivity {
             it.setContent {
                 CompositionLocalProvider(LocalSettings provides Settings(panel = PanelSize.Compact)) {
-                    ColorCanyyTheme { EditorScreen(viewModel, exports, listOf(Section.MaskAdjust), onSections = {}, onBack = {}) }
+                    ColorCanyyTheme { EditorScreen(viewModel, exports, presets, listOf(Section.MaskAdjust), onSections = {}, onBack = {}) }
                 }
             }
         }

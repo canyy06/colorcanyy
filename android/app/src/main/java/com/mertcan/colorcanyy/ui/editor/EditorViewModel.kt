@@ -25,7 +25,9 @@ import com.mertcan.colorcanyy.data.MaskPart
 import com.mertcan.colorcanyy.data.MaskShape
 import com.mertcan.colorcanyy.data.Masks
 import com.mertcan.colorcanyy.data.Painted
+import com.mertcan.colorcanyy.data.PRESET_AMOUNT
 import com.mertcan.colorcanyy.data.PhotoPoint
+import com.mertcan.colorcanyy.data.PresetAmountSpec
 import com.mertcan.colorcanyy.data.Ratio
 import com.mertcan.colorcanyy.data.RedEye
 import com.mertcan.colorcanyy.data.Retouch
@@ -81,10 +83,12 @@ import com.mertcan.colorcanyy.data.withBrightness
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.EditorInterface
 import com.mertcan.colorcanyy.engine.PhotoInfo
+import com.mertcan.colorcanyy.engine.PresetAmount
 import com.mertcan.colorcanyy.engine.PreviewRequest
 import com.mertcan.colorcanyy.engine.RegionRequest
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -124,6 +128,12 @@ data class EditorState(
     /** The adjustments by their id, empty until the photo is there. A drag shows here before the engine has it. */
     val controls: Map<String, Control> = emptyMap(),
     val blackAndWhite: Boolean = false,
+    /** What is applied, as long as nothing else was changed after it. Its amount shows here before the photo has it, as with the sliders. */
+    val preset: PresetAmount? = null,
+    /** A preset is on its way to the photo, which can take long. */
+    val applying: Boolean = false,
+    /** Another object once the photo can have been edited; null until it is there. */
+    val version: Any? = null,
     /** The photo's history has a step before this one, or after it. */
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
@@ -144,6 +154,12 @@ data class EditorState(
 ) {
     /** With the sliders of what is selected on the photo. */
     fun withLocal() = copy(controls = controls.filterKeys { !isLocal(it) } + retouch.controls + masks.controls)
+
+    /** With the slider for the amount of this [preset]. */
+    fun withPreset(preset: PresetAmount?) = copy(
+        preset = preset,
+        controls = if (preset == null) controls - PRESET_AMOUNT else controls + (PRESET_AMOUNT to Control(PresetAmountSpec, preset.amount.toDouble())),
+    )
 
     /** With other [values] of those. */
     fun withLocal(values: Map<String, Double>) =
@@ -262,6 +278,17 @@ class EditorViewModel(
 
     private var cropDrag: CropDrag? = null
 
+    /** What the slider for the amount was moved to, until the photo has it: previews are made with it. */
+    @Volatile
+    private var tried: PresetAmount? = null
+
+    /** That slider is held. */
+    @Volatile
+    private var amountHeld = false
+
+    /** Presets on their way: that slider need not wait for them. */
+    private val applying = AtomicInteger()
+
     /** The gesture on the frame that is over for the crop, also when the finger is still down. */
     private var endedGesture: Any? = null
 
@@ -324,7 +351,7 @@ class EditorViewModel(
         if (loaded.full.let { it == null || it.width <= (loaded.image?.width ?: 0) }) return
         // meanwhile the photo can be without its crop
         edits.awaitEarlier()
-        if (cropping || drag != null) return
+        if (cropping || drag != null || tried != null) return
         withContext(NonCancellable) {
             _state.update { it.copy(detailing = true) }
             try {
@@ -396,6 +423,7 @@ class EditorViewModel(
      */
     fun drag(values: Map<String, Double>, label: String = editLabel(values.keys)): Boolean {
         if (values.keys == cut) return false
+        values[PRESET_AMOUNT]?.let { return moveAmount(it) }
         if (CROP_ANGLE in values) return moveCrop(CropEdit.Straighten) { it.straightened(values.getValue(CROP_ANGLE), size(it)) }
         if (drag == null && forNextSpot(values)) {
             _state.update { it.copy(sizing = values.keys.any(::isOfTip)) }
@@ -448,6 +476,7 @@ class EditorViewModel(
     fun endDrag(controls: Set<String>? = null) {
         if (controls == null || controls.any(::isOfTip)) _state.update { it.copy(sizing = false) }
         if (controls != null && controls == cut) cut = null
+        if (controls == null || controls == AmountOnly) endAmount()
         if (controls == null) endCrop() else if (controls == setOf(CROP_ANGLE)) endCrop(CropEdit.Straighten)
         val drag = drag?.takeIf { controls == null || it.controls == controls } ?: return
         this.drag = null
@@ -462,17 +491,22 @@ class EditorViewModel(
 
     /** Before a command that changes what is held. */
     private fun cutDrag() {
-        (drag?.controls ?: setOf(CROP_ANGLE).takeIf { cropDrag?.edit == CropEdit.Straighten })?.let { cut = it }
+        (drag?.controls ?: AmountOnly.takeIf { amountHeld } ?: setOf(CROP_ANGLE).takeIf { cropDrag?.edit == CropEdit.Straighten })?.let { cut = it }
         endDrag()
     }
 
     fun set(control: String, value: Double) {
-        if (control == CROP_ANGLE) changeCrop(CropEdit.Straighten) { it.straightened(value, size(it)) } else change(mapOf(control to value))
+        when (control) {
+            CROP_ANGLE -> changeCrop(CropEdit.Straighten) { it.straightened(value, size(it)) }
+            PRESET_AMOUNT -> setAmount(value)
+            else -> change(mapOf(control to value))
+        }
     }
 
     /** Brings [controls] back in one step. False while a slider is held or all adjustments are replaced. */
     fun reset(controls: Set<String>): Boolean {
         if (controls == setOf(CROP_ANGLE)) return changeCrop(CropEdit.Straighten) { it.straightened(0.0, size(it)) }
+        if (controls == AmountOnly) return setAmount(PresetAmountSpec.default)
         if (drag != null || isHeld(controls)) return false
         val defaults = controls.associateWith { state.value.controls[it]?.spec?.default ?: return false }
         change(defaults, editLabel(controls, reset = true))
@@ -503,6 +537,61 @@ class EditorViewModel(
     fun setBlackAndWhite(on: Boolean) {
         _state.update { it.copy(blackAndWhite = on) }
         replace(null) { it.setBlackAndWhite(photoId, on) }
+    }
+
+    /** In place of the one before it, whose step in the history it takes. The one that is applied keeps its amount. */
+    fun applyPreset(id: String) {
+        if (state.value.preset?.presetId != id) put(id.withAmount(PresetAmountSpec.default), R.string.preset_applied)
+    }
+
+    private fun String.withAmount(amount: Double) = PresetAmount(this, amount.roundToInt().toUInt())
+
+    private fun put(preset: PresetAmount, @StringRes done: Int? = null) {
+        applying.incrementAndGet()
+        replace(null, show = { it.withPreset(preset).copy(applying = true) }) { editor ->
+            try {
+                editor.applyPreset(photoId, preset.presetId, preset.amount)
+                if (done != null) _state.update { it.copy(done = Done(done, quiet = true)) }
+            } catch (_: EditorException.Corrupt) {
+                // the photo is not what is damaged
+                _state.update { it.copy(done = Done(R.string.preset_damaged)) }
+            } finally {
+                if (tried === preset) tried = null
+                if (applying.decrementAndGet() == 0) _state.update { it.copy(applying = false) }
+            }
+        }
+    }
+
+    /** False when the amount cannot be moved now. */
+    private fun canSetAmount() = amountHeld || (drag == null && replacing.get() <= applying.get())
+
+    /** The photo is only shown with the amount; it gets the last one in [endAmount]. */
+    private fun moveAmount(amount: Double): Boolean {
+        val preset = state.value.preset?.presetId?.takeIf { canSetAmount() }?.withAmount(amount) ?: return false
+        endCompare()
+        amountHeld = true
+        tried = preset
+        _state.update { it.withPreset(preset) }
+        preview(draft = true)
+        return true
+    }
+
+    private fun endAmount() {
+        if (!amountHeld) return
+        amountHeld = false
+        tried?.let { put(it) }
+    }
+
+    private fun setAmount(amount: Double): Boolean {
+        val preset = state.value.preset?.takeIf { !amountHeld && canSetAmount() } ?: return false
+        preset.presetId.withAmount(amount).let { if (it != preset) put(it) }
+        return true
+    }
+
+    /** The preset can have been deleted meanwhile. */
+    fun readPreset() {
+        waiting.incrementAndGet()
+        add { settle(reload = false) {} }
     }
 
     fun resetAll() = replace(R.string.reset_all_done) { it.resetAll(photoId) }
@@ -645,7 +734,7 @@ class EditorViewModel(
     private suspend fun settle(reload: Boolean, show: () -> Unit = { preview(draft = false) }) {
         if (reload) astray = true
         try {
-            val (photo, history) = editor.call { it.photo(photoId) to it.history(photoId) }
+            val (photo, history, preset) = editor.call { Triple(it.photo(photoId), it.history(photoId), it.appliedPreset(photoId)) }
             // with more edits to come the engine's values are old already; the last of them brings the sliders back
             val (controls, blackAndWhite, marks) = if (astray && waiting.get() == 1) {
                 editor.call { Triple(it.sliders(photoId), it.isBlackAndWhite(photoId), it.marks()) }
@@ -664,6 +753,8 @@ class EditorViewModel(
                     blackAndWhite = if (current == null) it.blackAndWhite else blackAndWhite,
                     // what a finger holds stays as it shows, like the sliders
                 ).run { if (current == null || marks == null || drag?.isLocal == true) this else marks(this) }.withCropAngle().withLocal()
+                    // with others on their way this one is not the last
+                    .withPreset(if (waiting.get() == 1 && !amountHeld) preset else it.preset).copy(version = Any())
             }
             // the marks a finger holds one of are read when it lets go
             if (isBack && (marking == null || drag?.isLocal != true)) astray = false
@@ -1048,12 +1139,13 @@ class EditorViewModel(
 
     private suspend fun render(request: Request) {
         if (!request.draft) _state.update { it.copy(loading = true, error = null) }
+        val trying = tried
         try {
             if (!loaded) load()
             if (cropping && renderCrop(request)) return
             // half the size is enough for what moves
             val scale = if (request.draft) 2 else 1
-            val size = PreviewRequest(photoId, request.width.dividedBy(scale), request.height.dividedBy(scale), request.draft, maskOverlay = overlay)
+            val size = PreviewRequest(photoId, request.width.dividedBy(scale), request.height.dividedBy(scale), request.draft, maskOverlay = overlay, preset = trying)
             val (image, photo) = editor.call { it.renderPreview(size).toBitmap() to it.photo(photoId) }
             val full = IntSize(photo.outputWidth.toInt(), photo.outputHeight.toInt())
             shownEdit = request.edit
@@ -1064,17 +1156,24 @@ class EditorViewModel(
                 )
             }
             placeMarks()
-        } catch (_: EditorException.InvalidRequest) {
-            // the size is never what is wrong, see fit()
-            _state.update { it.copy(loading = false, gone = true) }
         } catch (e: EditorException) {
-            _state.update { it.copy(loading = false, error = e) }
+            _state.update {
+                when {
+                    // the preset can be what is wrong, which is told when the photo is to get it
+                    trying != null -> it.copy(loading = false)
+                    // the size is never what is wrong, see fit()
+                    e is EditorException.InvalidRequest -> it.copy(loading = false, gone = true)
+                    else -> it.copy(loading = false, error = e)
+                }
+            }
         }
     }
 
     private companion object {
         /** What is held when a finger is on the shape of a mask. */
         val Shape = setOf(MASK_SHAPE)
+
+        val AmountOnly = setOf(PRESET_AMOUNT)
     }
 
     private fun Int.dividedBy(scale: Int) = ((this + scale - 1) / scale).toUInt()
@@ -1085,7 +1184,10 @@ class EditorViewModel(
         val photo = editor.call { it.photo(photoId) }
         _state.update { it.copy(photo = photo, image = it.image ?: thumbnails.cached(photo)) }
         val (controls, history, blackAndWhite) = editor.call { Triple(it.sliders(photoId), it.history(photoId), it.isBlackAndWhite(photoId)) }
-        _state.update { it.copy(controls = controls, blackAndWhite = blackAndWhite, canUndo = history.canUndo, canRedo = history.canRedo).withLocal() }
+        val preset = editor.call { it.appliedPreset(photoId) }
+        _state.update {
+            it.copy(controls = controls, blackAndWhite = blackAndWhite, canUndo = history.canUndo, canRedo = history.canRedo, version = Any()).withLocal().withPreset(preset)
+        }
         loaded = true
         if (marksMissed) marking?.let(::readMarks)
     }

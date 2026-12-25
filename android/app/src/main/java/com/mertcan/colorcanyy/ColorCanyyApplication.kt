@@ -9,6 +9,7 @@ import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
 import com.mertcan.colorcanyy.data.PhotoImporter
+import com.mertcan.colorcanyy.data.PresetPictures
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.ui.settings.SettingsStore
@@ -49,6 +50,7 @@ class ColorCanyyApplication : Application() {
     }
 
     val thumbnails = Thumbnails(editor, edits)
+    val presetPictures = PresetPictures(editor, edits)
 
     val settings by lazy { SettingsStore(getSharedPreferences("settings", MODE_PRIVATE)) }
 
@@ -56,6 +58,7 @@ class ColorCanyyApplication : Application() {
         super.onTrimMemory(level)
         if (level < ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return
         thumbnails.clear()
+        presetPictures.clear()
         scope.launch { editor.trimMemory() }
     }
 }

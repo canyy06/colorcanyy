@@ -16,6 +16,7 @@ import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
+import com.mertcan.colorcanyy.data.PresetPictures
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.sliders
@@ -24,11 +25,13 @@ import com.mertcan.colorcanyy.engine.EditorInterface
 import com.mertcan.colorcanyy.engine.ExportListener
 import com.mertcan.colorcanyy.engine.ExportSettings
 import com.mertcan.colorcanyy.engine.ExportedFile
+import com.mertcan.colorcanyy.engine.PresetAmount
 import com.mertcan.colorcanyy.engine.PreviewRequest
 import com.mertcan.colorcanyy.engine.RegionImage
 import com.mertcan.colorcanyy.engine.RegionRequest
 import com.mertcan.colorcanyy.ui.editor.EditorScreen
 import com.mertcan.colorcanyy.ui.editor.EditorViewModel
+import com.mertcan.colorcanyy.ui.editor.PresetsViewModel
 import com.mertcan.colorcanyy.ui.editor.Section
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
 import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
@@ -40,6 +43,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+
+/** The presets as the app has them, on the photo with this [id]. */
+fun presetsOf(id: ULong, host: EditorHost, edits: EditQueue) = PresetsViewModel(id, host, PresetPictures(host, edits))
 
 /** The editing screen on a photo in the real engine. */
 abstract class EditorOnScreen {
@@ -67,6 +73,17 @@ abstract class EditorOnScreen {
     @Volatile
     protected var beforeCommand: (String) -> Unit = {}
 
+    /** Runs before the picture of a preset is made. */
+    @Volatile
+    protected var beforePicture: (String) -> Unit = {}
+
+    /** Runs before a preset is put on a photo, to make it fail or wait. */
+    @Volatile
+    protected var beforePreset: (PresetAmount) -> Unit = {}
+
+    /** Those the engine got. */
+    protected val applied = CopyOnWriteArrayList<PresetAmount>()
+
     /** Holds an export until it is counted down. */
     @Volatile
     protected var exportGoesOn: CountDownLatch? = null
@@ -79,6 +96,14 @@ abstract class EditorOnScreen {
             }
 
             override fun execute(photoId: ULong?, command: String, paramsJson: String) = beforeCommand(command).let { engine.execute(photoId, command, paramsJson) }
+
+            override fun presetThumbnail(photoId: ULong, presetId: String, longEdge: UInt) = beforePicture(presetId).let { engine.presetThumbnail(photoId, presetId, longEdge) }
+
+            override fun applyPreset(photoId: ULong, presetId: String, amount: UInt) {
+                applied += PresetAmount(presetId, amount)
+                beforePreset(applied.last())
+                engine.applyPreset(photoId, presetId, amount)
+            }
 
             override fun renderPreview(request: PreviewRequest) = beforePreview(request).let { engine.renderPreview(request) }
 
@@ -96,6 +121,7 @@ abstract class EditorOnScreen {
     protected var id = 0uL
     protected var left = false
     protected lateinit var viewModel: EditorViewModel
+    protected lateinit var presets: PresetsViewModel
     protected val exporter by lazy { Exporter(scope, host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) } }
 
     @After
@@ -128,6 +154,7 @@ abstract class EditorOnScreen {
         val thumbnails = Thumbnails(host, edits)
         if (thumbnail) runBlocking { thumbnails.load(engine.photo(id)) }
         viewModel = EditorViewModel(id, host, thumbnails, edits)
+        presets = presetsOf(id, host, edits)
         show(textSize, opened = !thumbnail)
     }
 
@@ -136,7 +163,7 @@ abstract class EditorOnScreen {
         scenario!!.onActivity {
             it.setContent {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, textSize)) {
-                    ColorCanyyTheme { EditorScreen(viewModel, exports, sections, onSections = { sections = it }, onBack = { left = true }) }
+                    ColorCanyyTheme { EditorScreen(viewModel, exports, presets, sections, onSections = { sections = it }, onBack = { left = true }) }
                 }
             }
         }

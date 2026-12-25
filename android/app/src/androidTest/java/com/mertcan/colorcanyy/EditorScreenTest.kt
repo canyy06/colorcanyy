@@ -21,6 +21,7 @@ import com.mertcan.colorcanyy.engine.PixelImage
 import com.mertcan.colorcanyy.engine.PreviewRequest
 import com.mertcan.colorcanyy.ui.editor.EditorScreen
 import com.mertcan.colorcanyy.ui.editor.EditorViewModel
+import com.mertcan.colorcanyy.ui.editor.Section
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
 import com.mertcan.colorcanyy.ui.theme.Accent
 import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
@@ -76,8 +77,9 @@ class EditorScreenTest {
         val exporter = Exporter(CoroutineScope(SupervisorJob()), host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) }
         val viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits)
         val exports = ExportViewModel(id, exporter)
+        val presets = presetsOf(id, host, edits)
         scenario = ActivityScenario.launch(MainActivity::class.java).onActivity {
-            it.setContent { ColorCanyyTheme { EditorScreen(viewModel, exports, sections = emptyList(), onSections = {}, onBack = {}) } }
+            it.setContent { ColorCanyyTheme { EditorScreen(viewModel, exports, presets, sections = listOf(Section.Light), onSections = {}, onBack = {}) } }
         }
         if (opens) Screen.await(source.name)
         return viewModel

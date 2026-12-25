@@ -21,6 +21,7 @@ import androidx.navigation.navArgument
 import com.mertcan.colorcanyy.ColorCanyyApplication
 import com.mertcan.colorcanyy.ui.editor.EditorScreen
 import com.mertcan.colorcanyy.ui.editor.EditorViewModel
+import com.mertcan.colorcanyy.ui.editor.PresetsViewModel
 import com.mertcan.colorcanyy.ui.editor.Section
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
 import com.mertcan.colorcanyy.ui.library.LibraryScreen
@@ -65,6 +66,7 @@ fun ColorCanyyApp() {
                 EditorScreen(
                     viewModel = viewModel { EditorViewModel(id, app.editor, app.thumbnails, app.edits, app.copied) },
                     exportViewModel = viewModel { ExportViewModel(id, app.exporter) },
+                    presetsViewModel = viewModel { PresetsViewModel(id, app.editor, app.presetPictures) },
                     sections = sections,
                     onSections = { sections = it },
                     onBack = backToLibrary,

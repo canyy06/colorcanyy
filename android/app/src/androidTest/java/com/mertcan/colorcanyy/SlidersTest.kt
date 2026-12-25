@@ -38,6 +38,7 @@ import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.ui.editor.EditorScreen
 import com.mertcan.colorcanyy.ui.editor.EditorViewModel
+import com.mertcan.colorcanyy.ui.editor.PresetsViewModel
 import com.mertcan.colorcanyy.ui.editor.Section
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
 import com.mertcan.colorcanyy.ui.settings.LocalSettings
@@ -73,11 +74,12 @@ class SlidersTest {
     private val engine = Editor.open(dir.path, (4L shl 30).toULong())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var scenario: ActivityScenario<MainActivity>? = null
-    private var sections by mutableStateOf(emptyList<Section>())
+    private var sections by mutableStateOf(listOf(Section.Light))
     private var panel by mutableStateOf(PanelSize.Standard)
     private var id = 0uL
     private lateinit var viewModel: EditorViewModel
     private lateinit var exports: ExportViewModel
+    private lateinit var presets: PresetsViewModel
 
     @After
     fun close() {
@@ -96,6 +98,7 @@ class SlidersTest {
         id = runBlocking { host.call { it.importPhoto(source.path) } }.photo.id
         val edits = EditQueue(scope)
         viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits)
+        presets = presetsOf(id, host, edits)
         exports = ExportViewModel(id, Exporter(scope, host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) })
         scenario = ActivityScenario.launch(MainActivity::class.java)
         show()
@@ -106,7 +109,7 @@ class SlidersTest {
         scenario!!.onActivity {
             it.setContent {
                 CompositionLocalProvider(LocalSettings provides Settings(panel = panel)) {
-                    ColorCanyyTheme { EditorScreen(viewModel, exports, sections, onSections = { sections = it }, onBack = {}) }
+                    ColorCanyyTheme { EditorScreen(viewModel, exports, presets, sections, onSections = { sections = it }, onBack = {}) }
                 }
             }
         }
@@ -460,7 +463,7 @@ class SlidersTest {
                 it.setContent {
                     ColorCanyyTheme {
                         CompositionLocalProvider(LocalDensity provides Density(density, font)) {
-                            Box(Modifier.size(width.dp, height.dp)) { EditorScreen(viewModel, exports, sections, onSections = { sections = it }, onBack = {}) }
+                            Box(Modifier.size(width.dp, height.dp)) { EditorScreen(viewModel, exports, presets, sections, onSections = { sections = it }, onBack = {}) }
                         }
                     }
                 }
@@ -682,7 +685,7 @@ class SlidersTest {
         open(slider = "Midtones")
         scenario!!.onActivity {
             it.setContent {
-                ColorCanyyTheme { Box(Modifier.size(320.dp, 300.dp)) { EditorScreen(viewModel, exports, sections, onSections = { sections = it }, onBack = {}) } }
+                ColorCanyyTheme { Box(Modifier.size(320.dp, 300.dp)) { EditorScreen(viewModel, exports, presets, sections, onSections = { sections = it }, onBack = {}) } }
             }
         }
         SystemClock.sleep(500)

@@ -48,6 +48,7 @@ import com.mertcan.colorcanyy.data.editLabel
 import com.mertcan.colorcanyy.data.readCropLabel
 import com.mertcan.colorcanyy.data.readEditLabel
 import com.mertcan.colorcanyy.data.readMaskLabel
+import com.mertcan.colorcanyy.data.readPresetLabel
 import com.mertcan.colorcanyy.data.readRetouchLabel
 import com.mertcan.colorcanyy.ui.Sheet
 import com.mertcan.colorcanyy.ui.focusRing
@@ -119,6 +120,7 @@ private fun stepName(label: String): Pair<String, String?> {
         MASK_ERASE_LABEL -> return stringResource(R.string.mask_eraser) to stringResource(R.string.tool_masks)
         FLIP_LABEL -> return stringResource(R.string.history_flip) to stringResource(R.string.tool_crop)
     }
+    readPresetLabel(label)?.let { (name, amount) -> return stringResource(R.string.history_preset, presetTitle(name), amount) to stringResource(R.string.tool_presets) }
     readCropLabel(label)?.let { (edit) ->
         val name = when (edit) {
             CropEdit.Frame -> R.string.history_frame
