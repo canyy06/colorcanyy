@@ -1,8 +1,8 @@
 package com.mertcan.colorcanyy
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.mertcan.colorcanyy.fakeengine.ExportFormat
-import com.mertcan.colorcanyy.fakeengine.ExportMetadata
+import com.mertcan.colorcanyy.engine.ExportFormat
+import com.mertcan.colorcanyy.engine.ExportMetadata
 import com.mertcan.colorcanyy.ui.export.ExportChoice
 import com.mertcan.colorcanyy.ui.export.ExportSizes
 import com.mertcan.colorcanyy.ui.export.SizeOption

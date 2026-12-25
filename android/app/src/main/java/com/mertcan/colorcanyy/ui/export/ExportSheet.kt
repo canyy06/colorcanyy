@@ -73,8 +73,8 @@ import com.mertcan.colorcanyy.data.ExportResult
 import com.mertcan.colorcanyy.data.ExportState
 import com.mertcan.colorcanyy.data.ExportStep
 import com.mertcan.colorcanyy.data.ExportTarget
-import com.mertcan.colorcanyy.fakeengine.ExportFormat
-import com.mertcan.colorcanyy.fakeengine.PhotoInfo
+import com.mertcan.colorcanyy.engine.ExportFormat
+import com.mertcan.colorcanyy.engine.PhotoInfo
 import com.mertcan.colorcanyy.ui.theme.Spacing
 import kotlin.math.max
 import kotlin.math.roundToInt

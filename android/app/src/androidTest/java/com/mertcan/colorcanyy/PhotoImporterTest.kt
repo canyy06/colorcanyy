@@ -11,10 +11,10 @@ import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.FailureReason
 import com.mertcan.colorcanyy.data.PhotoImporter
 import com.mertcan.colorcanyy.data.safeFileName
-import com.mertcan.colorcanyy.fakeengine.Editor
-import com.mertcan.colorcanyy.fakeengine.EditorException
-import com.mertcan.colorcanyy.fakeengine.EditorInterface
-import com.mertcan.colorcanyy.fakeengine.ImportResult
+import com.mertcan.colorcanyy.engine.Editor
+import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.engine.EditorInterface
+import com.mertcan.colorcanyy.engine.ImportResult
 import java.io.File
 import java.io.FileOutputStream
 import java.io.FilterInputStream
@@ -50,7 +50,7 @@ class PhotoImporterTest {
     }
 
     private fun importer(write: (File) -> OutputStream = ::FileOutputStream, wrap: (EditorInterface) -> EditorInterface = { it }) =
-        PhotoImporter(context.contentResolver, cache, EditorHost { wrap(Editor.open(dir.path, 0u)) }, write = write)
+        PhotoImporter(context.contentResolver, cache, EditorHost { wrap(Editor.open(dir.path, (4L shl 30).toULong())) }, write = write)
 
     private fun photo(name: String, color: Int): Uri {
         val file = File(dir, name)
@@ -66,7 +66,7 @@ class PhotoImporterTest {
     /** The photo was read to its end by then: nothing is wrong with the copy. */
     @Test
     fun aPhotoWhoseAppFailsToCloseItIsStillAdded() = runBlocking {
-        val host = EditorHost { Editor.open(dir.path, 0u) }
+        val host = EditorHost { Editor.open(dir.path, (4L shl 30).toULong()) }
         for ((color, error) in listOf(Color.RED to IOException("close"), Color.BLUE to IllegalStateException("close"))) {
             val importer = PhotoImporter(context.contentResolver, cache, host, read = { uri ->
                 object : FilterInputStream(context.contentResolver.openInputStream(uri)) {

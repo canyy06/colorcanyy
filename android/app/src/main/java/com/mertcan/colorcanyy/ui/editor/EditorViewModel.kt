@@ -6,9 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.data.toBitmap
-import com.mertcan.colorcanyy.fakeengine.EditorException
-import com.mertcan.colorcanyy.fakeengine.PhotoInfo
-import com.mertcan.colorcanyy.fakeengine.PreviewRequest
+import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.engine.PhotoInfo
+import com.mertcan.colorcanyy.engine.PreviewRequest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
