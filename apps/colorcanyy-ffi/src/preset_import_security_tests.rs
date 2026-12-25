@@ -1,7 +1,7 @@
 //! Preset files are untrusted: what the list takes of a good one, and that a damaged or hostile one harms nothing.
 
 use crate::delete_security_tests::import;
-use crate::history_tests::{develop, exec};
+use crate::history_tests::{develop, exec, history};
 use crate::import_security_tests::source;
 use crate::import_tests::xmp;
 use crate::tests::Scratch;
@@ -271,6 +271,47 @@ fn settings_far_out_of_bounds_harm_nothing() {
         }
     }
     assert!(taken > groups.len(), "most were refused: this checks less than it says");
+    let settings = develop(&editor, a);
+    drop(editor);
+    assert_eq!(develop(&dir.open(), a), settings);
+}
+
+/// A number too large for its field is written as nothing, which cannot be read back: the library would not open again.
+#[test]
+fn no_preset_keeps_the_library_from_opening_again() {
+    let dir = Scratch::new();
+    let mut editor = dir.open();
+    let a = import(&editor, &dir, "a.png", 1);
+    let point = |x: f64, y: f64| json!({"x": x, "y": y});
+    let stroke = json!({"points": [point(0.5, 0.5)], "pressure": [1e39]});
+    // a mask is moved with the perspective when it is applied, which can make a number too large only then
+    let mask = |shape: Value| json!({"masks": [{"components": [{"shape": shape}], "adjust": {"exposure": 1.0}}], "geometry": {"vertical": 60.0}});
+    let (mut taken, mut refused, mut refused_late) = (0, 0, 0);
+    for file in [
+        mask(json!({"kind": "brush", "strokes": [stroke]})),
+        json!({"lens_blur": {"enabled": true, "blur_strokes": [stroke]}}),
+        mask(json!({"kind": "linear", "start": point(1.7e308, 0.2), "end": point(-1.7e308, 0.7)})),
+        mask(json!({"kind": "linear", "start": point(0.2, 1.7e308), "end": point(0.4, 0.7)})),
+        mask(json!({"kind": "radial", "center": point(1.7e308, 0.4), "rx": 0.2, "ry": 0.1, "angle": 3.0, "feather": 50.0, "invert": false})),
+        mask(json!({"kind": "brush", "strokes": [{"points": [point(1.7e308, 1.7e308)], "size": 0.1}]})),
+        mask(json!({"kind": "linear", "start": point(0.2, 0.2), "end": point(0.4, 0.7)})),
+    ] {
+        let before = (develop(&editor, a), history(&editor, a));
+        let result = match import_file(&editor, &dir, "a.lcpreset", &settings(file.clone())) {
+            Ok(result) => editor.apply_preset(a, result.imported[0].id.clone(), 100).inspect_err(|_| refused_late += 1),
+            Err(e) => Err(e).inspect_err(|_| refused += 1),
+        };
+        match result {
+            Ok(()) => taken += 1,
+            Err(EditorError::Corrupt(_)) => assert_eq!((develop(&editor, a), history(&editor, a)), before, "{file}"),
+            Err(e) => panic!("{file}: {e:?}"),
+        }
+        let left = develop(&editor, a);
+        drop(editor);
+        editor = dir.open();
+        assert_eq!(develop(&editor, a), left, "{file}");
+    }
+    assert!(taken > 0 && refused > 0 && refused_late > 0, "{taken} {refused} {refused_late}");
 }
 
 /// The list is one file. Nested deeper than its reader goes, a single preset would take all others with it.
