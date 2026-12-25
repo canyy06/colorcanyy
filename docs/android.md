@@ -14,7 +14,7 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | Faz 6 köprüsü (Enes) | Kırmızı maske katmanı, `toPhoto` ve `toScreen`, `mask.rename`, `mask.component`; sözleşmesi 6.2 "Maskeler" (Mert onayladı, 2026-12-24) |
 | Faz 5 köprüsü (Enes) | Preset listesi, küçük resim, Miktar ile uygulama, kendi preseti, dosyadan içe aktarma; sözleşmesi 6.2 "Presetler" (Mert taslağı onayladı, 2026-12-24). Kod yazıldı ve telefonda denendi (S24 FE, 2026-12-25) |
 | Faz 7 köprüsü (Enes) | Albüm listesi ve fotoğrafları, albüm adını değiştirme ve silme, son düzenleme zamanı; sözleşmesi 6.2 "Albümler ve son düzenlenenler" (Mert taslağı onayladı, 2026-12-24). Kod yazıldı ve telefonda denendi (S24 FE, 2026-12-26) |
-| "Dijital" presetler ve tarih damgası (Enes) | Sözleşmesi 6.11 (Mert onayladı, 2026-12-26). İkisinin de kodu yazıldı; telefonda ve gerçek fotoğrafta denenmedi |
+| "Dijital" presetler ve tarih damgası (Enes) | Sözleşmesi 6.11 (Mert onayladı, 2026-12-26). İkisinin de kodu yazıldı ve telefonda testle denendi (S24 FE, 2026-12-26). Gerçek fotoğrafta denenmedi |
 | Faz 2 arayüzü (Mert) | Birinci parça `mert/faz2-kutuphane` dalında: gezinme, Photo Picker ile ekleme, ızgara, silme, tam ekran fotoğraf. İkinci parça `mert/faz2-disa-aktar` dalında: dışa aktarma sayfası, galeriye kaydetme, paylaşma. İkisi de sahte motorla yazıldı; `mert/faz2-kopru` dalında sahte motor silindi, uygulama gerçek köprüyle çalışıyor. Emülatörde Android 9 ve 15'te test edildi; Android 8, gerçek telefon ve RAW dosyalar henüz denenmedi |
 | Faz 3 arayüzü (Mert) | Birinci parça `mert/faz3-ayarlar` dalında (2026-12-24, push edildi): ortak slider, araç paneli ve sekmeler, Işık, Canlılık, Doygunluk, Efektler ve Detay slider'ları gerçek motorla. İkinci parça `mert/faz3-renk` dalında: parametrik Eğri, Karıştırıcı, Derecelendirme ve Parlaklık. Üçüncü parça `mert/faz3-menu` dalında: ⋮ menüsü (ayarları kopyala ve yapıştır, geçmiş, tümünü sıfırla, favori). Faz 8'in bir kısmı `mert/faz8-ayarlar` dalında: Ayarlar ekranı (tema, vurgu rengi, dinamik renk, panel yüksekliği, titreşim, dışa aktarma varsayılanları, Hakkında). Dil seçimi ve lisanslar ekranı yeni kütüphane kararı bekliyor. Dördüncü parça `mert/faz3-kalan` dalında: slider'lar `controls()`'tan okunuyor; beyaz dengesi ve damlalık, geri al ve yinele, önce/sonra, siyah-beyaz ve gri tonu karıştırıcısı, `renderRegion` ile yakınlaştırma. Nokta eğrisi henüz yok |
 | Faz 4 arayüzü (Mert) | Yerel `mert/faz4-kirpma` dalında (2026-12-24): serbest ve oranlı kırpma, düzleştirme, döndürme, çevirme, sıfırlama. Gerçek telefonda denenmedi |
@@ -668,8 +668,8 @@ Ekranda açmak bunun üstüne küçültme payı ekler (JPEG ve RAW dışında; 2
 
 ### 6.11 Tarih damgası ve "Dijital" presetler (2026-12-26)
 
-**Durum: Mert onayladı, 2026-12-26.** "Dijital" presetlerin kodu yazıldı, testleri geçiyor; telefonda denenmedi, sayılar öneridir. Tarih damgasının
-kodu da yazıldı (`apps/colorcanyy-ffi/src/stamp.rs`), testleri geçiyor; telefonda denenmedi.
+**Durum: Mert onayladı, 2026-12-26.** "Dijital" presetlerin ve tarih damgasının (`apps/colorcanyy-ffi/src/stamp.rs`) kodu yazıldı. İkisi de
+telefonda testle denendi (S24 FE, 2026-12-26, `BridgeTest.kt`). Gerçek fotoğrafta denenmedi, presetlerin sayıları öneridir.
 
 #### A) Tarih damgası
 
@@ -728,6 +728,7 @@ enum class StampCorner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
 - Testle denendi: damga önizlemede ve dışa aktarılan dosyada aynı piksellere düşüyor (tam boyut PNG'de renk farkı en çok 2 basamak).
 - Bellek ölçüldü (2026-12-26, bilgisayarda, kalite 90 JPEG): 24 MP'de en yüksek an damgasız 916, damgalı 916 MiB; 50 MP'de ikisinde de 1914 MiB.
   En büyük damga (boyut 0,15, fotoğraf eninde) en çok 2 MiB ekliyor. Bu yüzden `maxExportLongEdge` değişmedi.
+- Damga, telefonda 1080×2400 taslak kareye yaklaşık 4 ms ekliyor (97 yerine 101 ms).
 - Damganın resmi, dışa aktarma sürerken `outputDir` içinde `.stamp.png` olarak durur ve sonunda silinir. Motor son damganın açılmış hâlini
   bellekte tutar: her zamanki boyutta 1-2 MiB, en büyüğünde 13 MiB.
 
@@ -794,7 +795,9 @@ kütüphane açılmadan önce ekler. `builtIn = true` olur: adları değiştiril
   yapıştırırsa renkler gelir, flaş gelmez; isteyen kopyalama penceresinde "Maskeler"i işaretler. `preset.create` de maskeleri kendiliğinden almaz.
 - Maskenin yeri kırpılmamış fotoğrafa göredir: yana kırpılmış fotoğrafta flaş ortada durmaz.
 - Testle denendi: Miktar flaşın gücünü ölçekliyor, `appliedPreset` beşinde de doğru dönüyor. %50, %100 ve %200 görünümüne yapay sahnelerde
-  bakıldı. Telefonda denenecek: gerçek fotoğraflarda görünüş, küçük resim ve taslak kare süresi.
+  bakıldı. Gerçek fotoğraflarda görünüşe daha bakılacak.
+- Süre (S24 FE, 11 MP, `PreviewBenchmark`, ortanca): 540×1200 taslak kare "Dijital" presetlerle 110-121 ms, karşılaştırma için Warm Glow ile
+  95 ms. Kaynak bellekteyken küçük resim 1,6-1,7 ms.
 
 #### Kararlar (2026-12-26, Mert)
 
