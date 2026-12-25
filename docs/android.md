@@ -14,6 +14,7 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | Faz 6 köprüsü (Enes) | Kırmızı maske katmanı, `toPhoto` ve `toScreen`, `mask.rename`, `mask.component`; sözleşmesi 6.2 "Maskeler" (Mert onayladı, 2026-12-24) |
 | Faz 5 köprüsü (Enes) | Preset listesi, küçük resim, Miktar ile uygulama, kendi preseti, dosyadan içe aktarma; sözleşmesi 6.2 "Presetler" (Mert taslağı onayladı, 2026-12-24). Kod yazıldı ve telefonda denendi (S24 FE, 2026-12-25) |
 | Faz 7 köprüsü (Enes) | Albüm listesi ve fotoğrafları, albüm adını değiştirme ve silme, son düzenleme zamanı; sözleşmesi 6.2 "Albümler ve son düzenlenenler" (Mert taslağı onayladı, 2026-12-24). Kod yazıldı ve telefonda denendi (S24 FE, 2026-12-26) |
+| "Dijital" presetler ve tarih damgası (Enes) | Sözleşmesi 6.11 (Mert onayladı, 2026-12-26). İkisinin de kodu yazıldı ve telefonda testle denendi (S24 FE, 2026-12-26). Gerçek fotoğrafta denenmedi |
 | Faz 2 arayüzü (Mert) | Birinci parça `mert/faz2-kutuphane` dalında: gezinme, Photo Picker ile ekleme, ızgara, silme, tam ekran fotoğraf. İkinci parça `mert/faz2-disa-aktar` dalında: dışa aktarma sayfası, galeriye kaydetme, paylaşma. İkisi de sahte motorla yazıldı; `mert/faz2-kopru` dalında sahte motor silindi, uygulama gerçek köprüyle çalışıyor. Emülatörde Android 9 ve 15'te test edildi; Android 8, gerçek telefon ve RAW dosyalar henüz denenmedi |
 | Faz 3 arayüzü (Mert) | Birinci parça `mert/faz3-ayarlar` dalında (2026-12-24, push edildi): ortak slider, araç paneli ve sekmeler, Işık, Canlılık, Doygunluk, Efektler ve Detay slider'ları gerçek motorla. İkinci parça `mert/faz3-renk` dalında: parametrik Eğri, Karıştırıcı, Derecelendirme ve Parlaklık. Üçüncü parça `mert/faz3-menu` dalında: ⋮ menüsü (ayarları kopyala ve yapıştır, geçmiş, tümünü sıfırla, favori). Faz 8'in bir kısmı `mert/faz8-ayarlar` dalında: Ayarlar ekranı (tema, vurgu rengi, dinamik renk, panel yüksekliği, titreşim, dışa aktarma varsayılanları, Hakkında). Dil seçimi ve lisanslar ekranı yeni kütüphane kararı bekliyor. Dördüncü parça `mert/faz3-kalan` dalında: slider'lar `controls()`'tan okunuyor; beyaz dengesi ve damlalık, geri al ve yinele, önce/sonra, siyah-beyaz ve gri tonu karıştırıcısı, `renderRegion` ile yakınlaştırma. Nokta eğrisi henüz yok |
 | Faz 4 arayüzü (Mert) | Yerel `mert/faz4-kirpma` dalında (2026-12-24): serbest ve oranlı kırpma, düzleştirme, döndürme, çevirme, sıfırlama. Gerçek telefonda denenmedi |
@@ -124,7 +125,8 @@ Notlar:
 
 - `light.*`, `curve.*`, `wb.*`, `color.*`, `mixer.*`, `grading.*`, `effects.*`, `vignette.*`, `grain.*`, `detail.*` ve `crop.angle` komut değil,
   `develop.set` ile ayarlanan kontrol kimlikleridir. Köprünün izin listesine yalnızca komutlar girer.
-- 41 hazır preset `crates/engine/src/presets.rs` içindedir (`builtin`) ve 10 kategoriye ayrılır.
+- Motorun 41 hazır preseti `crates/engine/src/presets.rs` içindedir (`builtin`) ve 10 kategoriye ayrılır. Uygulamanın kendi beş preseti (`Digital`)
+  `apps/colorcanyy-ffi/src/digital.rs` içindedir (6.11).
 - 3:4 ve 9:16 oranlarının hazır adı yok; `crop.aspect` komutuna `[3, 4]` ve `orientation: "given"` verilir.
 - Gökyüzü ve konu maskesinin SAM'siz klasik yolu `crates/pipeline/src/masks.rs` içindedir. Kalitesi Faz 6'da test edilecek.
 - `spot.findBlemishes` indirilen bir yüz modeli istiyor; v1'de kullanılmayacak.
@@ -197,6 +199,8 @@ data class PhotoInfo(
     var outputHeight: UInt = 0u,
     /** Seconds since 1970 (UTC); null for a photo that is not edited. */
     var editedAt: ULong? = null,
+    /** When the photo was taken, by the camera's clock: "2026-07-04T12:30:00" (6.11). */
+    var capturedAt: String? = null,
 )
 
 data class AlbumInfo(
@@ -223,6 +227,8 @@ data class PreviewRequest(
     var maskOverlay: UInt? = null,
     /** A preset to show the photo with, without changing it. */
     var preset: PresetAmount? = null,
+    /** The date stamp (6.11). */
+    var stamp: DateStamp? = null,
 )
 
 /** The edges go from 0 to 1 across the photo as shown, cropped and turned. */
@@ -234,6 +240,7 @@ data class RegionRequest(
     var draft: Boolean = false,
     var maskOverlay: UInt? = null,
     var preset: PresetAmount? = null,
+    var stamp: DateStamp? = null,
 )
 
 /** The edges the image really has: the ones asked for, moved to whole pixels. */
@@ -286,6 +293,7 @@ data class ExportSettings(
     var longEdge: UInt?,
     var metadata: ExportMetadata,
     var removeLocation: Boolean = true,
+    var stamp: DateStamp? = null,
 )
 
 data class ExportedFile(var path: String, var fileName: String, var mimeType: String, var width: UInt, var height: UInt)
@@ -461,8 +469,8 @@ sealed class EditorException(message: String) : Exception(message) {
 
 **Presetler (Faz 5)**
 
-- `presets()` önce 41 hazır preseti verir (10 grup: `B&W`, `Color`, `Film`, `Food`, `Landscape`, `Portrait`, `Seasons`, `Style`, `Urban`, `Vintage`),
-  sonra kullanıcınınkileri. Hazır ad ve gruplar İngilizcedir, çevirisini Kotlin yapar. Bir grubun presetleri art arda gelmeyebilir:
+- `presets()` önce motorun 41 hazır presetini verir (10 grup: `B&W`, `Color`, `Film`, `Food`, `Landscape`, `Portrait`, `Seasons`, `Style`, `Urban`,
+  `Vintage`), ardından beş `Digital` preseti (6.11), sonra kullanıcınınkileri. Hazır ad ve gruplar İngilizcedir, çevirisini Kotlin yapar. Bir grubun presetleri art arda gelmeyebilir:
   `groupBy { it.group }`.
 - `presetThumbnail` preseti %100 miktarla çizer; uzun kenar en çok 512 px, `0` `InvalidRequest` verir. Fotoğrafı değiştirmez, diğer çağrılar onu
   beklemez. Resim **uygulanmış presetten önceki** ayarlarla çizilir (uygulanmış preset yoksa şimdikilerle), yani preset uygulamak ya da Miktar'ı
@@ -660,7 +668,8 @@ Ekranda açmak bunun üstüne küçültme payı ekler (JPEG ve RAW dışında; 2
 
 ### 6.11 Tarih damgası ve "Dijital" presetler (2026-12-26)
 
-**Durum: Mert onayladı, 2026-12-26. Kod henüz yazılmadı.** Aşağıdakiler kod okunarak yazıldı, denenmedi. Deneme isteyenler ayrıca belirtildi.
+**Durum: Mert onayladı, 2026-12-26.** "Dijital" presetlerin ve tarih damgasının (`apps/colorcanyy-ffi/src/stamp.rs`) kodu yazıldı. İkisi de
+telefonda testle denendi (S24 FE, 2026-12-26, `BridgeTest.kt`). Gerçek fotoğrafta denenmedi, presetlerin sayıları öneridir.
 
 #### A) Tarih damgası
 
@@ -670,7 +679,7 @@ data class DateStamp(
     var font: StampFont,
     /** 0xRRGGBB, sRGB. */
     var color: UInt,
-    /** Text height as a part of the photo's short edge, 0.01 to 0.15. */
+    /** The height of a digit as a part of the photo's short edge, 0.01 to 0.15. */
     var size: Double,
     var corner: StampCorner,
 )
@@ -694,7 +703,7 @@ enum class StampCorner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
 - Metin tek satırdır, 1-40 karakter; boş metin, satır sonu, aralık dışı `size` ya da yazı tipinde olmayan karakter `InvalidRequest` verir. Yoksa
   o karakterin yerine boş kutu çizilirdi. `SEGMENT` yalnızca rakam, boşluk, `.`, `:` ve `-` alır; arayüz metin kutusunu buna göre sınırlar.
 - Renk üç yazı tipinde de serbesttir. Hazır renkler ve renk seçici arayüzdedir (Mert).
-- Boyut kısa kenara oranlıdır, kenar boşluğu sabittir (kısa kenarın %4'ü). Fotoğrafa sığmayan metin sığana kadar küçülür.
+- Boyut bir rakamın yüksekliğidir ve kısa kenara oranlıdır; üç yazı tipi aynı boyutta aynı yükseklikte durur. Kenar boşluğu sabittir (kısa kenarın %4'ü). Fotoğrafa sığmayan metin sığana kadar küçülür.
 - Köşe, fotoğrafın ekranda görünen (kırpılmış ve döndürülmüş) hâline göredir.
 - Önizleme, yakınlaştırılmış bölge ve dışa aktarma aynı çizimi kullanır. `renderRegion` damganın yalnızca o bölgeye düşen kısmını gösterir.
 - `before = true` iken damga çizilmez; `preset` alanı da öyle davranıyor.
@@ -707,7 +716,7 @@ enum class StampCorner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
 - Motor sırayla çekim, sayısallaştırma ve dosyadaki genel tarih alanına (`DateTime`) bakar. Yalnızca sonuncusu kalmışsa bu, fotoğrafı
   kaydeden başka bir uygulamanın yazdığı tarih olabilir; ayırt edilmez.
 - Bugün motor, dosyada tarih yoksa yerine dosyanın değişme tarihini yazıyor (`import/job.rs`). Android'de dosya önbelleğe yeni kopyalandığı
-  için bu, eklenme zamanıdır. Köprü `importPhoto`'da motora o tarihi vermeyecek, alan `null` kalacak. `crates/*` değişmez.
+  için bu, eklenme zamanıdır. Köprü `importPhoto`'da motora o tarihi vermez, alan `null` kalır. `crates/*` değişmez.
 - Bu düzeltmeden önce eklenmiş, tarihsiz fotoğraflarda yanlış tarih kayıtlı kalır; ayırt edilemez. Silip yeniden eklemek gerekir. Uygulama
   yayımlanmadığı için yalnızca bizim test kütüphanelerimizi etkiler.
 
@@ -716,9 +725,12 @@ enum class StampCorner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
 - Metin damgasının yazı tipi Inter'e sabit, ama damga metin yerine saydam bir resim de alabiliyor. Köprü yazıyı kendi yazı tipiyle resme çizer,
   dışa aktarırken motora o resmi verir; önizlemede ve bölgede aynı resmi kendisi yerleştirir. Motor değişmez.
 - Çizim için `ab_glyph` kullanılır. Motor onu zaten kullandığından `Cargo.lock`'a yeni paket girmez, yalnızca köprünün `Cargo.toml`'u değişir.
-- Denenecek: önizleme ile dışa aktarılan dosyada damganın aynı yere ve aynı renkle düştüğü (test); damganın 24 ve 50 MP'de dışa aktarma
-  belleğine etkisi. Motor damgalı dışa aktarmada görüntünün bir kopyasını daha tutuyor (piksel başına 4 bayt). Bu, 6.9'daki en yüksek anı
-  yükseltirse `maxExportLongEdge`'e `stamp: Boolean = false` parametresi eklenir.
+- Testle denendi: damga önizlemede ve dışa aktarılan dosyada aynı piksellere düşüyor (tam boyut PNG'de renk farkı en çok 2 basamak).
+- Bellek ölçüldü (2026-12-26, bilgisayarda, kalite 90 JPEG): 24 MP'de en yüksek an damgasız 916, damgalı 916 MiB; 50 MP'de ikisinde de 1914 MiB.
+  En büyük damga (boyut 0,15, fotoğraf eninde) en çok 2 MiB ekliyor. Bu yüzden `maxExportLongEdge` değişmedi.
+- Damga, telefonda 1080×2400 taslak kareye yaklaşık 4 ms ekliyor (97 yerine 101 ms).
+- Damganın resmi, dışa aktarma sürerken `outputDir` içinde `.stamp.png` olarak durur ve sonunda silinir. Motor son damganın açılmış hâlini
+  bellekte tutar: her zamanki boyutta 1-2 MiB, en büyüğünde 13 MiB.
 
 **Yazı tipleri**
 
@@ -729,7 +741,7 @@ enum class StampCorner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
 | `PIXEL` | Press Start 2P (CodeMan38) | 8 bit oyun | OFL 1.1, ayrılmış ad "Press Start 2P" | Hepsi var, `/` ve `'` da |
 
 - Lisanslar 2026-12-26'da projelerin kendi lisans dosyalarından okundu. Karakterleri Mert dosyalarda denetledi: DSEG7'de `/`, `'`
-  ve virgül yok. Dosyalar eklenirken bir test bunu yeniden denetler.
+  ve virgül yok. Bir test bunu dosyalarda yeniden denetliyor.
 - **`SEGMENT`'te aralıkları köprü verir.** Yazı tipinin kendi genişlikleriyle nokta sıfır yer kaplar, "1" de hanesinin sağına yaslanır, "26.12.2026"
   yamuk durur. Köprü her karakteri çizilen kısmının sınırlarına göre yerleştirir ve aralarına eşit boşluk koyar: boşluk = 8'in hane
   genişliği eksi çizilen genişliği. Metindeki boşluk karakteri hane genişliğinin 0,55'i kadardır. Ölçüyü Mert denedi. Diğer iki yazı tipi kendi
@@ -764,10 +776,11 @@ kütüphane açılmadan önce ekler. `builtIn = true` olur: adları değiştiril
 | `cc.digital.cold-sensor` | Cold Sensor | Soğuk ton, düşük doygunluk, hafif gren | Yok |
 | `cc.digital.low-light` | Low Light | Soluk siyah, yoğun gren, vinyet | Var, hafif |
 
-- Kullanılacak ayarlar: `light` (beyazlar, kontrast, siyahlar), `grading`, `vignette`, `grain`, `detail` ve radyal maske. Kesin sayılar kodla
-  birlikte önerilir, her presetten aynı fotoğrafta önce/sonra örneği PR'a eklenir; görünüşe birlikte karar verilir.
-- Soğuk ton `wb` ile değil `grading` ile verilir. `wb.temp` RAW'da kelvindir ve kullanıcının beyaz dengesini ezer; akşam ışığında çekilmiş
-  RAW ile JPEG'de aynı preset farklı görünürdü.
+- Kullanılan ayarlar: `light`, `curve`, `color`, `vignette`, `grain`, `detail` ve radyal maske. Her presetten aynı fotoğrafta önce/sonra örneği
+  PR'a eklenir; görünüşe birlikte karar verilir.
+- Soğuk ton `wb` ile değil, kırmızı ve mavi kanalın eğrisiyle verilir. `wb.temp` RAW'da kelvindir ve kullanıcının beyaz dengesini ezer; akşam ışığında çekilmiş
+  RAW ile JPEG'de aynı preset farklı görünürdü. `grading` da kullanılmaz: motor Miktar'ı renk açısına (`hue`) da uygular, mavi %50'de ve
+  %200'de başka bir renge döner. **Bilinen sınır:** motorun `grading` kullanan 19 hazır presetinde bu olur, düzeltmek `crates/*`'ı değiştirmek demektir.
 
 **Arayüzde görülecekler ve sınırlar**
 
@@ -776,11 +789,15 @@ kütüphane açılmadan önce ekler. `builtIn = true` olur: adları değiştiril
 - **Presetten sonra başka bir ayar değişirse** sonraki preset şimdiki ayarların üstüne uygulanır (6.2) ve eski flaş yerinde kalır. Aynı preset
   %50 ile yeniden seçilince flaş eski gücünde kalırdı, çünkü motor aynı maskeyi ikinci kez eklemez; flaşı farklı bir preset seçilince de iki
   flaş üst üste binerdi. Bu yüzden köprü, yeri ve biçimi değiştirilmemiş eski "Digital" flaşını yeni preset uygulanırken kaldırır. Kullanıcının
-  taşıdığı ya da kendi yaptığı maskeye dokunmaz.
+  taşıdığı ya da kendi yaptığı maskeye dokunmaz. Yalnızca gücü değiştirilmiş flaş da kalkar. %0'da preset hiçbir şeyi değiştirmez, eski flaş da
+  kalır.
 - **Kopyala/yapıştır flaşı taşımaz:** `develop.copy` maskeleri varsayılan olarak almaz. Kullanıcı presetli bir fotoğrafın ayarlarını
   yapıştırırsa renkler gelir, flaş gelmez; isteyen kopyalama penceresinde "Maskeler"i işaretler. `preset.create` de maskeleri kendiliğinden almaz.
 - Maskenin yeri kırpılmamış fotoğrafa göredir: yana kırpılmış fotoğrafta flaş ortada durmaz.
-- Denenecek: %200'de flaşın görünümü, `appliedPreset`'in beş presetin hepsinde doğru dönmesi, küçük resim ve taslak kare süresi.
+- Testle denendi: Miktar flaşın gücünü ölçekliyor, `appliedPreset` beşinde de doğru dönüyor. %50, %100 ve %200 görünümüne yapay sahnelerde
+  bakıldı. Gerçek fotoğraflarda görünüşe daha bakılacak.
+- Süre (S24 FE, 11 MP, `PreviewBenchmark`, ortanca): 540×1200 taslak kare "Dijital" presetlerle 110-121 ms, karşılaştırma için Warm Glow ile
+  95 ms. Kaynak bellekteyken küçük resim 1,6-1,7 ms.
 
 #### Kararlar (2026-12-26, Mert)
 

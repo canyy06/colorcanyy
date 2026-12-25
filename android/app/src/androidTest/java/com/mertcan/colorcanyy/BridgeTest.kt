@@ -1,10 +1,13 @@
 package com.mertcan.colorcanyy
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.media.ExifInterface
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.engine.AlbumInfo
+import com.mertcan.colorcanyy.engine.DateStamp
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.ExportFormat
@@ -19,8 +22,11 @@ import com.mertcan.colorcanyy.engine.PresetAmount
 import com.mertcan.colorcanyy.engine.PresetImportResult
 import com.mertcan.colorcanyy.engine.PreviewRequest
 import com.mertcan.colorcanyy.engine.RegionRequest
+import com.mertcan.colorcanyy.engine.StampCorner
+import com.mertcan.colorcanyy.engine.StampFont
 import com.mertcan.colorcanyy.engine.engineVersion
 import java.io.File
+import java.time.LocalDateTime
 import kotlin.math.abs
 import org.json.JSONArray
 import org.json.JSONObject
@@ -266,6 +272,80 @@ class BridgeTest {
             assertThrows(EditorException.Corrupt::class.java) { editor.importPresets(file.path) }
             val zip = File(dir, "picked/looks.zip").apply { writeText("PK") }
             assertThrows(EditorException.Unsupported::class.java) { editor.importPresets(zip.path) }
+        }
+    }
+
+    @Test
+    fun aDigitalPresetBringsItsFlashAndTheNextOneTakesItOff() {
+        open().use { editor ->
+            val photo = importGray(editor)
+            val digital = editor.presets().filter { it.group == "Digital" }
+            assertEquals(listOf("Party Flash", "Night Flash", "Pocket Digital", "Cold Sensor", "Low Light"), digital.map { it.name })
+            assertTrue(digital.all { it.builtIn })
+            val flashes = digital.associate { preset ->
+                assertTrue(editor.presetThumbnail(photo, preset.id, 64u).rgba.isNotEmpty())
+                editor.applyPreset(photo, preset.id, 100u)
+                // another change makes the next preset go on top of these settings
+                editor.execute(photo, "develop.set", """{"control": "light.exposure", "value": 0.1}""")
+                val masks = editor.masks(photo)
+                preset.name to List(masks.length()) { masks.getJSONObject(it).getString("name") }
+            }
+            val flash = listOf("Flash")
+            assertEquals(
+                mapOf("Party Flash" to flash, "Night Flash" to flash, "Pocket Digital" to listOf(), "Cold Sensor" to listOf(), "Low Light" to flash),
+                flashes,
+            )
+        }
+    }
+
+    @Test
+    fun aStampIsOnThePreviewTheRegionAndTheFile() {
+        val out = File(dir, "out").apply { mkdirs() }
+        val listener = object : ExportListener {
+            override fun onStage(stage: ExportStage) = true
+        }
+        open().use { editor ->
+            val photo = importGray(editor)
+            for (font in StampFont.values()) {
+                for (corner in StampCorner.values()) {
+                    val stamp = DateStamp("2026", font, 0xFF0000u, 0.15, corner)
+                    val shown = editor.renderPreview(PreviewRequest(photo, 64u, 48u, false, stamp = stamp))
+                    val region = editor.renderRegion(RegionRequest(photo, 0.0, 0.0, 1.0, 1.0, 64u, 48u, stamp = stamp)).image
+                    val settings = ExportSettings(ExportFormat.PNG, 90u, null, ExportMetadata.NONE, true, stamp)
+                    val file = BitmapFactory.decodeFile(editor.exportPhoto(photo, settings, out.path, listener).path)
+                    assertEquals(64 to 48, file.width to file.height)
+                    val red = (0 until 64 * 48).filter { shown.redness(it * 4) > 60 }
+                    assertTrue("$font $corner", red.isNotEmpty())
+                    val atRight = corner == StampCorner.TOP_RIGHT || corner == StampCorner.BOTTOM_RIGHT
+                    val atBottom = corner == StampCorner.BOTTOM_LEFT || corner == StampCorner.BOTTOM_RIGHT
+                    assertEquals("$font $corner", atRight, red.maxOf { it % 64 } > 50)
+                    assertEquals("$font $corner", atBottom, red.minOf { it / 64 } > 24)
+                    for (i in 0 until 64 * 48) {
+                        val pixel = file.getPixel(i % 64, i / 64)
+                        assertTrue("$font $corner", abs(shown.redness(i * 4) - (Color.red(pixel) - Color.green(pixel))) <= 4)
+                        assertTrue("$font $corner", abs(shown.redness(i * 4) - region.redness(i * 4)) <= 4)
+                    }
+                }
+            }
+            assertEquals(listOf("gray_colorcanyy.png"), out.list()!!.toList())
+            val slash = DateStamp("26/12", StampFont.SEGMENT, 0xFF0000u, 0.05, StampCorner.TOP_LEFT)
+            assertThrows(EditorException.InvalidRequest::class.java) { editor.renderPreview(PreviewRequest(photo, 64u, 48u, false, stamp = slash)) }
+        }
+    }
+
+    @Test
+    fun aPhotoSaysWhenItWasTaken() {
+        val source = File(dir, "picked/dated.jpg")
+        source.parentFile!!.mkdirs()
+        source.outputStream().use { Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        ExifInterface(source.path).apply {
+            setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2026:07:04 12:30:05")
+            saveAttributes()
+        }
+        open().use { editor ->
+            assertNull(editor.photo(importGray(editor)).capturedAt)
+            val taken = editor.importPhoto(source.path).photo.capturedAt
+            assertEquals(LocalDateTime.of(2026, 7, 4, 12, 30, 5), LocalDateTime.parse(taken!!))
         }
     }
 

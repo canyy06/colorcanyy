@@ -8,6 +8,7 @@ mod bench;
 mod commands;
 mod controls;
 mod delete;
+mod digital;
 mod error;
 mod export;
 mod import;
@@ -18,6 +19,7 @@ mod points;
 mod presets;
 mod preview;
 mod region;
+mod stamp;
 
 pub use albums::AlbumInfo;
 use commands::Needs;
@@ -33,6 +35,7 @@ pub use presets::{PresetAmount, PresetImportResult, PresetInfo};
 pub use preview::{PixelImage, PreviewRequest};
 pub use region::{RegionImage, RegionRequest};
 use serde_json::{Map, Value, json};
+pub use stamp::{DateStamp, StampCorner, StampFont};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
@@ -121,6 +124,8 @@ impl Editor {
             let _ = config::set_profile_root(dir.clone());
             let mut session = Session::new().with_fs().with_system_clock();
             session.set_memory_budget(limits::memory_budget(device_ram_bytes));
+            // before the library opens: it keeps which of the built-in ones are favorites
+            session.presets.extend(digital::presets());
             let library_dir = dir.join("library");
             session.open_library(library_dir.clone(), false)?;
             // A GPU driver crash cannot be caught; disable the GPU before any render can happen.
@@ -255,6 +260,8 @@ mod controls_tests;
 #[cfg(test)]
 mod delete_security_tests;
 #[cfg(test)]
+mod digital_tests;
+#[cfg(test)]
 mod export_security_tests;
 #[cfg(test)]
 mod history_tests;
@@ -280,5 +287,7 @@ mod preview_tests;
 mod region_tests;
 #[cfg(test)]
 mod security_tests;
+#[cfg(test)]
+mod stamp_tests;
 #[cfg(test)]
 mod tests;

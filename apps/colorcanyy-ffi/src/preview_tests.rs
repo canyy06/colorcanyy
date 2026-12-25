@@ -53,6 +53,7 @@ fn preview_fits_the_box_and_keeps_the_aspect_ratio() {
             before: false,
             mask_overlay: None,
             preset: None,
+            stamp: None,
         })
         .unwrap();
     assert_fits(&width_limited, 100, 100, src_w, src_h);
@@ -67,6 +68,7 @@ fn preview_fits_the_box_and_keeps_the_aspect_ratio() {
             before: false,
             mask_overlay: None,
             preset: None,
+            stamp: None,
         })
         .unwrap();
     assert_fits(&height_limited, 200, 60, src_w, src_h);
@@ -81,7 +83,16 @@ fn a_small_photo_is_not_enlarged() {
 
     for draft in [false, true] {
         let image = editor
-            .render_preview(PreviewRequest { photo_id: id, max_width: 300, max_height: 300, draft, before: false, mask_overlay: None, preset: None })
+            .render_preview(PreviewRequest {
+                photo_id: id,
+                max_width: 300,
+                max_height: 300,
+                draft,
+                before: false,
+                mask_overlay: None,
+                preset: None,
+                stamp: None,
+            })
             .unwrap();
         assert_fits(&image, 80, 40, 80, 40);
     }
@@ -93,7 +104,8 @@ fn exposure_change_alters_preview_pixels() {
     let editor = dir.open();
     let id = import_solid(&editor, &dir, 64, 48, [100, 100, 100]);
 
-    let request = PreviewRequest { photo_id: id, max_width: 64, max_height: 48, draft: false, before: false, mask_overlay: None, preset: None };
+    let request =
+        PreviewRequest { photo_id: id, max_width: 64, max_height: 48, draft: false, before: false, mask_overlay: None, preset: None, stamp: None };
     let before = editor.render_preview(request.clone()).unwrap();
     editor.execute(Some(id), "develop.set".into(), json!({"control": "light.exposure", "value": 1.5}).to_string()).unwrap();
     let after = editor.render_preview(request).unwrap();
@@ -119,6 +131,7 @@ fn draft_preview_returns_a_sensible_sized_image() {
             before: false,
             mask_overlay: None,
             preset: None,
+            stamp: None,
         })
         .unwrap();
     assert_fits(&image, 120, 120, src_w, src_h);

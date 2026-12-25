@@ -51,7 +51,7 @@ fn import_colors(editor: &Editor, dir: &Scratch) -> u64 {
 }
 
 fn preview(editor: &Editor, photo_id: u64, before: bool, preset: Option<PresetAmount>) -> Result<PixelImage, EditorError> {
-    editor.render_preview(PreviewRequest { photo_id, max_width: 200, max_height: 200, draft: false, before, mask_overlay: None, preset })
+    editor.render_preview(PreviewRequest { photo_id, max_width: 200, max_height: 200, draft: false, before, mask_overlay: None, preset, stamp: None })
 }
 
 fn region(editor: &Editor, photo_id: u64, before: bool, preset: Option<PresetAmount>) -> Result<RegionImage, EditorError> {
@@ -69,6 +69,7 @@ fn region(editor: &Editor, photo_id: u64, before: bool, preset: Option<PresetAmo
         draft: false,
         mask_overlay: None,
         preset,
+        stamp: None,
     })
 }
 
@@ -90,7 +91,7 @@ fn the_built_in_presets_come_first_and_the_users_after_them() {
     assert!(built_in.iter().all(|p| p.built_in && !p.favorite && !p.name.is_empty()));
     // the app translates these by name
     let groups: BTreeSet<&str> = built_in.iter().map(|p| p.group.as_str()).collect();
-    let known = ["B&W", "Color", "Film", "Food", "Landscape", "Portrait", "Seasons", "Style", "Urban", "Vintage"];
+    let known = ["B&W", "Color", "Digital", "Film", "Food", "Landscape", "Portrait", "Seasons", "Style", "Urban", "Vintage"];
     assert_eq!(groups.into_iter().collect::<Vec<_>>(), known);
 
     let a = import(&editor, &dir, "a.png", 1);
