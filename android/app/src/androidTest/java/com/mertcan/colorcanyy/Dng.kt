@@ -5,9 +5,10 @@ import java.nio.ByteOrder
 
 /**
  * An uncompressed raw photo of one grey, as its camera saw it: the least a DNG reader needs, after Adobe's public DNG specification.
+ * A [tint] says how much of the red, green and blue of that grey is somewhere else.
  * With a [bend] it comes with the correction of its lens: what belongs r from the middle, 1 in the corners, was recorded at r × (1 + bend × r²).
  */
-fun dng(width: Int, height: Int, bend: Double = 0.0): ByteArray {
+fun dng(width: Int, height: Int, bend: Double = 0.0, tint: (x: Int, y: Int) -> List<Double> = { _, _ -> listOf(1.0, 1.0, 1.0) }): ByteArray {
     val (short, long, rational, signedRational) = listOf(3, 4, 5, 10)
     // what a neutral grey is in the camera's red, green and blue
     val neutral = listOf(5, 10, 7)
@@ -21,7 +22,7 @@ fun dng(width: Int, height: Int, bend: Double = 0.0): ByteArray {
     fun raw(id: Int, type: Int, data: ByteArray) = Tag(id, type, data.size, data)
 
     val pixels = bytes(width * height * 2) {
-        for (y in 0 until height) for (x in 0 until width) putShort((64 + 200 * neutral[y % 2 + x % 2]).toShort())
+        for (y in 0 until height) for (x in 0 until width) (y % 2 + x % 2).let { putShort((64 + 200 * neutral[it] * tint(x, y)[it]).toInt().toShort()) }
     }
     // one opcode, WarpRectilinear, for all colors: these numbers are always big-endian
     val lens = ByteBuffer.allocate(4 + 16 + 68).putInt(1).putInt(1).putInt(0x01030000).putInt(0).putInt(68).putInt(1)
