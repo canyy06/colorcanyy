@@ -186,6 +186,9 @@ object Screen {
 
     fun tap(x: Int, y: Int) = Finger(x.toFloat(), y.toFloat()).lift()
 
+    /** A row, by a page. */
+    fun scrollOn() = nodes().any { it.perform(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT) }.also { awaitStill() }
+
     /** A row, to its beginning. */
     fun scrollBack() = nodes().any { it.perform(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT) }
 

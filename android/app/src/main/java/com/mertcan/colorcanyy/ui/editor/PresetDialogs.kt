@@ -1,0 +1,87 @@
+package com.mertcan.colorcanyy.ui.editor
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import com.mertcan.colorcanyy.R
+import com.mertcan.colorcanyy.data.FAVORITES_GROUP
+import com.mertcan.colorcanyy.data.NAME_LENGTH
+import com.mertcan.colorcanyy.data.USER_GROUP
+import com.mertcan.colorcanyy.data.typedName
+import com.mertcan.colorcanyy.engine.PresetInfo
+import com.mertcan.colorcanyy.ui.Sheet
+import com.mertcan.colorcanyy.ui.theme.Spacing
+
+/** Asks for the name of a new preset, its group and what goes into it. */
+@Composable
+fun SavePresetSheet(onSave: (name: String, group: String, parts: Set<CopyGroup>) -> Unit, onClose: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    val mine = USER_GROUP.groupTitle
+    var group by rememberSaveable { mutableStateOf(mine) }
+    var parts by rememberSaveable { mutableStateOf(CopyGroup.Usual) }
+    /** The app's words for the engine's groups: with one of them the preset goes where it says. */
+    val known = (PresetGroups.keys - FAVORITES_GROUP).associateBy { it.groupTitle.lowercase() }
+    // read again when it is saved: the button can be pressed before what was typed last is drawn
+    fun groupTyped() = if (group.isBlank()) USER_GROUP else typedName(group)?.let { known[it.lowercase()] ?: it }
+
+    Sheet(onClose) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            val padding = Modifier.fillMaxWidth().padding(horizontal = Spacing.medium, vertical = Spacing.small)
+            Text(stringResource(R.string.preset_create_title), padding.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            val words = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next)
+            val rule: @Composable () -> Unit = { Text(stringResource(R.string.name_rule, NAME_LENGTH)) }
+            OutlinedTextField(
+                name, { name = it }, padding, label = { Text(stringResource(R.string.preset_name_label)) }, supportingText = rule,
+                isError = name.isNotEmpty() && typedName(name) == null, keyboardOptions = words, singleLine = true,
+            )
+            OutlinedTextField(
+                group, { group = it }, padding, label = { Text(stringResource(R.string.preset_group_label)) }, supportingText = if (groupTyped() == null) rule else null,
+                isError = groupTyped() == null, keyboardOptions = words.copy(imeAction = ImeAction.Done), singleLine = true,
+            )
+            Text(stringResource(R.string.preset_include), padding.semantics { heading() }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
+            CopyGroups(parts, onChange = { parts = it })
+        }
+        Button(
+            onClick = {
+                onSave(typedName(name) ?: return@Button, groupTyped() ?: return@Button, parts)
+                onClose()
+            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.medium, vertical = Spacing.small),
+            enabled = typedName(name) != null && groupTyped() != null && parts.isNotEmpty(),
+        ) { Text(stringResource(R.string.save)) }
+    }
+}
+
+@Composable
+fun DeletePresetDialog(preset: PresetInfo, onDelete: () -> Unit, onClose: () -> Unit) = AlertDialog(
+    onDismissRequest = onClose,
+    title = { Text(stringResource(R.string.preset_delete_question, preset.name)) },
+    text = { Text(stringResource(R.string.preset_delete_explanation)) },
+    confirmButton = {
+        TextButton({
+            onClose()
+            onDelete()
+        }) { Text(stringResource(R.string.retouch_delete)) }
+    },
+    dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
+)

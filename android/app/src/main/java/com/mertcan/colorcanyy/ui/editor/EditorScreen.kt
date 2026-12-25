@@ -66,6 +66,7 @@ import com.mertcan.colorcanyy.data.CropEdit
 import com.mertcan.colorcanyy.data.CropRect
 import com.mertcan.colorcanyy.data.inGroups
 import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.engine.PresetInfo
 import com.mertcan.colorcanyy.ui.IconAction
 import com.mertcan.colorcanyy.ui.SwitchRow
 import com.mertcan.colorcanyy.ui.export.ExportHost
@@ -103,6 +104,16 @@ fun EditorScreen(
     var chosen by rememberSaveable { mutableStateOf(mapOf<Section, Int>()) }
     /** The group of presets that is open; null until there are any. */
     var presetGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    var savingPreset by rememberSaveable { mutableStateOf(false) }
+    /** What was asked for with a preset, by its id. */
+    var askedOfPreset by rememberSaveable { mutableStateOf<Pair<String, PresetAction>?>(null) }
+    val onPreset = { preset: PresetInfo, action: PresetAction ->
+        when (action) {
+            PresetAction.AddFavorite, PresetAction.RemoveFavorite -> presetsViewModel.setFavorite(preset.id, action == PresetAction.AddFavorite)
+            PresetAction.Rename, PresetAction.Delete -> askedOfPreset = preset.id to action
+        }
+    }
+    LaunchedEffect(presets.added) { presets.added?.let { presetGroup = it.group } }
     var guides by rememberSaveable { mutableStateOf(Guides.Thirds) }
     /** The next touch on the photo says what is grey. */
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -151,7 +162,12 @@ fun EditorScreen(
     }
 
     presets.notice?.let { notice ->
-        val message = stringResource(notice.text)
+        val message = stringResource(
+            when (notice) {
+                is PresetNotice.Failed -> notice.error.text
+                is PresetNotice.Done -> notice.text
+            },
+        )
         LaunchedEffect(notice) {
             try {
                 snackbars.showSnackbar(message)
@@ -239,7 +255,7 @@ fun EditorScreen(
                     if (section == Section.Presets) {
                         PresetStrip(
                             presetGroups, presetGroup, state.preset?.presetId, state.version, presetsViewModel.photoId, presetsViewModel.pictures,
-                            onOpen = { presetGroup = it }, onApply = viewModel::applyPreset,
+                            presets.added, presetsViewModel::addedShown, onCreate = { savingPreset = true }, onOpen = { presetGroup = it }, onApply = viewModel::applyPreset, onPreset,
                         )
                     }
                     if (section == Section.Crop) CropRatios(state.crop, viewModel, say)
@@ -260,6 +276,7 @@ fun EditorScreen(
                     }
                 },
                 below = {
+                    if (section == Section.Presets) presets.all?.firstOrNull { it.id == state.preset?.presetId }?.let { PresetButtons(it, onPreset) }
                     if (section == Section.Crop) CropButtons(state.crop, viewModel, say, guides, onGuides = { guides = it })
                     if (section == Section.Retouch) RetouchFooter(marksHidden, onHidden = { marksHidden = it })
                     if (section == Section.MaskShape && state.masks.mask != null) MaskActions(state.masks, viewModel, onName = { naming = state.masks.mask?.id }, onAdd = { op, kind -> viewModel.addMaskPart(op, kind, zoom.seen()) })
@@ -309,7 +326,31 @@ fun EditorScreen(
     // the number of a mask that is gone can be another one's later
     LaunchedEffect(naming, named == null) { if (named == null) naming = null }
     named?.let { mask ->
-        MaskNameDialog(mask.name ?: stringResource(R.string.mask_name, mask.id), onDone = { viewModel.renameMask(mask.id, it) }, onClose = { naming = null })
+        NameDialog(mask.name ?: stringResource(R.string.mask_name, mask.id), R.string.mask_name_label, onDone = { viewModel.renameMask(mask.id, it) }, onClose = { naming = null })
+    }
+    if (savingPreset) {
+        SavePresetSheet(onClose = { savingPreset = false }, onSave = { name, group, parts ->
+            // what is held goes into it too
+            viewModel.endDrag()
+            presetsViewModel.create(name, group, parts)
+        })
+    }
+    askedOfPreset?.let { (id, action) ->
+        val close = { askedOfPreset = null }
+        val preset = presets.all?.firstOrNull { it.id == id }
+        when {
+            // Android can give the question back before the list is read; the id of one that is gone can be another one's later
+            preset == null -> if (presets.all != null) LaunchedEffect(Unit) { close() }
+            action == PresetAction.Rename -> NameDialog(preset.name, R.string.preset_name_label, onClose = close, onDone = { name ->
+                presetsViewModel.rename(id, name)
+                true
+            })
+            else -> DeletePresetDialog(preset, onClose = close, onDelete = {
+                viewModel.endDrag()
+                presetsViewModel.delete(id)
+                viewModel.readPreset()
+            })
+        }
     }
     typing?.let { id ->
         val control = state.controls[id]

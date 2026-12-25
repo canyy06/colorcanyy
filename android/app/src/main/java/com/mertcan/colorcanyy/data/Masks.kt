@@ -74,11 +74,6 @@ data class Mask(
     val adjust: Map<String, Double> = emptyMap(),
 )
 
-const val MASK_NAME_LENGTH = 100
-
-/** What a mask can be called when this [text] is typed. Null when the engine would not take it. */
-fun maskName(text: String) = text.trim().takeIf { it.codePointCount(0, it.length) in 1..MASK_NAME_LENGTH }
-
 /** Null for the name the engine gives it itself. */
 private fun ownName(id: Long, name: String) = name.takeIf { it != "Mask $id" }
 
@@ -318,7 +313,7 @@ fun EditorInterface.setShape(photoId: ULong, mask: Long, part: Int, shape: MaskS
     execute(photoId, "mask.update", JSONObject().put("id", mask).put("component", part).put("shape", shape.json()).putOpt("interaction", drag).toString())
 }
 
-/** The [name] is one that [maskName] gives. */
+/** The [name] is one that [typedName] gives. */
 fun EditorInterface.renameMask(photoId: ULong, mask: Long, name: String) = step(photoId, MASK_RENAME_LABEL) {
     execute(photoId, "mask.rename", JSONObject().put("id", mask).put("name", name).toString())
     Unit

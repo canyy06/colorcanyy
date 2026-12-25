@@ -1,10 +1,18 @@
 package com.mertcan.colorcanyy.ui.editor
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mertcan.colorcanyy.R
+import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.PresetPictures
+import com.mertcan.colorcanyy.data.createPreset
+import com.mertcan.colorcanyy.data.deletePreset
+import com.mertcan.colorcanyy.data.renamePreset
+import com.mertcan.colorcanyy.data.setPresetFavorite
 import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.engine.EditorInterface
 import com.mertcan.colorcanyy.engine.PresetInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,26 +22,66 @@ import kotlinx.coroutines.launch
 data class PresetsState(
     /** Null until the list has been read. */
     val all: List<PresetInfo>? = null,
-    val notice: EditorException? = null,
+    /** Came into the list just now, to be brought into sight once. */
+    val added: PresetInfo? = null,
+    val notice: PresetNotice? = null,
 )
 
+/** Something to tell once. */
+sealed interface PresetNotice {
+    class Failed(val error: EditorException) : PresetNotice
+    class Done(@StringRes val text: Int) : PresetNotice
+}
+
 /** The list of presets, and what each makes of the photo. Applying one is an edit: see [EditorViewModel]. */
-class PresetsViewModel(val photoId: ULong, private val editor: EditorHost, val pictures: PresetPictures) : ViewModel() {
+class PresetsViewModel(val photoId: ULong, private val editor: EditorHost, private val edits: EditQueue, val pictures: PresetPictures) : ViewModel() {
     private val _state = MutableStateFlow(PresetsState())
     val state = _state.asStateFlow()
 
     fun refresh() {
-        viewModelScope.launch { load() }
+        viewModelScope.launch { load()?.let(::tell) }
     }
 
-    private suspend fun load() {
-        try {
-            val all = editor.call { it.presets() }
-            _state.update { it.copy(all = all) }
-        } catch (e: EditorException) {
-            _state.update { it.copy(notice = e) }
+    private suspend fun load(): PresetNotice? = try {
+        val all = editor.call { it.presets() }
+        _state.update { it.copy(all = all) }
+        null
+    } catch (e: EditorException) {
+        PresetNotice.Failed(e)
+    }
+
+    /** Of the photo as it is after the edits made before this call. */
+    fun create(name: String, group: String, parts: Set<CopyGroup>) = change(R.string.preset_created) { editor ->
+        editor.createPreset(photoId, name, group, parts.map { it.id }).also(pictures::forget)
+    }
+
+    fun rename(id: String, name: String) = change(R.string.preset_renamed) { it.renamePreset(id, name).let { null } }
+
+    fun delete(id: String) = change(R.string.preset_deleted) { it.deletePreset(id).let { null } }
+
+    fun setFavorite(id: String, favorite: Boolean) =
+        change(if (favorite) R.string.favorite_added else R.string.favorite_removed) { it.setPresetFavorite(id, favorite).let { null } }
+
+    /** In turn with the edits, which can be about the same preset. The [command] returns the id of a preset it has made. */
+    private fun change(@StringRes done: Int, command: (EditorInterface) -> String?) {
+        viewModelScope.launch {
+            var added: String? = null
+            val notice = try {
+                added = edits.run { editor.call(command) }
+                PresetNotice.Done(done)
+            } catch (e: EditorException) {
+                PresetNotice.Failed(e)
+            }
+            // also after a failure: what could not be saved is in the list
+            val failure = load()
+            _state.update { state -> state.copy(added = state.all?.firstOrNull { it.id == added } ?: state.added) }
+            tell(if (notice is PresetNotice.Done) failure ?: notice else notice)
         }
     }
 
-    fun noticeShown(notice: EditorException) = _state.update { if (it.notice === notice) it.copy(notice = null) else it }
+    private fun tell(notice: PresetNotice) = _state.update { it.copy(notice = notice) }
+
+    fun noticeShown(notice: PresetNotice) = _state.update { if (it.notice === notice) it.copy(notice = null) else it }
+
+    fun addedShown() = _state.update { it.copy(added = null) }
 }

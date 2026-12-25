@@ -6,6 +6,7 @@ import com.mertcan.colorcanyy.data.BuiltInGroups
 import com.mertcan.colorcanyy.data.FAVORITES_GROUP
 import com.mertcan.colorcanyy.data.PRESET_AMOUNT
 import com.mertcan.colorcanyy.data.USER_GROUP
+import com.mertcan.colorcanyy.data.createPreset
 import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.inGroups
 import com.mertcan.colorcanyy.data.readPresetLabel
@@ -56,6 +57,11 @@ class PresetsTest : EditorOnScreen() {
     /** Taller than wide, which no chip with the same word is. */
     private fun tile(name: String) =
         Screen.awaitThat("the preset $name") { Screen.nodes().firstOrNull { node -> name in node.texts && node.control().bounds.run { height() > width() } }?.control() }
+
+    /** One of the groups, which can be out of sight: the tools below have some of the same words. */
+    private fun chip(name: String) = Screen.awaitThat("the group $name") {
+        Screen.nodes().firstOrNull { name in it.texts && it.control().checkable }?.control() ?: null.also { Screen.scrollOn() }
+    }
 
     private fun apply(name: String, id: String) {
         tile(name).click()
@@ -199,6 +205,120 @@ class PresetsTest : EditorOnScreen() {
         assertTrue(Screen.await("Style").control().checked)
     }
 
+    /** Into the first field, which is for the name, or the second one. */
+    private fun type(text: String, field: Int = 0) = assertTrue(Screen.awaitThat("a field to type in") { Screen.nodes().filter { it.editable }.getOrNull(field) }.type(text))
+    private fun own() = engine.presets().filter { !it.builtIn }
+    private fun awaitOwn(what: String, condition: (List<PresetInfo>) -> Boolean) =
+        Screen.awaitThat("$what, there are ${own()}") { own().takeIf { condition(it) && presets.state.value.all == engine.presets() } }
+
+    private fun save(name: String, group: String? = null) {
+        awaitButton("Create preset").click()
+        type(name)
+        if (group != null) type(group, field = 1)
+        awaitButton("Save").click()
+        Screen.awaitGone("New preset")
+    }
+
+    /** The settings of the photo, on another one or here again: with everything but where things are. */
+    @Test
+    fun whatThePhotoHasCanBeKeptAsAPreset() {
+        open(Section.Presets) { engine.setControl(id, "light.exposure", 1.5) }
+        Screen.click("My presets")
+        Screen.await("Save your current settings as a preset to reuse them.")
+        save("  My look ")
+        val made = awaitOwn("one preset") { it.size == 1 }.single()
+        assertEquals("My look" to USER_GROUP, made.name to made.group)
+        tile("My look")
+        Screen.await("Preset saved")
+        assertNull("it was not applied", engine.appliedPreset(id))
+        instrumentation.runOnMainSync { viewModel.resetAll() }
+        awaitValue("light.exposure", 0.0)
+        runBlocking { edits.awaitEarlier() }
+        apply("My look", made.id)
+        assertEquals(1.5, value("light.exposure"), 0.0)
+    }
+
+    /** A group can be one of the app's, by the word for it here, or a new one: that opens then. */
+    @Test
+    fun aPresetGoesIntoTheGroupThatIsNamed() {
+        open(Section.Presets)
+        save("In food", group = "food")
+        awaitOwn("one preset") { it.map { preset -> preset.group } == listOf("Food") }
+        tile("In food")
+        tile("Fresh & Bright")
+        save("Elsewhere", group = "Holiday")
+        tile("Elsewhere")
+        Screen.awaitThat("its chip") { Screen.lookAgain().let { Screen.find("Holiday")?.control()?.takeIf { it.checked } } }
+        // without a name there is nothing to save
+        awaitButton("Create preset").click()
+        awaitButton("Save", enabled = false)
+        type("x".repeat(101))
+        awaitButton("Save", enabled = false)
+        type("x".repeat(100))
+        awaitButton("Save")
+    }
+
+    @Test
+    fun anOwnPresetIsRenamedAndDeleted() {
+        var own = ""
+        open(Section.Presets) {
+            engine.setControl(id, "light.exposure", 1.5)
+            own = engine.createPreset(id, "First", USER_GROUP, listOf("light"))
+            engine.setControl(id, "light.exposure", 0.0)
+        }
+        val before = steps()
+        Screen.click("My presets")
+        apply("First", own)
+        awaitButton("Rename preset").click()
+        type("Second")
+        awaitButton("OK").click()
+        tile("Second")
+        assertEquals(PresetAmount(own, 100u), engine.appliedPreset(id))
+        awaitMarked("Second")
+
+        // the menu of a long press has the same; the photo stays as it is
+        assertTrue(tile("Second").act("Preset options"))
+        awaitButton("Delete preset").click()
+        Screen.await("Delete “Second”?")
+        awaitButton("Delete").click()
+        awaitOwn("no preset") { it.isEmpty() }
+        Screen.await("Save your current settings as a preset to reuse them.")
+        awaitApplied(null)
+        Screen.awaitGone("Amount")
+        assertEquals(before + 1, steps())
+        assertEquals(1.5, value("light.exposure"), 0.0)
+    }
+
+    /** The app's own presets have no other choice. */
+    @Test
+    fun aFavoriteHasAHeartAndAGroupOfItsOwn() {
+        open(Section.Presets)
+        assertTrue(tile("Soft B&W").act("Preset options"))
+        Screen.await("Add to favorites")
+        assertNull(Screen.find("Rename preset"))
+        Screen.click("Add to favorites")
+        Screen.awaitThat("the heart") { Screen.lookAgain().let { Screen.find("Favorite") } }
+        assertTrue("the group that was open stays", Screen.find("Sepia Tone") != null)
+        Screen.click("Favorites")
+        apply("Soft B&W", SOFT)
+        // and by the button below the amount
+        awaitButton("Remove from favorites").click()
+        Screen.await("Long-press a preset to add it to favorites.")
+        assertTrue(engine.presets().none { it.favorite })
+    }
+
+    /** The engine has it, and tries to save it again with the next command. */
+    @Test
+    fun whatCannotBeSavedIsTold() {
+        open(Section.Presets)
+        afterCommand = { if (it == "preset.create") throw EditorException.NotSaved("full") }
+        save("My look")
+        Screen.await("Your last change couldn't be saved.")
+        assertNull(Screen.find("Preset saved"))
+        Screen.click("My presets")
+        tile("My look")
+    }
+
     @Test
     fun theHistoryNamesThePreset() {
         open(Section.Presets)
@@ -241,7 +361,7 @@ class PresetsTest : EditorOnScreen() {
         awaitApplied(PresetAmount(SOFT, 100u))
         Screen.await("Miktar")
         Screen.await("Preset uygulandı")
-        Screen.click("Renk")
+        chip("Renk").click()
         tile("Sıcak Işıltı")
     }
 }

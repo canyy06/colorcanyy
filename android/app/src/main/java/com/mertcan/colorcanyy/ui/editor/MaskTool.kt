@@ -20,15 +20,11 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,13 +36,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -68,14 +61,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.LinearGradient
-import com.mertcan.colorcanyy.data.MASK_NAME_LENGTH
 import com.mertcan.colorcanyy.data.Mask
 import com.mertcan.colorcanyy.data.MaskKind
 import com.mertcan.colorcanyy.data.MaskOp
@@ -86,9 +74,7 @@ import com.mertcan.colorcanyy.data.OtherShape
 import com.mertcan.colorcanyy.data.Painted
 import com.mertcan.colorcanyy.data.PhotoSize
 import com.mertcan.colorcanyy.data.RadialGradient
-import com.mertcan.colorcanyy.data.maskName
 import com.mertcan.colorcanyy.ui.ChoiceChip
-import com.mertcan.colorcanyy.ui.FollowHaptics
 import com.mertcan.colorcanyy.ui.IconAction
 import com.mertcan.colorcanyy.ui.Note
 import com.mertcan.colorcanyy.ui.SwitchRow
@@ -244,40 +230,6 @@ fun MaskActions(masks: Masks, viewModel: EditorViewModel, onName: () -> Unit, on
         TextButton(viewModel::deleteMask, Modifier.focusRing()) { Text(stringResource(R.string.mask_delete)) }
     }
     if (masks.hasParts && !masks.canDeletePart) Column(Modifier.padding(horizontal = Spacing.medium)) { Note(stringResource(R.string.mask_part_kept)) }
-}
-
-/** Asks for another [name] of a mask, and stays open as long as [onDone] cannot take it. */
-@Composable
-fun MaskNameDialog(name: String, onDone: (String) -> Boolean, onClose: () -> Unit) {
-    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(name, TextRange(0, name.length))) }
-    val focus = remember { FocusRequester() }
-    val isValid = maskName(field.text) != null
-    fun done() {
-        // what is typed now: the last key can have come after this was drawn
-        val typed = maskName(field.text) ?: return
-        if (typed == name || onDone(typed)) onClose()
-    }
-
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    AlertDialog(
-        onDismissRequest = onClose,
-        text = {
-            FollowHaptics()
-            OutlinedTextField(
-                value = field,
-                label = { Text(stringResource(R.string.mask_name_label)) },
-                onValueChange = { field = it },
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                supportingText = { Text(stringResource(R.string.mask_name_rule, MASK_NAME_LENGTH)) },
-                isError = !isValid,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { done() }),
-                singleLine = true,
-            )
-        },
-        confirmButton = { TextButton(::done, enabled = isValid) { Text(stringResource(R.string.ok)) } },
-        dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
-    )
 }
 
 /** What a finger can take hold of is this near to it. */

@@ -26,6 +26,28 @@ fun List<PresetInfo>.inGroups(): Map<String, List<PresetInfo>> {
     return mapOf(FAVORITES_GROUP to filter { it.favorite }) + (first + (groups.keys - first.toSet())).associateWith { groups[it].orEmpty() }
 }
 
+/** Parts of a look that the app has no tool for: another preset can have brought them, and the new one is to look the same. */
+private val PartsWithoutTool = listOf("profile", "channelMixer", "calibration")
+
+/** Keeps the [parts] of the photo's settings as a preset and returns its id. The [name] and the [group] are ones that [typedName] gives. */
+fun EditorInterface.createPreset(photoId: ULong, name: String, group: String, parts: List<String>): String {
+    val settings = JSONObject().put("name", name).put("group", group).put("groups", JSONArray(parts + PartsWithoutTool))
+    return JSONObject(execute(photoId, "preset.create", settings.toString())).getString("id")
+}
+
+fun EditorInterface.renamePreset(id: String, name: String) {
+    execute(null, "preset.rename", JSONObject().put("id", id).put("name", name).toString())
+}
+
+/** Photos that have it stay as they are. */
+fun EditorInterface.deletePreset(id: String) {
+    execute(null, "preset.delete", JSONObject().put("id", id).toString())
+}
+
+fun EditorInterface.setPresetFavorite(id: String, favorite: Boolean) {
+    execute(null, "preset.favorite", JSONObject().put("id", id).put("favorite", favorite).toString())
+}
+
 private val PresetLabel = Regex("""Preset: (.*) (\d+)%""", RegexOption.DOT_MATCHES_ALL)
 
 /** The name and the amount in the label of a step that applied a preset. */

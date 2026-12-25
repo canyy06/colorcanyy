@@ -1,6 +1,7 @@
 package com.mertcan.colorcanyy.ui.editor
 
 import android.graphics.Bitmap
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -11,10 +12,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -28,14 +32,20 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,6 +71,7 @@ import com.mertcan.colorcanyy.data.USER_GROUP
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.PresetInfo
 import com.mertcan.colorcanyy.ui.ChoiceChip
+import com.mertcan.colorcanyy.ui.IconAction
 import com.mertcan.colorcanyy.ui.Note
 import com.mertcan.colorcanyy.ui.focusRing
 import com.mertcan.colorcanyy.ui.settings.LocalSettings
@@ -74,6 +86,24 @@ fun Map<String, List<PresetInfo>>.opensWith(applied: String?): String = when {
         ?: if (this[FAVORITES_GROUP].isNullOrEmpty()) BuiltInGroups.first() else FAVORITES_GROUP
 }
 
+/** What can be done with a preset besides applying it. */
+enum class PresetAction(@StringRes val label: Int) {
+    AddFavorite(R.string.favorite_add),
+    RemoveFavorite(R.string.favorite_remove),
+    Rename(R.string.preset_rename),
+    Delete(R.string.preset_delete),
+}
+
+/** The app's own ones stay as they are. */
+private val PresetInfo.actions
+    get() = listOf(if (favorite) PresetAction.RemoveFavorite else PresetAction.AddFavorite) + if (builtIn) emptyList() else listOf(PresetAction.Rename, PresetAction.Delete)
+
+/** Below the amount: the same as in the menu that a long press on the [preset] opens. */
+@Composable
+fun PresetButtons(preset: PresetInfo, onAction: (PresetInfo, PresetAction) -> Unit) = FlowRow(Modifier.padding(horizontal = Spacing.small)) {
+    for (action in preset.actions) TextButton({ onAction(preset, action) }, Modifier.focusRing()) { Text(stringResource(action.label)) }
+}
+
 /** The groups, one of them [open], and what its presets make of the photo: a tap applies one. */
 @Composable
 fun PresetStrip(
@@ -84,9 +114,15 @@ fun PresetStrip(
     version: Any?,
     photoId: ULong,
     pictures: PresetPictures,
+    /** To be brought into sight once. */
+    added: PresetInfo?,
+    onAddedShown: () -> Unit,
+    onCreate: () -> Unit,
     onOpen: (String) -> Unit,
     onApply: (String) -> Unit,
+    onAction: (PresetInfo, PresetAction) -> Unit,
 ) {
+    val view = LocalView.current
     val side = if (LocalSettings.current.panel == PanelSize.Compact) 64.dp else 72.dp
     if (groups == null || open == null || version == null) {
         return Box(Modifier.fillMaxWidth().heightIn(min = 48.dp + side), Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
@@ -96,24 +132,40 @@ fun PresetStrip(
     LaunchedEffect(open, names) {
         val index = names.indexOf(open)
         val layout = snapshotFlow { chips.layoutInfo }.first { it.totalItemsCount == names.size && it.visibleItemsInfo.isNotEmpty() }
-        val shown = layout.visibleItemsInfo.any { it.index == index && it.offset >= layout.viewportStartOffset && it.offset + it.size <= layout.viewportEndOffset }
-        if (index >= 0 && !shown) chips.animateScrollToItem(index, scrollOffset = -48) // with a bit of the one before it
+        val chip = layout.visibleItemsInfo.firstOrNull { it.index == index }
+        when {
+            index < 0 -> {}
+            chip == null -> chips.animateScrollToItem(index, scrollOffset = -48) // with a bit of the one before it
+            // no further than needed: the favorites and the user's own stay in sight beside the first group
+            chip.offset < layout.viewportStartOffset -> chips.animateScrollBy((chip.offset - layout.viewportStartOffset).toFloat())
+            chip.offset + chip.size > layout.viewportEndOffset -> chips.animateScrollBy((chip.offset + chip.size - layout.viewportEndOffset).toFloat())
+        }
     }
-    LazyRow(
-        Modifier.fillMaxWidth().selectableGroup(), chips,
-        contentPadding = PaddingValues(horizontal = Spacing.medium), horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-    ) {
-        items(names, key = { it }) { ChoiceChip(it.groupTitle, it == open, onSelect = { onOpen(it) }) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        LazyRow(
+            Modifier.weight(1f).selectableGroup(), chips,
+            contentPadding = PaddingValues(horizontal = Spacing.medium), horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+        ) {
+            items(names, key = { it }) { ChoiceChip(it.groupTitle, it == open, onSelect = { onOpen(it) }) }
+        }
+        IconAction(R.drawable.ic_add, R.string.preset_create, onClick = onCreate)
     }
     val presets = groups[open].orEmpty()
     if (presets.isEmpty()) {
-        Box(Modifier.fillMaxWidth().heightIn(min = side).padding(Spacing.medium), Alignment.CenterStart) {
+        Column(Modifier.fillMaxWidth().heightIn(min = side).padding(Spacing.medium)) {
             Note(stringResource(if (open == USER_GROUP) R.string.presets_none else R.string.presets_no_favorites))
+            if (open == USER_GROUP) TextButton(onCreate, Modifier.focusRing()) { Text(stringResource(R.string.preset_create)) }
         }
         return
     }
     key(open) {
         val strip = rememberLazyListState(initialFirstVisibleItemIndex = presets.indexOfFirst { it.id == applied }.coerceAtLeast(0))
+        LaunchedEffect(added, presets) {
+            val index = presets.indexOfFirst { it.id == added?.id }
+            if (index < 0) return@LaunchedEffect
+            strip.animateScrollToItem(index)
+            onAddedShown()
+        }
         LazyRow(
             Modifier.fillMaxWidth().selectableGroup(), strip,
             contentPadding = PaddingValues(horizontal = Spacing.medium, vertical = Spacing.small), horizontalArrangement = Arrangement.spacedBy(Spacing.small),
@@ -127,7 +179,10 @@ fun PresetStrip(
                         PresetPicture.Broken
                     }
                 }
-                PresetTile(preset, picture, selected = preset.id == applied, side, onClick = { onApply(preset.id) })
+                PresetTile(preset, picture, selected = preset.id == applied, side, onAction, onClick = {
+                    if (preset.id != applied) view.tick()
+                    onApply(preset.id)
+                })
             }
         }
     }
@@ -139,10 +194,14 @@ private sealed interface PresetPicture {
 }
 
 @Composable
-private fun PresetTile(preset: PresetInfo, picture: PresetPicture?, selected: Boolean, side: Dp, onClick: () -> Unit) {
+private fun PresetTile(preset: PresetInfo, picture: PresetPicture?, selected: Boolean, side: Dp, onAction: (PresetInfo, PresetAction) -> Unit, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    var menu by remember { mutableStateOf(false) }
+    val overPicture = scheme.background.copy(alpha = 0.8f)
     Column(
-        Modifier.width(side).focusRing().combinedClickable(role = Role.RadioButton, onClick = onClick).semantics { this.selected = selected },
+        Modifier.width(side).focusRing()
+            .combinedClickable(role = Role.RadioButton, onLongClickLabel = stringResource(R.string.preset_options), onLongClick = { menu = true }, onClick = onClick)
+            .semantics { this.selected = selected },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -156,9 +215,21 @@ private fun PresetTile(preset: PresetInfo, picture: PresetPicture?, selected: Bo
                 Box(Modifier.fillMaxSize().border(3.dp, scheme.primary, RoundedCornerShape(8.dp)))
                 Icon(
                     painterResource(R.drawable.ic_check_circle), null,
-                    Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).background(scheme.background.copy(alpha = 0.8f), CircleShape), tint = scheme.primary,
+                    Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).background(overPicture, CircleShape), tint = scheme.primary,
                 )
             }
+            if (preset.favorite) {
+                Icon(
+                    painterResource(R.drawable.ic_favorite_fill), stringResource(R.string.badge_favorite),
+                    Modifier.align(Alignment.BottomStart).padding(6.dp).background(overPicture, CircleShape).padding(3.dp).size(14.dp), tint = scheme.onSurface,
+                )
+            }
+        }
+        DropdownMenu(menu, onDismissRequest = { menu = false }) {
+            for (action in preset.actions) DropdownMenuItem({ Text(stringResource(action.label)) }, onClick = {
+                menu = false
+                onAction(preset, action)
+            })
         }
         Text(
             preset.title, color = if (selected) scheme.onSurface else scheme.onSurfaceVariant, textAlign = TextAlign.Center,

@@ -45,7 +45,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 
 /** The presets as the app has them, on the photo with this [id]. */
-fun presetsOf(id: ULong, host: EditorHost, edits: EditQueue) = PresetsViewModel(id, host, PresetPictures(host, edits))
+fun presetsOf(id: ULong, host: EditorHost, edits: EditQueue) = PresetsViewModel(id, host, edits, PresetPictures(host, edits))
 
 /** The editing screen on a photo in the real engine. */
 abstract class EditorOnScreen {
@@ -73,6 +73,10 @@ abstract class EditorOnScreen {
     @Volatile
     protected var beforeCommand: (String) -> Unit = {}
 
+    /** Runs once the engine is done with a command, to make it fail then. */
+    @Volatile
+    protected var afterCommand: (String) -> Unit = {}
+
     /** Runs before the picture of a preset is made. */
     @Volatile
     protected var beforePicture: (String) -> Unit = {}
@@ -95,7 +99,8 @@ abstract class EditorOnScreen {
                 return engine.renderRegion(request).let { if (short) it.copy(reduced = true) else it }
             }
 
-            override fun execute(photoId: ULong?, command: String, paramsJson: String) = beforeCommand(command).let { engine.execute(photoId, command, paramsJson) }
+            override fun execute(photoId: ULong?, command: String, paramsJson: String) =
+                beforeCommand(command).let { engine.execute(photoId, command, paramsJson) }.also { afterCommand(command) }
 
             override fun presetThumbnail(photoId: ULong, presetId: String, longEdge: UInt) = beforePicture(presetId).let { engine.presetThumbnail(photoId, presetId, longEdge) }
 
