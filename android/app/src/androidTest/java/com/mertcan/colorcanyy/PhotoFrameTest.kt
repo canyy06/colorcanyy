@@ -242,18 +242,29 @@ class PhotoFrameTest {
     @Test
     fun theEyedropperIsWhereItIsPutOnABentPhoto() {
         // narrow stripes: a place beside the right one is of the other color
-        val id = import("stripes.png", png { x, _ -> if (x / 12 % 2 == 0) Color.rgb(150, 130, 112) else Color.rgb(112, 130, 150) })
-        engine.execute(id, "develop.set", """{"control": "optics.distortion", "value": 60}""")
+        fun warm(x: Int) = x / 12 % 2 == 0
+        val barrel = import("stripes.png", png { x, _ -> if (warm(x)) Color.rgb(150, 130, 112) else Color.rgb(112, 130, 150) })
+        engine.execute(barrel, "develop.set", """{"control": "optics.distortion", "value": 60}""")
+        // by what its file says about the lens, with nothing set
+        val raw = import("stripes.dng", dng(WIDTH, HEIGHT, bend = -0.12) { x, _ -> if (warm(x)) listOf(1.3, 1.0, 0.75) else listOf(0.75, 1.0, 1.3) })
+        assertTrue("nothing is bent", engine.frame(raw, PointSpace.MASK).isBent)
         fun grey(color: Int) = listOf(Color.red(color), Color.green(color), Color.blue(color)).let { it.max() - it.min() }
-        val before = look(id)
-        val y = before.height / 5
-        // the middle of the widest run of one color near each side
-        fun isWarm(x: Int) = before.getPixel(x, y).let { Color.red(it) > Color.blue(it) + 20 }
-        for (side in listOf(20..100, before.width - 100..before.width - 20)) {
-            val x = side.filter { (it - 4..it + 4).all(::isWarm) }.let { it[it.size / 2] }
-            engine.pickNeutral(id, (x + 0.5) / before.width, (y + 0.5) / before.height)
-            assertTrue("$x: ${Integer.toHexString(look(id).getPixel(x, y))}", grey(look(id).getPixel(x, y)) <= 8)
-            engine.execute(id, "history.previous", "{}")
+        fun check(name: String, id: ULong) {
+            val before = look(id)
+            val y = before.height / 5
+            // the middle of the widest run of one color near each side
+            fun isWarm(x: Int) = before.getPixel(x, y).let { Color.red(it) > Color.blue(it) + 20 }
+            for (side in listOf(20..100, before.width - 100..before.width - 20)) {
+                val x = side.filter { (it - 4..it + 4).all(::isWarm) }.let { it[it.size / 2] }
+                engine.pickNeutral(id, (x + 0.5) / before.width, (y + 0.5) / before.height)
+                assertTrue("$name, $x: ${Integer.toHexString(look(id).getPixel(x, y))}", grey(look(id).getPixel(x, y)) <= 8)
+                engine.execute(id, "history.previous", "{}")
+            }
         }
+        check("barrel", barrel)
+        check("raw", raw)
+        engine.setCrop(raw, Crop(CropRect(0.03, 0.1, 0.9, 0.95)), CropEdit.Frame)
+        engine.flip(raw, horizontally = true)
+        check("raw, cropped", raw)
     }
 }
