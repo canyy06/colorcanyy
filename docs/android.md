@@ -946,7 +946,8 @@ fi
 **G5. Tema ve ekranlar** (`android/app/src/main`)
 
 - [x] Koyu füme palet, tipografi, boşluklar (açık tema Faz 8'de); Kütüphane / Düzenle / Ayarlar gezinmesi; metinler `strings.xml`'de.
-- [x] Ayarlar ekranı motor sürümünü `engineVersion()` ile gösterir. Yer tutucu ikon kendi çizimimiz, `assets/ATTRIBUTION.md`'de kayıtlı.
+- [x] Ayarlar ekranı motor sürümünü `engineVersion()` ile gösterir. Uygulama ikonu kendi çizimimiz (papağan, 2026-12-26'da yer tutucunun
+  yerine geçti), `assets/ATTRIBUTION.md`'de kayıtlı; mağaza için olanlar `android/store/` altında, APK'ya girmez.
 
 **G6. Telefonda** (`android/app/src/androidTest`)
 
