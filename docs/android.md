@@ -426,16 +426,18 @@ sealed class EditorException(message: String) : Exception(message) {
   `groupBy { it.group }`.
 - `presetThumbnail` preseti %100 miktarla çizer; uzun kenar en çok 512 px, `0` `InvalidRequest` verir. Fotoğrafı değiştirmez, diğer çağrılar onu
   beklemez. Resim **uygulanmış presetten önceki** ayarlarla çizilir (uygulanmış preset yoksa şimdikilerle), yani preset uygulamak ya da Miktar'ı
-  değiştirmek şeridi değiştirmez. Ekrandaki anahtar `(photoId, revision, presetId)` olabilir: `revision` değişince resimler yeniden istenir, aynı
-  kalanlar önbellekten gelir.
+  değiştirmek şeridi değiştirmez. `revision` bu resimler için yeterli bir anahtar değildir: ayarlar aynı, presetten önceki hâl farklı olabilir
+  (ör. presetten sonra pozlama değiştirilip elle eski değerine getirilirse). Fotoğrafı değiştiren her çağrıdan sonra resimler yeniden istenir,
+  yenisi gelene kadar eskisi durur; aynı kalanlar önbellekten gelir.
 - **Miktar:** sürüklerken `renderPreview(preset = PresetAmount(id, amount), draft = true)`, parmak kalkınca bir kez `applyPreset`. `preset`
   fotoğrafı değiştirmeden, `applyPreset`ten sonra görünecek hâli verir; `renderRegion`da da çalışır. `before = true` iken etkisizdir.
 - `applyPreset` hep presetten önceki ayarların üstüne uygular, başka bir preset öncekinin yerine geçer. Dokunma ve ardından gelen Miktar
   değişiklikleri geçmişte tek adımdır, geri al presetten öncesine döner. Uygulanmış preset aynı miktarla yeniden uygulanınca hiçbir şey değişmez.
   Süren bir sürükleme önce biter ve kendi adımı olur. 200'den büyük miktar, bilinmeyen fotoğraf ya da preset `InvalidRequest`.
 - `appliedPreset`: fotoğrafın şimdiki adımı bir presetse onu ve miktarını verir; uygulama yeniden açılmış ya da presetin adı değişmiş olsa da.
-  Presetten sonra başka bir ayar değiştiyse ya da preset silindiyse `null`. Ayar değiştiyse sonraki preset şimdiki ayarların üstüne uygulanır.
-  Ayrıca saklanmaz, geçmişten bulunur. Adı da etkisi de aynı olan iki presetten listedeki ilkini verir.
+  Presetten sonra başka bir ayar değiştiyse ya da preset silindiyse `null` (silinenle aynı ayarları taşıyan başka bir preset varsa
+  onu verir). Ayar değiştiyse sonraki preset şimdiki ayarların üstüne uygulanır. Ayrıca saklanmaz, geçmişten
+  bulunur. Adı da etkisi de aynı olan iki presetten listedeki ilkini verir.
 - Presetin `history.list` içindeki adı `Preset: <ad> <miktar>%` biçimindedir.
 - `preset.create` (`{"name": "…", "group": "…", "groups": ["light", "color"]}` → `{"id": "…"}`) fotoğrafın şimdiki ayarlarını kaydeder. `group`
   verilmezse `User Presets`. `groups` verilmezse kırpma, maske, rötuş, kırmızı göz ve mercek bulanıklığı dışındaki her şey; adlar `develop.copy`deki gibi.
@@ -449,7 +451,8 @@ sealed class EditorException(message: String) : Exception(message) {
   tanınmayan ayar, model gerektiren maske ya da gürültü azaltma, uygulamada olmayan renk profili, fotoğrafta ölçülmesi gereken otomatik beyaz
   dengesi. Gerisi çalışır, arayüz bunu söyler.
 - Başka uzantı, klasör ve fırça ayarı taşıyan XMP `Unsupported`; okunamayan ya da içinde preset olmayan dosya `Corrupt`; sınırı aşan `TooLarge`;
-  olmayan dosya `InvalidRequest`. Dosyadaki bir preset bile bozuksa hiçbiri eklenmez.
+  olmayan dosya `InvalidRequest`. Dosyadaki bir preset bile bozuksa hiçbiri eklenmez. Kaydedilemeyecek kadar büyük sayılar taşıyan bir preset
+  bazen ancak uygulanırken anlaşılır: o zaman `applyPreset` `Corrupt` verir ve fotoğraf değişmez.
 - Şimdiki sınırlar (geçici, `limits.rs`): dosya 4 MiB, dosyada 1000 preset, bir presette toplam 200 leke ve maske bileşeni (boyanmış çizgilerin 50
   noktası bir tane sayılır). Motor bunları tek tek çizer: sınırın hemen altındaki en ağır presetin küçük resmi bilgisayarda 6-16 saniye sürdü. Uzun adlar
   100 karaktere kısaltılır.

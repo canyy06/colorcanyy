@@ -301,6 +301,26 @@ fn a_preview_takes_the_shape_the_preset_gives_the_photo() {
     assert!(apart(&shown.0, &after.0) < 2.0 && apart(&shown.1.image, &after.1.image) < 2.0);
 }
 
+/// A tight crop needs more of the photo than the whole of it at the same size does.
+#[test]
+fn a_preview_has_the_detail_the_presets_crop_needs() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let (width, height) = (1600, 1200);
+    let data: Vec<u8> = (0..width * height).flat_map(|i| [if (i % width / 6 + i / width / 6) % 2 == 0 { 40 } else { 210 }; 3]).collect();
+    let png = encode_png(&EncodeImage { width, height, channels: 3, samples: Samples::U8(&data) }, &EncodeMeta::default()).unwrap();
+    let a = import_bytes(&editor, &dir, "checks.png", png);
+    run(&editor, a, "crop.set", json!({"rect": [0.4, 0.4, 0.6, 0.6]}));
+    let tight = create(&editor, a, json!({"name": "Tight", "groups": ["crop"]}));
+    run(&editor, a, "crop.reset", json!({}));
+    let show = |preset: Option<PresetAmount>| (preview(&editor, a, false, preset.clone()).unwrap(), region(&editor, a, false, preset).unwrap().image);
+    let shown = show(some(&tight, 100));
+    apply(&editor, a, &tight, 100);
+    let after = show(None);
+    let apart = (apart(&shown.0, &after.0), apart(&shown.1, &after.1));
+    assert!(apart.0 < 2.0 && apart.1 < 2.0, "{apart:?}");
+}
+
 #[test]
 fn a_thumbnail_shows_the_preset_on_the_settings_from_before_the_applied_one() {
     let dir = Scratch::new();

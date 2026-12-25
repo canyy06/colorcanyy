@@ -106,7 +106,7 @@ impl Editor {
                 let job = if request.before {
                     session.render_job(photo.id, max_w, max_h, true, true)
                 } else if preset.is_some() {
-                    session.preview_job(photo.id, max_w, max_h, true, &photo.develop)
+                    presets::job(session, &photo, max_w, max_h)
                 } else {
                     session.loupe_job(photo.id, max_w, max_h, true)
                 };

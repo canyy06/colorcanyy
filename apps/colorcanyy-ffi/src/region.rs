@@ -109,7 +109,7 @@ impl Cut {
 
 /// [`Session::region_job`] with other settings than the photo has: `photo` holds them.
 fn job_with_settings(session: &mut Session, photo: &Photo, (full_w, full_h): (usize, usize), window: PixelWindow) -> Option<RenderJob> {
-    let mut job = session.preview_job(photo.id, full_w, full_h, true, &photo.develop)?;
+    let mut job = presets::job(session, photo, full_w, full_h)?;
     let (w, h) = (photo.width.max(1) as usize, photo.height.max(1) as usize);
     let frame = Frame::with_lens(w, h, &photo.develop, true, photo.embedded_lens.as_deref());
     let reads = window.clamped(full_w, full_h);

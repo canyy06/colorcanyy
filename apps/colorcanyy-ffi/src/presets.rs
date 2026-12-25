@@ -3,17 +3,19 @@
 //! An applied preset is one step of the photo's history. Its label holds the preset's name and the amount, and the
 //! settings of the step before it are the ones the preset went on: nothing else is stored.
 
+use crate::export::size_only;
 use crate::import::{read_file, solve_upright, upright_is_open};
 use crate::{Editor, EditorError, PixelImage, catch, check_photo, commands, limits, unsaved};
-use lightcraft_engine::Session;
 use lightcraft_engine::catalog::{Op, Photo, PhotoId};
 use lightcraft_engine::cmd::mask_effect_files::is_local_xmp;
 use lightcraft_engine::develop::{DevelopSettings, MaskShape, Preset, Upright};
+use lightcraft_engine::export::output_size;
 use lightcraft_engine::media::SourceLevel;
 use lightcraft_engine::pipeline::SourceInfo;
 use lightcraft_engine::preset_import::read_presets;
 use lightcraft_engine::presets::{apply_preset_to_photo, apply_preset_to_photo_reporting, profile};
 use lightcraft_engine::profile_refs;
+use lightcraft_engine::{RenderJob, Session};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::{Arc, PoisonError};
@@ -113,6 +115,20 @@ pub(crate) fn shown(session: &Session, photo_id: u64, preset: Option<&PresetAmou
     Ok(photo)
 }
 
+/// The render of `photo` with the settings it holds here, which are not the ones in the catalog.
+pub(crate) fn job(session: &mut Session, photo: &Photo, max_w: usize, max_h: usize) -> Option<RenderJob> {
+    let mut job = session.preview_job(photo.id, max_w, max_h, true, &photo.develop)?;
+    // The engine picks the copy of the photo to draw from by the crop in the catalog: a tighter one needs a larger copy.
+    let (w, h) = output_size(photo, &size_only(None));
+    let needed = max_w.max(max_h) as f64 * f64::from(photo.width.max(photo.height)) / w.max(h).max(1) as f64;
+    let level = SourceLevel::for_size(needed as usize);
+    if level != job.level {
+        job.level = level;
+        job.source = session.media.source_ref(photo, level);
+    }
+    Some(job)
+}
+
 /// Whether the applied step holds `composed`. What recording a step works out or moves along with the photo is left out:
 /// where masks, spots and red eyes lie, the automatic perspective, the denoiser.
 fn is_applied(mut composed: DevelopSettings, step: &DevelopSettings) -> bool {
@@ -126,6 +142,12 @@ fn is_applied(mut composed: DevelopSettings, step: &DevelopSettings) -> bool {
     composed.geometry.upright_transform = step.geometry.upright_transform;
     composed.enhance.denoise_model.clone_from(&step.enhance.denoise_model);
     composed == *step
+}
+
+/// Whether the library can read `change` again once it is saved. A number too large for its field is written as nothing,
+/// and one such record keeps the whole library from opening.
+fn reads_back(change: &Op) -> bool {
+    serde_json::to_string(change).is_ok_and(|text| serde_json::from_str::<Op>(&text).is_ok())
 }
 
 /// How deep a preset's settings go.
@@ -193,7 +215,8 @@ fn presets_in(name: &str, bytes: &[u8]) -> Result<Vec<(Preset, bool)>, EditorErr
                 found.unmapped.extend(profile_refs::report(&look, &resolved));
             }
             let (made, left_out) = apply_preset_to_photo_reporting(preset, &DevelopSettings::default(), None, 1.0, &SourceInfo::default());
-            if left_out.merge_failed {
+            let saved = Op::SetDevelop { id: PhotoId(0), settings: Arc::new(made.clone()), label: String::new(), edited: None };
+            if left_out.merge_failed || !reads_back(&saved) {
                 return Err(EditorError::Corrupt("a preset holds settings of the wrong kind".into()));
             }
             if pieces(&made) > limits::MAX_PRESET_PIECES {
@@ -267,6 +290,10 @@ impl Editor {
                             continue;
                         }
                     }
+                }
+                // Recording a step moves its masks, which can make a number too large.
+                if session.develop_op(id, next.clone(), &label).is_some_and(|step| !reads_back(&step)) {
+                    return Err(EditorError::Corrupt(format!("preset {preset_id} holds numbers that cannot be saved")));
                 }
                 if let Some(at) = applied {
                     let back = Op::SetDevelop { id, settings: base(&photo).clone(), label: label.clone(), edited: photo.edited.clone() };
