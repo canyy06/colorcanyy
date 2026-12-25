@@ -17,7 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.ExportResult
 import com.mertcan.colorcanyy.data.ExportState
-import com.mertcan.colorcanyy.fakeengine.PhotoInfo
+import com.mertcan.colorcanyy.engine.PhotoInfo
 
 /** The export sheet while it is [open], and what follows when an export ends: a message, or Android's share menu. */
 @Composable

@@ -2,8 +2,8 @@ package com.mertcan.colorcanyy.data
 
 import android.graphics.Bitmap
 import android.util.LruCache
-import com.mertcan.colorcanyy.fakeengine.PhotoInfo
-import com.mertcan.colorcanyy.fakeengine.PixelImage
+import com.mertcan.colorcanyy.engine.PhotoInfo
+import com.mertcan.colorcanyy.engine.PixelImage
 import java.nio.ByteBuffer
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit

@@ -11,10 +11,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.PhotoImporter
 import com.mertcan.colorcanyy.data.Thumbnails
-import com.mertcan.colorcanyy.fakeengine.Editor
-import com.mertcan.colorcanyy.fakeengine.EditorException
-import com.mertcan.colorcanyy.fakeengine.EditorInterface
-import com.mertcan.colorcanyy.fakeengine.ImportResult
+import com.mertcan.colorcanyy.engine.Editor
+import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.engine.EditorInterface
+import com.mertcan.colorcanyy.engine.ImportResult
 import com.mertcan.colorcanyy.ui.library.LibraryScreen
 import com.mertcan.colorcanyy.ui.library.LibraryViewModel
 import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
@@ -47,7 +47,7 @@ class LibraryScreenTest {
     private fun newViewModel() = LibraryViewModel(host, PhotoImporter(context.contentResolver, File(dir, "cache"), host))
 
     private fun show(wrap: (EditorInterface) -> EditorInterface = { it }) {
-        host = EditorHost { wrap(Editor.open(dir.path, 0u)) }
+        host = EditorHost { wrap(Editor.open(dir.path, (4L shl 30).toULong())) }
         runBlocking { host.call { it.importPhoto(picture("one.png", 20).path) } }
         viewModel = newViewModel()
         launch()

@@ -2,7 +2,7 @@ package com.mertcan.colorcanyy.ui
 
 import androidx.annotation.StringRes
 import com.mertcan.colorcanyy.R
-import com.mertcan.colorcanyy.fakeengine.EditorException
+import com.mertcan.colorcanyy.engine.EditorException
 
 /** The app's own words for an engine error; the engine's message is English and may hold a file path. */
 @get:StringRes
