@@ -19,7 +19,7 @@ Aşağıdakilerin hepsi yalnızca telefonunda işlenir. Bize ya da başka birine
 | Bilgi | Ne için | Nerede durur |
 | --- | --- | --- |
 | Seçtiğin fotoğrafların kopyası | Fotoğrafı açmak ve düzenlemek | Uygulamanın özel klasörü |
-| Fotoğrafın içindeki bilgiler: çekim tarihi, kamera ve lens, varsa konum, başlık ve telif bilgisi | Fotoğrafı doğru göstermek ve istersen dışa aktarılan dosyaya yazmak | Uygulamanın özel klasörü |
+| Fotoğrafın içindeki bilgiler: çekim tarihi, kamera ve lens, varsa konum, başlık, açıklama, anahtar kelimeler, fotoğrafçının adı ve telif bilgisi | Fotoğrafı doğru göstermek ve istersen dışa aktarılan dosyaya yazmak | Uygulamanın özel klasörü |
 | Düzenlemelerin, geçmişin, favorilerin ve presetlerin | Kaldığın yerden devam etmek | Uygulamanın özel klasörü |
 | Küçük önizlemeler | Kütüphaneyi hızlı açmak | Uygulamanın özel klasörü |
 | Ayarların (tema, dışa aktarma seçenekleri) | Tercihlerini hatırlamak | Uygulamanın özel klasörü |
@@ -41,9 +41,9 @@ Bir fotoğraf uygulamadan yalnızca sen istediğinde çıkar.
 - **Galeriye kaydet:** Düzenlenmiş fotoğraf telefonunun galerisine yazılır. Galerideki bir fotoğrafı, izin verdiğin öteki uygulamalar da görebilir. Galerini buluta yedekliyorsan o fotoğraf da yedeğe girebilir.
 - **Paylaş:** Fotoğraf, senin seçtiğin uygulamaya verilir. Bundan sonrası için o uygulamanın gizlilik politikası geçerlidir.
 - **Konum bilgisi:** “Konum bilgisini kaldır” seçeneği baştan açıktır. Kapatırsan ve fotoğrafta konum varsa, konum dışa aktarılan dosyaya da yazılır.
-- **Öteki bilgiler:** Çekim tarihi, kamera ve varsa başlık ya da telif bilgisi dosyada kalır. Dışa aktarırken yalnızca kamera bilgisini ya da bütün bilgileri kaldırabilirsin.
+- **Öteki bilgiler:** Çekim tarihi, kamera ve varsa başlık, açıklama, anahtar kelimeler, puan, fotoğrafçının adı ve telif bilgisi dosyada kalır. Dosyaya ColorCanyy adı da yazılır. Dışa aktarırken yalnızca kamera bilgisini ya da bütün bilgileri kaldırabilirsin.
 
-Uygulamadaki kaynak kod bağlantıları telefonunun tarayıcısında açılır. Açılan sitede o sitenin politikası geçerlidir. Seçtiğin fotoğraf bulutta duruyorsa, onu indiren ColorCanyy değil, fotoğrafı saklayan uygulamadır (ör. Google Fotoğraflar).
+Uygulamadaki kaynak kod ve gizlilik politikası bağlantıları telefonunun tarayıcısında açılır. Açılan sitede o sitenin politikası geçerlidir. Seçtiğin fotoğraf bulutta duruyorsa, onu indiren ColorCanyy değil, fotoğrafı saklayan uygulamadır (ör. Google Fotoğraflar).
 
 ## Google Play’den bize gelen bilgiler
 
@@ -68,7 +68,7 @@ Bize fotoğraf göndermen gerekmez. Hatayı anlatmak için fotoğraf eklersen, i
 
 ## Verilerini silmek
 
-- **Tek bir fotoğraf:** Uygulamada sildiğinde uygulamadaki kopyası ve düzenlemeleri kalıcı olarak silinir. Galerindeki orijinale dokunulmaz. Küçük önizlemesi ve dosya adı gibi kayıtları, uygulama yer açana kadar özel klasörde kalabilir.
+- **Tek bir fotoğraf:** Uygulamada sildiğinde uygulamadaki kopyası kalıcı olarak silinir ve fotoğraf geri gelmez. Galerindeki orijinale dokunulmaz. Küçük önizlemesi, dosya adı, düzenlemeleri ve varsa konumu gibi kayıtları özel klasörde bir süre daha kalabilir. Onları hemen silmek için aşağıdaki yolu kullan.
 - **Her şey:** Android ayarlarında uygulamanın verilerini temizle ya da uygulamayı kaldır. Uygulamanın özel klasöründeki her şey silinir.
 - **Dışa aktardıkların:** Galerine kaydettiğin fotoğraflar sende kalır, istersen galeriden silersin.
 

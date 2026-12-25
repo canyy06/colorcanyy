@@ -19,7 +19,7 @@ Everything below is processed only on your phone. None of it is sent to us or to
 | Information | What for | Where it is kept |
 | --- | --- | --- |
 | Copies of the photos you pick | To open and edit them | The app’s private folder |
-| Details inside the photo: capture date, camera and lens, and any location, title or copyright | To show the photo correctly and, if you want, to write them into the exported file | The app’s private folder |
+| Details inside the photo: capture date, camera and lens, and any location, title, description, keywords, photographer’s name and copyright | To show the photo correctly and, if you want, to write them into the exported file | The app’s private folder |
 | Your edits, history, favorites and presets | To let you continue where you left off | The app’s private folder |
 | Small previews | To open the library quickly | The app’s private folder |
 | Your settings (theme, export options) | To remember your choices | The app’s private folder |
@@ -41,9 +41,9 @@ A photo leaves the app only when you tell it to.
 - **Save to gallery:** The edited photo is written to your phone’s gallery. Other apps you have given access can see photos there. If you back up your gallery to a cloud, the photo may be backed up too.
 - **Share:** The photo is handed to the app you choose. From then on, that app’s privacy policy applies.
 - **Location:** “Remove location” is on from the start. If you turn it off and the photo has a location, the location is written into the exported file.
-- **Other details:** The capture date, the camera and any title or copyright stay in the file. When exporting, you can remove the camera details only, or all details.
+- **Other details:** The capture date, the camera and any title, description, keywords, rating, photographer’s name and copyright stay in the file. The name ColorCanyy is written into it too. When exporting, you can remove the camera details only, or all details.
 
-The source code links in the app open in your phone’s browser, where that site’s own policy applies. If a photo you pick is stored in a cloud, it is downloaded by the app that stores it (such as Google Photos), not by ColorCanyy.
+The source code and privacy policy links in the app open in your phone’s browser, where that site’s own policy applies. If a photo you pick is stored in a cloud, it is downloaded by the app that stores it (such as Google Photos), not by ColorCanyy.
 
 ## What we receive from Google Play
 
@@ -68,7 +68,7 @@ You do not need to send us photos. If you attach one to explain a bug, make sure
 
 ## Deleting your data
 
-- **One photo:** When you remove it in the app, the app’s copy and its edits are deleted for good. The original in your gallery is not touched. Its small preview and records such as its file name may stay in the private folder until the app makes room.
+- **One photo:** When you remove it in the app, the app’s copy is deleted for good and the photo does not come back. The original in your gallery is not touched. Its small preview and records such as its file name, its edits and any location may stay in the private folder for a while. To delete them right away, use the next option.
 - **Everything:** Clear the app’s data in Android settings, or uninstall the app. Everything in the app’s private folder is deleted.
 - **What you exported:** Photos you saved to your gallery stay there until you delete them.
 

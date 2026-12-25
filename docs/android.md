@@ -719,6 +719,13 @@ GitHub'daki `android` dalında duran metni açar; bu yüzden dosyaların adı ve
 (üstteki tarih dahil). Bu, köprüdeki ve motordaki değişiklikler için de geçerlidir: dışa aktarılan dosyaya yazılan bilgiler, silinen
 fotoğraftan kalan kayıtlar, geçici dosyalar.
 
+**Bekleyen iş, silme (Enes, köprü; karar 2026-12-25):** Silinen fotoğrafın küçük resimleri `library/thumbs`'ta, kayıtları (dosya adı,
+düzenlemeler, konum) `library/catalog.log`'da kalıyor. Motor günlüğü ancak 2000 kayıtta, 16 MB'ta ya da `Editor` kapanınca toparlıyor;
+uygulama `Editor`'ü hiç kapatmıyor. Köprü, silme sırasında ikisini de temizleyecek. **Aynı PR'da** iki politikanın "Tek bir fotoğraf" /
+"One photo" maddesindeki "bir süre daha kalabilir" / "may stay in the private folder for a while" cümlesi ve onu izleyen "hemen silmek
+için" / "To delete them right away" cümlesi de çıkacak. O sırada `cache/share`'e de bakılır: paylaşılan son fotoğrafın kopyası bir sonraki
+paylaşıma ya da uygulamanın yeniden açılışına kadar orada durur (Kotlin tarafı, `Exporter`).
+
 ## 9. Yapılmayan denetimler
 
 - `serde_json` yükseltmesinden sonra `cargo check --workspace --locked` ve preset testleri geçti (158 test; 1 performans ölçümü atlandı).
