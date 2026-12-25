@@ -1,6 +1,6 @@
 //! Validated, self-cleaning photo import into the library's `Originals` folder.
 
-use crate::presets::{pieces, reads_back};
+use crate::presets::{mask_points, pieces_with, reads_back};
 use crate::{Editor, EditorError, PhotoInfo, catch, limits};
 use lightcraft_codecs::{DecodeOptions, Error, Format};
 use lightcraft_engine::catalog::{Op, PhotoId, Source};
@@ -82,7 +82,7 @@ fn can_be_recorded(import: &Value, probes: HashMap<String, ProbeInfo>) -> Result
 /// Take the spots, masks and painted lines off a photo that came with too many to draw; whether it did.
 fn leave_out_excess(session: &mut Session, id: PhotoId) -> Result<bool, EngineError> {
     let Some((mut settings, edited)) = session.catalog.photo(id).map(|p| ((*p.develop).clone(), p.edited.clone())) else { return Ok(false) };
-    if pieces(&settings) <= limits::MAX_PRESET_PIECES {
+    if pieces_with(&settings, 0) <= limits::MAX_PRESET_PIECES && mask_points(&settings) <= limits::MAX_PHOTO_MASK_POINTS {
         return Ok(false);
     }
     settings.spots.clear();

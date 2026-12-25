@@ -401,8 +401,15 @@ fn import_with_edits(editor: &Editor, dir: &Scratch, name: &str, parts: &str) ->
 fn a_raw_with_more_spots_and_masks_than_a_phone_can_draw_comes_without_them() {
     let dir = Scratch::new();
     let editor = dir.open();
+    // a spot's own point counts too, so 197 spots are the most
     let mixed = spots(150) + &painted_masks(100, 1);
-    for (name, parts) in [("spots", spots(1000)), ("masks", painted_masks(1000, 1)), ("a long line", painted_masks(1, 20_000)), ("mixed", mixed)] {
+    for (name, parts) in [
+        ("spots", spots(1000)),
+        ("masks", painted_masks(1000, 1)),
+        ("a long line", painted_masks(1, 20_001)),
+        ("mixed", mixed),
+        ("one spot more", spots(198)),
+    ] {
         let imported = import_with_edits(&editor, &dir, &format!("{name}.dng"), &parts);
         assert!(imported.spots_and_masks_left_out, "{name}");
         let photo = imported.photo.id;
@@ -425,10 +432,13 @@ fn a_raw_with_more_spots_and_masks_than_a_phone_can_draw_comes_without_them() {
 fn a_raw_with_as_many_spots_and_masks_as_people_make_keeps_them_all() {
     let dir = Scratch::new();
     let editor = dir.open();
-    let imported = import_with_edits(&editor, &dir, "a.dng", &(spots(120) + &painted_masks(10, 200)));
-    assert!(!imported.spots_and_masks_left_out);
-    let all = develop(&editor, imported.photo.id);
-    assert_eq!((all.spots.len(), all.masks.len()), (120, 10));
+    // the last two are the most there can be, and a portrait that was painted on for long comes in between
+    for (name, spot_count, masks, points) in [("a", 120, 10, 200), ("a portrait", 150, 12, 1200), ("spots", 197, 0, 0), ("painted", 100, 10, 2000)] {
+        let imported = import_with_edits(&editor, &dir, &format!("{name}.dng"), &(spots(spot_count) + &painted_masks(masks, points)));
+        assert!(!imported.spots_and_masks_left_out, "{name}");
+        let all = develop(&editor, imported.photo.id);
+        assert_eq!((all.spots.len(), all.masks.len()), (spot_count, masks), "{name}");
+    }
 }
 
 /// A photo with settings of our own, as this program writes them into a file.

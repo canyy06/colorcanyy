@@ -11,8 +11,13 @@ pub(crate) const MAX_PRESETS_PER_FILE: usize = 1000;
 
 // shortcut: provisional, like the above. The engine draws any number of spots, parts of masks and brush strokes, one by
 // one. With the worst presets below this a thumbnail took a computer 6 to 16 seconds; 4 MiB hold over 40 000 spots.
-// A raw photo edited in another program is held to it too.
+// A raw photo edited in another program is held to it too, but the points painted in its masks count apart, see below.
 pub(crate) const MAX_PRESET_PIECES: usize = 200;
+
+// shortcut: provisional until real edited photos and a slow phone are measured. Every preview draws them all again: on a
+// Galaxy S24 FE (24 MP, brush size 0.03) this many take 4.5 seconds, as long as 200 small spots. On its four slow
+// cores alone half as many take 19 seconds, so there is no room for more. Wider brushes take longer.
+pub(crate) const MAX_PHOTO_MASK_POINTS: usize = 20_000;
 
 /// Disk budget for the library's thumbnail cache (in MiB).
 pub(crate) const DISK_CACHE_MB: u32 = 512;
