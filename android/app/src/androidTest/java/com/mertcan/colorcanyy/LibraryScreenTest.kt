@@ -279,6 +279,19 @@ class LibraryScreenTest {
         assertNull(Screen.find("Added to favorites"))
     }
 
+    /** With a disk that takes nothing more the engine says something else than on the second time. */
+    @Test
+    fun aRemovalThatDoesNotReachTheDiskIsTold() {
+        show()
+        select("one.png")
+        File(dir, "library/catalog.log").apply { assertTrue(delete()) }.mkdirs()
+        button("Remove").click()
+        Screen.await("Remove 1 photo from ColorCanyy?")
+        button("Remove").click()
+        Screen.await("The photo was removed, but that couldn't be saved. It may be back when you open ColorCanyy again.")
+        Screen.awaitGone("one.png")
+    }
+
     /** The engine takes the photo out of the list also when that does not get to the disk: then it can come back. */
     @Test
     fun aRemovalThatIsNotSavedIsTold() {

@@ -116,13 +116,16 @@ class LibraryViewModel(
             val notice = try {
                 edits.run { editor.call { work(it, ids) } }
                 done?.let(Notice::Done)
-            } catch (e: EditorException.NotSaved) {
-                notSaved?.invoke(ids.size) ?: Notice.Failed(e)
             } catch (e: EditorException) {
                 Notice.Failed(e)
             }
             load()
-            if (notice != null) _state.update { it.copy(notice = notice) }
+            _state.update { state ->
+                // the engine has another error for the first time that the disk takes nothing, so what it did tells
+                val halfDone = (notice as? Notice.Failed)?.error.let { it is EditorException.NotSaved || it is EditorException.Internal } &&
+                    state.photos.orEmpty().none { it.id in ids }
+                state.copy(notice = if (halfDone && notSaved != null) notSaved(ids.size) else notice ?: state.notice)
+            }
         }
     }
 
