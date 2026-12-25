@@ -302,6 +302,41 @@ class PresetsTest : EditorOnScreen() {
         assertEquals(1.5, value("light.exposure"), 0.0)
     }
 
+    /** What is on its way is not on the photo yet: the preset that shows can be gone when it is. */
+    @Test
+    fun aTapAfterAnUndoAppliesThePresetAgain() {
+        open(Section.Presets) { engine.setControl(id, "light.exposure", 1.0) }
+        apply("Soft B&W", SOFT)
+        val goesOn = CountDownLatch(1)
+        edits.add { goesOn.await() }
+        try {
+            awaitButton("Undo").click()
+            tile("Soft B&W").click()
+        } finally {
+            goesOn.countDown()
+        }
+        awaitApplied(PresetAmount(SOFT, 100u))
+    }
+
+    /** It would be put on top of the edit, where an amount means something else. */
+    @Test
+    fun theAmountIsNotMovedWhileAnotherEditIsOnItsWay() {
+        open(Section.Presets)
+        apply("Soft B&W", SOFT)
+        val goesOn = CountDownLatch(1)
+        edits.add { goesOn.await() }
+        try {
+            instrumentation.runOnMainSync {
+                viewModel.set("light.exposure", 1.0)
+                assertFalse(viewModel.drag(PRESET_AMOUNT, 150.0))
+            }
+        } finally {
+            goesOn.countDown()
+        }
+        awaitApplied(null)
+        assertEquals(1.0, value("light.exposure"), 0.0)
+    }
+
     /** The app's own presets have no other choice. */
     @Test
     fun aFavoriteHasAHeartAndAGroupOfItsOwn() {

@@ -279,14 +279,13 @@ class EditorViewModel(
     private var cropDrag: CropDrag? = null
 
     /** What the slider for the amount was moved to, until the photo has it: previews are made with it. */
-    @Volatile
-    private var tried: PresetAmount? = null
+    private val tried = AtomicReference<PresetAmount?>()
 
     /** That slider is held. */
     @Volatile
     private var amountHeld = false
 
-    /** Presets on their way: that slider need not wait for them. */
+    /** Of the edits that are [waiting], those that put a preset on the photo: that slider need not wait for them. */
     private val applying = AtomicInteger()
 
     /** The gesture on the frame that is over for the crop, also when the finger is still down. */
@@ -351,7 +350,7 @@ class EditorViewModel(
         if (loaded.full.let { it == null || it.width <= (loaded.image?.width ?: 0) }) return
         // meanwhile the photo can be without its crop
         edits.awaitEarlier()
-        if (cropping || drag != null || tried != null) return
+        if (cropping || drag != null || tried.get() != null) return
         withContext(NonCancellable) {
             _state.update { it.copy(detailing = true) }
             try {
@@ -541,14 +540,16 @@ class EditorViewModel(
 
     /** In place of the one before it, whose step in the history it takes. The one that is applied keeps its amount. */
     fun applyPreset(id: String) {
-        if (state.value.preset?.presetId != id) put(id.withAmount(PresetAmountSpec.default), R.string.preset_applied)
+        // with another edit on its way, such as an undo, the one that shows can be gone when this comes
+        if (waiting.get() > applying.get() || state.value.preset?.presetId != id) put(id.withAmount(PresetAmountSpec.default), R.string.preset_applied)
     }
 
     private fun String.withAmount(amount: Double) = PresetAmount(this, amount.roundToInt().toUInt())
 
     private fun put(preset: PresetAmount, @StringRes done: Int? = null) {
         applying.incrementAndGet()
-        replace(null, show = { it.withPreset(preset).copy(applying = true) }) { editor ->
+        val whenDone = { if (applying.decrementAndGet() == 0) _state.update { it.copy(applying = false) } }
+        replace(null, show = { it.withPreset(preset).copy(applying = true) }, whenDone = whenDone) { editor ->
             try {
                 editor.applyPreset(photoId, preset.presetId, preset.amount)
                 if (done != null) _state.update { it.copy(done = Done(done, quiet = true)) }
@@ -556,21 +557,20 @@ class EditorViewModel(
                 // the photo is not what is damaged
                 _state.update { it.copy(done = Done(R.string.preset_damaged)) }
             } finally {
-                if (tried === preset) tried = null
-                if (applying.decrementAndGet() == 0) _state.update { it.copy(applying = false) }
+                tried.compareAndSet(preset, null) // the finger can have moved on by now
             }
         }
     }
 
     /** False when the amount cannot be moved now. */
-    private fun canSetAmount() = amountHeld || (drag == null && replacing.get() <= applying.get())
+    private fun canSetAmount() = amountHeld || (drag == null && waiting.get() <= applying.get())
 
     /** The photo is only shown with the amount; it gets the last one in [endAmount]. */
     private fun moveAmount(amount: Double): Boolean {
         val preset = state.value.preset?.presetId?.takeIf { canSetAmount() }?.withAmount(amount) ?: return false
         endCompare()
         amountHeld = true
-        tried = preset
+        tried.set(preset)
         _state.update { it.withPreset(preset) }
         preview(draft = true)
         return true
@@ -579,7 +579,7 @@ class EditorViewModel(
     private fun endAmount() {
         if (!amountHeld) return
         amountHeld = false
-        tried?.let { put(it) }
+        tried.get()?.let { put(it) }
     }
 
     private fun setAmount(amount: Double): Boolean {
@@ -640,6 +640,7 @@ class EditorViewModel(
         preview: Boolean = true,
         /** What of it is known before it is done. */
         show: (EditorState) -> EditorState = { it },
+        whenDone: () -> Unit = {},
         command: (EditorInterface) -> Unit,
     ) {
         cutDrag()
@@ -648,7 +649,7 @@ class EditorViewModel(
         if (shuffles) shuffling.incrementAndGet()
         waiting.incrementAndGet()
         _state.update(show)
-        add {
+        add(whenDone) {
             if (attempt(command) == null && done != null) _state.update { it.copy(done = Done(done, quiet)) }
             forgetCrop()
             settle(reload = true) { if (preview) preview(draft = false) }
@@ -707,9 +708,10 @@ class EditorViewModel(
         }
     }
 
-    private fun add(edit: suspend () -> Unit) = edits.add {
+    private fun add(whenDone: () -> Unit = {}, edit: suspend () -> Unit) = edits.add {
         edit()
         waiting.decrementAndGet()
+        whenDone()
     }
 
     private fun show(values: Map<String, Double>) = _state.update {
@@ -953,7 +955,7 @@ class EditorViewModel(
 
     /** Shows [change] at once: what comes next counts the spots and masks as the engine will have them after the [command]. */
     private fun edit(@StringRes done: Int?, change: (EditorState) -> EditorState, preview: Boolean = true, command: (EditorInterface) -> Unit) =
-        replace(done, quiet = true, shuffles = false, preview, show = { change(it).withLocal() }, command)
+        replace(done, quiet = true, shuffles = false, preview, show = { change(it).withLocal() }, command = command)
 
     /** Opens or closes the Crop tool. */
     fun openCrop(open: Boolean) {
@@ -1139,7 +1141,7 @@ class EditorViewModel(
 
     private suspend fun render(request: Request) {
         if (!request.draft) _state.update { it.copy(loading = true, error = null) }
-        val trying = tried
+        val trying = tried.get()
         try {
             if (!loaded) load()
             if (cropping && renderCrop(request)) return
