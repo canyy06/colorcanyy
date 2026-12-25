@@ -624,6 +624,137 @@ Ekranda açmak bunun üstüne küçültme payı ekler (JPEG ve RAW dışında; 2
 | Üst veride "Software" | Dışa aktarılan dosyada "LightCraft" yerine "ColorCanyy" yazacak | Enes |
 | Dışa aktarma belleği | Bellek hesabı ve sınır düzeltilecek; arayüz `maxExportLongEdge`'i olduğu gibi kullanır | Enes |
 
+### 6.11 Taslak: tarih damgası ve "Dijital" presetler (2026-12-26)
+
+**Durum: Mert'in onayını bekliyor, kod yazılmadı.** Aşağıdakiler kod okunarak yazıldı, denenmedi. Deneme isteyenler ayrıca belirtildi.
+
+#### A) Tarih damgası
+
+```kotlin
+data class DateStamp(
+    var text: String,
+    var font: StampFont,
+    /** 0xRRGGBB, sRGB. */
+    var color: UInt,
+    /** Text height as a part of the photo's short edge, 0.01 to 0.15. */
+    var size: Double,
+    var corner: StampCorner,
+)
+
+enum class StampFont { SEGMENT, TERMINAL, PIXEL }
+enum class StampCorner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
+
+// PreviewRequest, RegionRequest ve ExportSettings'e eklenir:
+    var stamp: DateStamp? = null,
+
+// PhotoInfo'ya eklenir:
+    /** When the photo was taken, by the camera's clock: "2026-07-04T12:30:00". Null when the file does not say. */
+    var capturedAt: String? = null,
+```
+
+**Kurallar**
+
+- Damga fotoğrafın düzenlemesi değildir: kütüphaneye yazılmaz, geçmişe adım eklemez, `revision` ve `editedAt` değişmez, `thumbnail` onu
+  göstermez. Son seçilen damgayı Kotlin saklar.
+- Metni Kotlin yazar, köprü tarih biçimlemez. `capturedAt` `null` ise damga kendiliğinden doldurulmaz, kullanıcı metni kendisi yazar.
+- Metin tek satırdır, 1-40 karakter; boş metin, satır sonu, aralık dışı `size` ya da yazı tipinde olmayan karakter `InvalidRequest` verir. Yoksa
+  o karakterin yerine boş kutu çizilirdi.
+- Boyut kısa kenara oranlıdır, kenar boşluğu sabittir (kısa kenarın %4'ü). Fotoğrafa sığmayan metin sığana kadar küçülür.
+- Köşe, fotoğrafın ekranda görünen (kırpılmış ve döndürülmüş) hâline göredir.
+- Önizleme, yakınlaştırılmış bölge ve dışa aktarma aynı çizimi kullanır. `renderRegion` damganın yalnızca o bölgeye düşen kısmını gösterir.
+- `before = true` iken damga çizilmez; `preset` alanı da öyle davranıyor.
+- Damga görüntünün parçasıdır: `ExportMetadata.NONE` ve `removeLocation` onu etkilemez. Üst verisi silinmiş dosyada da tarih okunur.
+
+**Çekim tarihi**
+
+- `capturedAt` saat dilimi taşımaz, bu yüzden `editedAt` gibi epoch saniye değil, metindir. Kotlin `LocalDateTime.parse` ile okur. Motorun
+  tarihinde saat dilimi ya da milisaniye olabilir, köprü onları atar; yalnızca yıl ya da ay biliniyorsa `null` verir.
+- Motor sırayla çekim, sayısallaştırma ve dosyadaki genel tarih alanına (`DateTime`) bakar. Yalnızca sonuncusu kalmışsa bu, fotoğrafı
+  kaydeden başka bir uygulamanın yazdığı tarih olabilir; ayırt edilmez.
+- Bugün motor, dosyada tarih yoksa yerine dosyanın değişme tarihini yazıyor (`import/job.rs`). Android'de dosya önbelleğe yeni kopyalandığı
+  için bu, eklenme zamanıdır. Köprü `importPhoto`'da motora o tarihi vermeyecek, alan `null` kalacak. `crates/*` değişmez.
+- Bu düzeltmeden önce eklenmiş, tarihsiz fotoğraflarda yanlış tarih kayıtlı kalır; ayırt edilemez. Silip yeniden eklemek gerekir. Uygulama
+  yayımlanmadığı için yalnızca bizim test kütüphanelerimizi etkiler.
+
+**Motorun damgası (`Watermark`) nasıl kullanılacak**
+
+- Metin damgasının yazı tipi Inter'e sabit, ama damga metin yerine saydam bir resim de alabiliyor. Köprü yazıyı kendi yazı tipiyle resme çizer,
+  dışa aktarırken motora o resmi verir; önizlemede ve bölgede aynı resmi kendisi yerleştirir. Motor değişmez.
+- Çizim için `ab_glyph` kullanılır. Motor onu zaten kullandığından `Cargo.lock`'a yeni paket girmez, yalnızca köprünün `Cargo.toml`'u değişir.
+- Denenecek: önizleme ile dışa aktarılan dosyada damganın aynı yere ve aynı renkle düştüğü (test); damganın 24 ve 50 MP'de dışa aktarma
+  belleğine etkisi. Motor damgalı dışa aktarmada görüntünün bir kopyasını daha tutuyor (piksel başına 4 bayt). Bu, 6.9'daki en yüksek anı
+  yükseltirse `maxExportLongEdge`'e `stamp: Boolean = false` parametresi eklenir.
+
+**Yazı tipleri**
+
+| `StampFont` | Yazı tipi | Görünüm | Lisans | Türkçe harf |
+|---|---|---|---|---|
+| `SEGMENT` | DSEG7 Classic (keshikan, v0.46) | Yedi parçalı dijital saat | OFL 1.1, ayrılmış ad "DSEG" | Yok; yalnızca rakam ve birkaç işaret için uygun |
+| `TERMINAL` | VT323 (Peter Hull) | Eski terminal ekranı | OFL 1.1 | `latin-ext` var |
+| `PIXEL` | Press Start 2P (CodeMan38) | 8 bit oyun | OFL 1.1, ayrılmış ad "Press Start 2P" | `latin-ext` var |
+
+- Lisanslar 2026-12-26'da projelerin kendi lisans dosyalarından okundu. Dosyalar henüz indirilmedi: boyutları, Ğ, Ş, İ harfleri ve
+  DSEG7'de `-`, `/`, `'` işaretlerinin olup olmadığı eklenirken denetlenecek. DSEG7'de olduğu belgeli olanlar: rakamlar, boşluk, `:` ve `.`.
+- Ayrılmış ad yüzünden dosyalar değiştirilmeden eklenir; karakter ayıklayıp küçültmek, adı da değiştirmeyi gerektirirdi.
+- Dosyalar ve lisans metinleri `apps/colorcanyy-ffi/fonts/` altında durur; `assets/ATTRIBUTION.md`'ye satırları eklenir, `cargo xtask assets`
+  denetler. Lisans metinleri uygulamadaki lisans ekranında da görünmeli (`COLORCANYY.md`).
+- Üst projenin kuralı fontları ayrı bir depoda (`craft-fonts`) tutmaktır. O depo bizim olmadığı için burada istisna yapılır ve
+  `assets/ATTRIBUTION.md`'deki nota yazılır.
+- `docs/arayuz-tasarimi.md`'deki "APK'ya font gömülmez" kuralı arayüz içindir; damga yazı tipleri istisna olarak yazılmalı (Mert).
+
+#### B) "Dijital" preset grubu
+
+**Sorularının cevabı**
+
+- Hazır preset maske taşıyabilir. Miktar maskeyi de ölçekler: maskenin gücü (`adjust.amount`) Miktar ile çarpılır, %200'de iki katına çıkar.
+  %0'da maske hiç eklenmez.
+- Radyal maske flaş için uygundur: merkez 0,5 / 0,5, yarıçap uzun kenarın oranı, yumuşak kenar.
+
+**Yeni fonksiyon yok.** Presetler `presets()` listesine, var olan 41 hazır presetin ardından gelir; `presetThumbnail`, `applyPreset`,
+`appliedPreset`, Miktar ve favori aynen çalışır. Hazır presetler `crates/engine` içinde tanımlı olduğu için bunları köprü kendi listesinden,
+kütüphane açılmadan önce ekler. `builtIn = true` olur: adları değiştirilemez, silinemez, favorileri saklanır.
+
+- Grup adı `Digital` (sabit, İngilizce; "Dijital"i `strings.xml` verir). Hazır preset sayısı 46, grup sayısı 11 olur.
+- Kimlikler `cc.digital.` ile başlar ve bir daha değişmez.
+
+| Kimlik | Ad | Görünüm | Flaş maskesi |
+|---|---|---|---|
+| `cc.digital.party-flash` | Party Flash | Patlak beyaz, sert kontrast, koyu kenar | Var, güçlü |
+| `cc.digital.night-flash` | Night Flash | Koyu arka plan, soğuk gölge, belirgin gren | Var, güçlü |
+| `cc.digital.pocket` | Pocket Digital | Canlı renk, sert kontrast, fazla keskinlik | Yok |
+| `cc.digital.cold-sensor` | Cold Sensor | Soğuk ton, düşük doygunluk, hafif gren | Yok |
+| `cc.digital.low-light` | Low Light | Soluk siyah, yoğun gren, vinyet | Var, hafif |
+
+- Kullanılacak ayarlar: `light` (beyazlar, kontrast, siyahlar), `grading`, `vignette`, `grain`, `detail` ve radyal maske. Kesin sayılar kodla
+  birlikte önerilir, telefonda gerçek fotoğraflarla birlikte ayarlanır.
+- Soğuk ton `wb` ile değil `grading` ile verilir. `wb.temp` RAW'da kelvindir ve kullanıcının beyaz dengesini ezer; akşam ışığında çekilmiş
+  RAW ile JPEG'de aynı preset farklı görünürdü.
+
+**Arayüzde görülecekler ve sınırlar**
+
+- Flaş, fotoğrafın maske listesinde "Flash" adıyla görünür; kullanıcı onu düzenleyip silebilir. O zaman `appliedPreset` `null` olur.
+- Başka bir preset seçilince flaş da gider, geri al da onu kaldırır.
+- **Presetten sonra başka bir ayar değişirse** sonraki preset şimdiki ayarların üstüne uygulanır (6.2) ve eski flaş yerinde kalır. Aynı preset
+  %50 ile yeniden seçilince flaş eski gücünde kalırdı, çünkü motor aynı maskeyi ikinci kez eklemez; flaşı farklı bir preset seçilince de iki
+  flaş üst üste binerdi. Öneri: köprü, yeri ve biçimi değiştirilmemiş eski "Digital" flaşını yeni preset uygulanırken kaldırır. Kullanıcının
+  taşıdığı ya da kendi yaptığı maskeye dokunmaz.
+- **Kopyala/yapıştır flaşı taşımaz:** `develop.copy` maskeleri varsayılan olarak almaz. Kullanıcı presetli bir fotoğrafın ayarlarını
+  yapıştırırsa renkler gelir, flaş gelmez. `preset.create` için de böyledir.
+- Maskenin yeri kırpılmamış fotoğrafa göredir: yana kırpılmış fotoğrafta flaş ortada durmaz.
+- Denenecek: %200'de flaşın görünümü, `appliedPreset`'in beş presetin hepsinde doğru dönmesi, küçük resim ve taslak kare süresi.
+
+#### Mert'ten istenen kararlar
+
+1. `capturedAt` metin olsun mu? (Öneri: evet; dosyada saat dilimi çoğu zaman yok, epoch saniye uydurma bir dilim gerektirirdi.)
+2. Yazı tipleri DSEG7 Classic, VT323 ve Press Start 2P olsun mu? (Öneri: evet.)
+3. DSEG7'de harf işe yaramadığı için, o seçiliyken arayüz metin kutusunu rakam ve işaretle sınırlasın mı? (Öneri: evet; köprü yine de denetler.)
+4. Presetli fotoğraf kopyalanınca flaş da taşınsın mı? (Öneri: hayır, kopyalama kuralı değişmesin. Aynı görünüm birden çok fotoğrafa isteniyorsa
+   arayüz her birine `applyPreset` çağırsın.)
+5. Presetten sonra ayar değişmişse eski flaş, yeni preset seçilince kalksın mı? (Öneri: evet, yukarıdaki kuralla.)
+6. Beş presetin adları ve hangilerinin flaşlı olduğu uygun mu?
+
+Onaydan sonra iki ayrı dal ve PR: önce "Dijital" presetler (küçük, yeni dosya yok), sonra tarih damgası.
+
 ## 7. Sürümler (2026-12-18'de resmi depolardan okundu)
 
 | Bileşen | Sürüm |
