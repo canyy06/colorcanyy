@@ -211,12 +211,14 @@ Arayüzde sabit sayı yazılmaz.
 
 Köprü sözleşmesi `docs/android.md` 6.2 "Presetler (Faz 5)"dedir; ayrıldıkları yerde o geçerlidir.
 
-- **Kategori çipleri** (yatay kayar): Favoriler, Kendi presetlerim (motorun `User Presets` grubu), ardından motorun 10 grubu:
+- **Kategori çipleri** (yatay kayar): Favoriler, Kendi presetlerim (motorun `User Presets` grubu), ardından hazır
+  11 grup (10'u motorun, Digital uygulamanın; `docs/android.md` 6.11):
 
   | Motor grubu | TR |
   |---|---|
   | B&W | Siyah-beyaz |
   | Color | Renk |
+  | Digital | Dijital |
   | Film | Film |
   | Food | Yemek |
   | Landscape | Manzara |
@@ -227,8 +229,10 @@ Köprü sözleşmesi `docs/android.md` 6.2 "Presetler (Faz 5)"dedir; ayrıldıkl
   | Vintage | Eski tarz |
 
   İçe aktarılan dosyaların ve kullanıcının kendi adlandırdığı gruplar çiplerin sonuna eklenir; motorun `Imported Presets` grubu "İçe aktarılanlar"
-  yazar. Preset adları motordan İngilizce gelir; 41 hazır preset adının Türkçesi `strings.xml`'dedir. Eşleme presetin İngilizce adıyla yapılır,
+  yazar. Preset adları motordan İngilizce gelir; 46 hazır preset adının Türkçesi `strings.xml`'dedir. Eşleme presetin İngilizce adıyla yapılır,
   çünkü geçmiş kaydında (`Preset: <ad> <miktar>%`) yalnızca ad vardır.
+- **Flaşlı presetler:** Digital grubunun üç preseti fotoğrafa "Flash" (TR "Flaş") adlı radyal bir maske ekler. Maske aracında öteki maskeler gibi
+  görünür, düzenlenir ve silinir; o zaman presetin çerçevesi kalkar. Başka bir preset ya da geri al maskeyi de kaldırır.
 - **İlk açılan grup:** fotoğrafa uygulanmış presetin grubu, yoksa favori varsa Favoriler, o da yoksa Siyah-beyaz. Preset uygulamak ya da favoriye
   eklemek açık grubu değiştirmez.
 - **Küçük resim şeridi:** yatay kayan liste. Her öğe 72dp kare küçük resim (Kompakt panelde 64dp) ve altında en fazla iki satır ad; büyük yazıda
@@ -450,7 +454,9 @@ Düzenle'deki "Dışa aktar" düğmesiyle açılan modal alt sayfa. Değerler he
 - Karar (2026-12-24): seçenekler segmentli düğme yerine çiptir; büyük yazıda alt satıra geçerler, kelime bölünmez. Dinamik renk yalnızca
   vurguyu duvar kâğıdından alır, griler bizim paletimizde kalır. Dışa aktarma varsayılanlarında Özel boyut yoktur, çünkü fotoğrafa
   bağlıdır; seçilen boyut fotoğraftan büyükse sayfa Tam boyutla açılır. Dokunsal geri bildirim kapalıyken uygulama hiç titreşmez.
-- Uygulama dili henüz yok: yeni kütüphane kararı bekliyor. Hazır olana kadar Ayarlar'da görünmez.
+- Uygulama dili henüz yok. Karar (Mert ve Enes, 2026-12-26): bunun için `androidx.appcompat` (Apache-2.0) eklenecek. Kodu preset işinden
+  sonra ayrı bir dalda yazılır: Ayarlar'da "Uygulama dili", seçenekler Sistem / English / Türkçe, varsayılan Sistem. Hazır olana kadar
+  Ayarlar'da görünmez.
 - Kaynak kod bağlantıları: `github.com/canyy06/colorcanyy` ve `github.com/storytold/lightcraft`. Bağlantıyı açacak uygulama yoksa:
   EN "No app on this phone can open the link." / TR "Bu telefonda bağlantıyı açabilecek bir uygulama yok."
 - Gizlilik notu: EN "ColorCanyy doesn't send your photos anywhere. It has no internet permission." /
@@ -650,7 +656,7 @@ Sayılar ve çoğullar `plurals` kaynağıyla yazılır.
 |---|---|---|
 | Parlaklık eşlemesi | **Karar verildi.** Parlaklık, Eğri'deki Açıklar ile Koyular'ın ortalamasıdır ve ikisini aynı miktarda kaydırır; ayrıca saklanmaz. **Çakışma:** aralarındaki fark Eğri'de yapıldığı gibi kalır; Eğri'de biri oynayınca Parlaklık da değişir. Uca gelen değer orada bekler, diğeri devam eder; aynı sürüklemede geri dönünce fark geri gelir, parmak kalktıktan sonra gelmez. Sıfırlama ortalamayı sıfıra getirir, farkı silmez. Bir sürükleme tek geri alma adımıdır | Mert ve Enes, 2026-12-24 |
 | Preset Miktarı | Çözüldü (2026-12-25): `applyPreset` presetten önceki ayarların üstüne uygular; dokunma ve Miktar değişiklikleri tek geri alma adımıdır | Kapandı |
-| Uygulama içi dil seçimi | Android 13 altında `androidx.appcompat` (Apache-2.0) gerekir; onaylı kütüphane listesinde yok | Faz 8 öncesi, ekip kararı |
+| Uygulama içi dil seçimi | **Karar verildi** (Mert ve Enes, 2026-12-26): `androidx.appcompat` (Apache-2.0) eklenecek, çünkü Android 13 altında gerekiyor. Seçenekler Sistem / English / Türkçe, varsayılan Sistem. Kod ve kütüphane henüz eklenmedi | Mert, preset işinden sonra ayrı dalda |
 | Geçmiş kayıt adları | Karar (2026-12-24): uygulama her düzenlemeyi kendi etiketiyle kaydeder; etikette kontrol kimlikleri yazar, ekranda onların çevirisi ve altında araç ile bölüm görünür ("Miktar", "Efektler · Gren"). Motorun kendi etiketlerinden yalnızca başlangıç, yapıştırma ve tümünü sıfırlama çevrilir. Tanınmayan ya da eski sürümde yapılmış adım "Düzenleme / Edit" yazar | Faz 3 |
 | Kopyalanan ayarlar | Karar (2026-12-24): listede yalnızca araçları hazır olan gruplar var. Kırpma, rötuş ve kırmızı göz dışında hepsi seçili gelir: bunlar her fotoğrafa uymaz. Maskeler de bu yüzden seçili gelmez. Kopya motorun belleğinde durur: başka fotoğrafa yapıştırılabilir, uygulama kapanınca kaybolur | Faz 6 |
 | Parlaklık ve kopyalama | Karar (2026-12-24): Parlaklık eğride saklandığı için yalnızca "Eğri ve Parlaklık" grubuyla kopyalanır; Işık grubu tek başına onu taşımaz. Ayırmak için motorun eğriyi parça parça kopyalaması gerekir | Uygulandı, Mert değiştirebilir |

@@ -74,6 +74,9 @@ data class Mask(
     val adjust: Map<String, Double> = emptyMap(),
 )
 
+/** What the masks of the "Digital" presets are called: a name of the app, not of the user. */
+const val FLASH_MASK = "Flash"
+
 /** Null for the name the engine gives it itself. */
 private fun ownName(id: Long, name: String) = name.takeIf { it != "Mask $id" }
 

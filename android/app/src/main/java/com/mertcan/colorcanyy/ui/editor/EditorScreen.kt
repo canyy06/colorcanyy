@@ -320,7 +320,7 @@ fun EditorScreen(
     // the number of a mask that is gone can be another one's later
     LaunchedEffect(naming, named == null) { if (named == null) naming = null }
     named?.let { mask ->
-        NameDialog(mask.name ?: stringResource(R.string.mask_name, mask.id), R.string.mask_name_label, onDone = { viewModel.renameMask(mask.id, it) }, onClose = { naming = null })
+        NameDialog(mask.title, R.string.mask_name_label, onDone = { viewModel.renameMask(mask.id, it) }, onClose = { naming = null })
     }
     if (savingPreset) {
         SavePresetSheet(onClose = { savingPreset = false }, onSave = { name, group, parts ->

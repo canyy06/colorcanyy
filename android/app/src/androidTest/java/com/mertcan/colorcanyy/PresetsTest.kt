@@ -23,6 +23,7 @@ import com.mertcan.colorcanyy.data.USER_GROUP
 import com.mertcan.colorcanyy.data.createPreset
 import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.inGroups
+import com.mertcan.colorcanyy.data.masks
 import com.mertcan.colorcanyy.data.readPresetLabel
 import com.mertcan.colorcanyy.data.setCrop
 import com.mertcan.colorcanyy.data.setControl
@@ -50,6 +51,8 @@ import org.junit.runner.RunWith
 
 private const val SOFT = "lc.bw-soft"
 private const val STRONG = "lc.bw-high-contrast"
+private const val PARTY = "cc.digital.party-flash"
+private const val COLD = "cc.digital.cold-sensor"
 
 /** The presets under a photo in the real engine. The first group that opens is the one in black and white. */
 @RunWith(AndroidJUnit4::class)
@@ -615,6 +618,42 @@ class PresetsTest : EditorOnScreen() {
         Screen.await("Soft B&W, 100%")
     }
 
+    /** The light of its flash is a mask, which comes and goes with the preset and is one like any other. */
+    @Test
+    fun aPresetCanBringAMask() {
+        var toolOpen = false // the app reads them only for their tool
+        fun awaitMasks(vararg names: String) = Screen.awaitThat("the masks ${names.toList()}, there are ${engine.masks(id).all}, shown ${viewModel.state.value.masks.all}") {
+            true.takeIf { engine.masks(id).all.map { it.name } == names.toList() && (!toolOpen || viewModel.state.value.masks.all.map { it.name } == names.toList()) }
+        }
+        open(Section.Presets)
+        chip("Digital").click()
+        apply("Party Flash", PARTY)
+        awaitMasks("Flash")
+        assertEquals(1, steps())
+        // in place of it, mask and all
+        apply("Cold Sensor", COLD)
+        awaitMasks()
+        assertEquals(1, steps())
+        awaitButton("Undo").click()
+        awaitApplied(null)
+        awaitMasks()
+
+        apply("Party Flash", PARTY)
+        awaitMasks("Flash")
+        Screen.click("Masks")
+        toolOpen = true
+        awaitMasks("Flash")
+        Screen.click("Flash, Radial gradient")
+        Screen.awaitThat("it is selected") { true.takeIf { viewModel.state.value.masks.mask?.name == "Flash" } }
+        change { viewModel.deleteMask() }
+        awaitMasks()
+        // the photo no longer looks as the preset makes it
+        awaitApplied(null)
+        awaitButton("Undo").click()
+        awaitMasks("Flash")
+        awaitApplied(PresetAmount(PARTY, 100u))
+    }
+
     /** The app's words are found by the engine's names. */
     @Test
     fun everyPresetOfTheAppHasANameHere() {
@@ -647,5 +686,10 @@ class PresetsTest : EditorOnScreen() {
         Screen.await("Preset uygulandı")
         chip("Renk").click()
         tile("Sıcak Işıltı")
+        chip("Dijital").click()
+        tile("Parti Flaşı").click()
+        awaitApplied(PresetAmount(PARTY, 100u))
+        Screen.click("Maske")
+        Screen.await("Flaş, Radyal gradyan")
     }
 }

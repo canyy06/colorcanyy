@@ -10,7 +10,7 @@ const val PRESET_AMOUNT = "preset.amount"
 val PresetAmountSpec = ControlSpec(PRESET_AMOUNT, min = 0.0, max = 200.0, default = 100.0, step = 1.0, decimals = 0)
 
 /** The engine's names for the groups of the app's own presets, in the order they are shown in. */
-val BuiltInGroups = listOf("B&W", "Color", "Film", "Food", "Landscape", "Portrait", "Seasons", "Style", "Urban", "Vintage")
+val BuiltInGroups = listOf("B&W", "Color", "Digital", "Film", "Food", "Landscape", "Portrait", "Seasons", "Style", "Urban", "Vintage")
 
 /** Where the engine puts what the user saves without a group, and what comes from a file that names none. */
 const val USER_GROUP = "User Presets"

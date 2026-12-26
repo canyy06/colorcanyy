@@ -343,6 +343,7 @@
     <string name="section_shape">Shape</string>
     <string name="masks_empty">No masks yet. Add one to adjust part of the photo.</string>
     <string name="mask_name">Mask %1$d</string>
+    <string name="mask_flash">Flash</string>
     <string name="mask_add">Add mask</string>
     <string name="mask_added">Mask added</string>
     <string name="mask_part_added">Shape added</string>
@@ -386,6 +387,7 @@
 
     <string name="tool_presets">Presets</string>
     <string name="presets_mine">My presets</string>
+    <string name="presets_digital">Digital</string>
     <string name="presets_film">Film</string>
     <string name="presets_food">Food</string>
     <string name="presets_landscape">Landscape</string>
@@ -486,4 +488,9 @@
     <string name="preset_cross_process">Cross Process</string>
     <string name="preset_bleach_bypass">Bleach Bypass</string>
     <string name="preset_bw_sepia">Sepia Tone</string>
+    <string name="preset_party_flash">Party Flash</string>
+    <string name="preset_night_flash">Night Flash</string>
+    <string name="preset_pocket_digital">Pocket Digital</string>
+    <string name="preset_cold_sensor">Cold Sensor</string>
+    <string name="preset_low_light">Low Light</string>
 </resources>

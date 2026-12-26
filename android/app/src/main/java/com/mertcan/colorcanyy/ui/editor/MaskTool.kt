@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.LinearGradient
+import com.mertcan.colorcanyy.data.FLASH_MASK
 import com.mertcan.colorcanyy.data.Mask
 import com.mertcan.colorcanyy.data.MaskKind
 import com.mertcan.colorcanyy.data.MaskOp
@@ -141,9 +142,17 @@ fun MaskList(masks: Masks, onSelect: (Long) -> Unit, onShow: (Boolean) -> Unit, 
     }
 }
 
+/** What the user calls it, or the app's own words for it. */
+val Mask.title: String
+    @Composable get() = when (name) {
+        null -> stringResource(R.string.mask_name, id)
+        FLASH_MASK -> stringResource(R.string.mask_flash)
+        else -> name
+    }
+
 @Composable
 private fun MaskChip(mask: Mask, selected: Boolean, onSelect: (Long) -> Unit) {
-    val name = mask.name ?: stringResource(R.string.mask_name, mask.id)
+    val name = mask.title
     val kind = mask.parts.firstOrNull()?.shape?.kind
     val description = "$name, ${stringResource(kind.title)}"
     // a name can be a whole sentence

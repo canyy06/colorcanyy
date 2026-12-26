@@ -809,36 +809,41 @@ class MaskTest : EditorOnScreen() {
         strokes().single().points.single().let { assertTrue("$it", it.x > 0.99 && it.y > 0.99) }
     }
 
-    /** A line across a photo that is close is so long that Android 9 did not draw it. */
+    /** A line across a photo that is close is so long that Android 9 did not draw it, and neither one of the thickest brush. */
     @Test
     fun theShapesAreDrawnOnAPhotoThatIsClose() {
         open(Section.MaskShape, grey())
         add("Linear gradient")
         val photo = photoIn(linearHelp)
-        repeat(2) {
+        // as close as it comes
+        repeat(4) {
             Screen.TwoFingers(photo.centerX() - 60 to photo.centerY(), photo.centerX() + 60 to photo.centerY()).run {
-                move(-340f, 340f)
+                move(-200f, 200f)
                 liftFirst()
                 liftSecond()
             }
             SystemClock.sleep(400)
         }
         /** Each has a part of its edge that is level and goes through the middle of the photo, which is in the middle of the screen. */
-        fun awaitLine(shape: MaskShape, beside: Float) {
+        fun awaitLine(shape: MaskShape, beside: Float, expected: Boolean = true) {
             change { assertTrue(viewModel.moveShape(shape)) }
             change { viewModel.endShape() }
             awaitMasks(masks.all.size)
-            Screen.awaitThat("a white line of $shape") {
+            Screen.awaitThat("a white line of $shape: $expected") {
                 val screen = instrumentation.uiAutomation.takeScreenshot()?.copy(Bitmap.Config.ARGB_8888, false) ?: return@awaitThat null
-                true.takeIf { (-8..8).any { Color.blue(screen.getPixel((photo.centerX() + beside).toInt(), photo.centerY().toInt() + it)) > 230 } }
+                true.takeIf { expected == (-8..8).any { Color.blue(screen.getPixel((photo.centerX() + beside).toInt(), photo.centerY().toInt() + it)) > 230 } }
             }
         }
         val ratio = WIDTH.toDouble() / HEIGHT
+        // each is first out of sight: the one before it goes through the same place
+        awaitLine(LinearGradient(PhotoPoint(0.5, 0.1), PhotoPoint(0.5, 0.2)), 150f, expected = false)
         awaitLine(LinearGradient(PhotoPoint(0.5, 0.5), PhotoPoint(0.5, 0.9)), 150f)
         add("Radial gradient")
+        awaitLine(RadialGradient(PhotoPoint(0.1, 0.1), 0.02, 0.02, 0.0, 50.0), 60f, expected = false)
         awaitLine(RadialGradient(PhotoPoint(0.5, 0.5 + 1.5 * ratio), 1.5, 1.5, 0.0, 50.0), 60f)
         add("Brush")
         for (size in listOf(0.03, 0.25)) {
+            awaitLine(Painted(listOf(BrushStroke(listOf(PhotoPoint(0.1, 0.1)), 0.02, 50.0, 100.0))), 150f, expected = false)
             awaitLine(Painted(listOf(BrushStroke(listOf(PhotoPoint(0.01, 0.5 + size * ratio), PhotoPoint(0.99, 0.5 + size * ratio)), size, 50.0, 100.0))), 150f)
         }
     }
@@ -1137,7 +1142,11 @@ class MaskTest : EditorOnScreen() {
 
         change { viewModel.selectMaskPart(0) }
         awaitDelete(enabled = false)
-        Screen.await(kept)
+        // it can be further down than the button
+        Screen.awaitThat("the reason") {
+            if (Screen.scroll(forward = true)) Screen.lookAgain()
+            Screen.find(kept)
+        }
         change { viewModel.deleteMaskPart() }
         assertEquals("nothing on its way", listOf(ellipse, lines, brush), masks.mask!!.parts)
 
