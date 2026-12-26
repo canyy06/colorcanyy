@@ -540,7 +540,7 @@ class RetouchTest : EditorOnScreen() {
         Screen.awaitThat("none") { true.takeIf { retouch.selected == null } }
         tap(spot(0.3f, 0.4f))
         Screen.awaitThat("the first one, and its mode") { true.takeIf { retouch.selected == 0 && retouch.mode == RetouchMode.Remove } }
-        Screen.await("Delete").click()
+        Screen.click("Delete")
         assertEquals(RetouchMode.Heal, awaitSpots(1).single().mode)
         assertNull(retouch.selected)
         assertEquals("retouch delete", engine.history(id).labels.last())
