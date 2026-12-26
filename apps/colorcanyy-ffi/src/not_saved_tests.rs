@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 /// A library whose catalog stops taking writes once `fail` is set.
-fn flaky_library(dir: &Scratch) -> (Arc<Editor>, Flaky) {
+pub(crate) fn flaky_library(dir: &Scratch) -> (Arc<Editor>, Flaky) {
     let editor = dir.open();
     let store = Flaky::default();
     let stores = LibraryStores { dir: "flaky".into(), catalog: Box::new(store.clone()), files: Box::new(MemStore::new()), on_disk: false };
@@ -102,6 +102,24 @@ fn the_copy_of_an_unsaved_delete_goes_once_the_disk_takes_it() {
     assert!(copy.exists());
 
     store.fail.store(false, Ordering::SeqCst);
+    exec(&editor, b, "photo.flag", json!({"flag": "pick"})).unwrap();
+    assert!(!copy.exists() && stored(&editor, b).exists());
+}
+
+/// The first write to a full disk: the log's thread has taken the record before it can tell.
+#[test]
+fn a_delete_the_log_takes_but_cannot_write_is_unsaved_too() {
+    let dir = Scratch::new();
+    let (editor, store) = flaky_library(&dir);
+    let a = import(&editor, &dir, "a.png", 1);
+    let b = import(&editor, &dir, "b.png", 2);
+    let copy = stored(&editor, a);
+    store.fail_flush.store(true, Ordering::SeqCst);
+    let result = editor.delete_photos(vec![a]);
+    assert!(matches!(result, Err(EditorError::NotSaved(_))), "{result:?}");
+    assert!(ids(&editor) == [b] && copy.exists());
+
+    store.fail_flush.store(false, Ordering::SeqCst);
     exec(&editor, b, "photo.flag", json!({"flag": "pick"})).unwrap();
     assert!(!copy.exists() && stored(&editor, b).exists());
 }

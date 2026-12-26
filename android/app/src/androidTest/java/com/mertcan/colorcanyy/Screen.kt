@@ -254,7 +254,7 @@ object Screen {
     fun await(text: String): Node = awaitThat("\"$text\"") { find(text) }
 
     /** Again when what was found is gone before the click gets there, as it can be while the screen changes. */
-    fun click(text: String) = awaitThat("\"$text\" to click") { find(text)?.click()?.takeIf { it } }
+    fun click(text: String) = awaitThat("\"$text\" to click") { find(text)?.click()?.takeIf { it } ?: null.also { lookAgain() } }
 
     fun awaitGone(text: String, timeout: Long = 8000) {
         awaitThat("no \"$text\"", timeout) { if (find(text) == null) true else null }
