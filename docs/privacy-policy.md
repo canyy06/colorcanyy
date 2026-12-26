@@ -1,6 +1,6 @@
 # ColorCanyy privacy policy
 
-Last updated: 25 December 2026 · [Türkçe](gizlilik-politikasi.md)
+Last updated: 26 December 2026 · [Türkçe](gizlilik-politikasi.md)
 
 This policy covers **ColorCanyy: Photo Editor**, the Android app (package name `com.mertcan.colorcanyy`) developed by Mert Can Yıldırım and Enes Küçükşahin.
 
@@ -23,8 +23,9 @@ Everything below is processed only on your phone. None of it is sent to us or to
 | Your edits, history, favorites and presets | To let you continue where you left off | The app’s private folder |
 | Small previews | To open the library quickly | The app’s private folder |
 | Your settings (theme, export options) | To remember your choices | The app’s private folder |
+| The app language you chose | To open the app in that language | Android 13 and later: your phone’s settings. Earlier versions: the app’s private folder |
 
-Android keeps an app’s private folder closed to other apps. This folder is also left out of cloud backups and of transfers to a new phone. If you change phones, your edits do not move with you.
+Android keeps an app’s private folder closed to other apps. This folder is also left out of cloud backups and of transfers to a new phone. If you change phones, your edits do not move with you. On Android 13 and later, only your language choice may be included in Android’s own backup.
 
 The app does not recognize faces, and does not use your photos to train AI.
 

@@ -1,6 +1,6 @@
 # ColorCanyy gizlilik politikası
 
-Son güncelleme: 25 Aralık 2026 · [English](privacy-policy.md)
+Son güncelleme: 26 Aralık 2026 · [English](privacy-policy.md)
 
 Bu metin, Mert Can Yıldırım ve Enes Küçükşahin’in geliştirdiği **ColorCanyy: Photo Editor** Android uygulamasını (paket adı `com.mertcan.colorcanyy`) kapsar.
 
@@ -23,8 +23,9 @@ Aşağıdakilerin hepsi yalnızca telefonunda işlenir. Bize ya da başka birine
 | Düzenlemelerin, geçmişin, favorilerin ve presetlerin | Kaldığın yerden devam etmek | Uygulamanın özel klasörü |
 | Küçük önizlemeler | Kütüphaneyi hızlı açmak | Uygulamanın özel klasörü |
 | Ayarların (tema, dışa aktarma seçenekleri) | Tercihlerini hatırlamak | Uygulamanın özel klasörü |
+| Seçtiğin uygulama dili | Uygulamayı o dilde açmak | Android 13 ve sonrasında telefonun ayarları, öncesinde uygulamanın özel klasörü |
 
-Android, bir uygulamanın özel klasörünü öteki uygulamalara kapatır. Bu klasör bulut yedeğine ve yeni telefona aktarıma da girmez. Telefonunu değiştirirsen düzenlemelerin taşınmaz.
+Android, bir uygulamanın özel klasörünü öteki uygulamalara kapatır. Bu klasör bulut yedeğine ve yeni telefona aktarıma da girmez. Telefonunu değiştirirsen düzenlemelerin taşınmaz. Android 13 ve sonrasında yalnızca dil seçimin, Android’in kendi yedeğine girebilir.
 
 Uygulama yüz tanımaz ve fotoğraflarını yapay zekâ eğitmek için kullanmaz.
 
