@@ -125,7 +125,8 @@ Notlar:
 
 - `light.*`, `curve.*`, `wb.*`, `color.*`, `mixer.*`, `grading.*`, `effects.*`, `vignette.*`, `grain.*`, `detail.*` ve `crop.angle` komut değil,
   `develop.set` ile ayarlanan kontrol kimlikleridir. Köprünün izin listesine yalnızca komutlar girer.
-- 41 hazır preset `crates/engine/src/presets.rs` içindedir (`builtin`) ve 10 kategoriye ayrılır.
+- Motorun 41 hazır preseti `crates/engine/src/presets.rs` içindedir (`builtin`) ve 10 kategoriye ayrılır. Uygulamanın kendi beş preseti (`Digital`)
+  `apps/colorcanyy-ffi/src/digital.rs` içindedir (6.11).
 - 3:4 ve 9:16 oranlarının hazır adı yok; `crop.aspect` komutuna `[3, 4]` ve `orientation: "given"` verilir.
 - Gökyüzü ve konu maskesinin SAM'siz klasik yolu `crates/pipeline/src/masks.rs` içindedir. Kalitesi Faz 6'da test edilecek.
 - `spot.findBlemishes` indirilen bir yüz modeli istiyor; v1'de kullanılmayacak.
@@ -462,8 +463,8 @@ sealed class EditorException(message: String) : Exception(message) {
 
 **Presetler (Faz 5)**
 
-- `presets()` önce 41 hazır preseti verir (10 grup: `B&W`, `Color`, `Film`, `Food`, `Landscape`, `Portrait`, `Seasons`, `Style`, `Urban`, `Vintage`),
-  sonra kullanıcınınkileri. Hazır ad ve gruplar İngilizcedir, çevirisini Kotlin yapar. Bir grubun presetleri art arda gelmeyebilir:
+- `presets()` önce motorun 41 hazır presetini verir (10 grup: `B&W`, `Color`, `Film`, `Food`, `Landscape`, `Portrait`, `Seasons`, `Style`, `Urban`,
+  `Vintage`), ardından beş `Digital` preseti (6.11), sonra kullanıcınınkileri. Hazır ad ve gruplar İngilizcedir, çevirisini Kotlin yapar. Bir grubun presetleri art arda gelmeyebilir:
   `groupBy { it.group }`.
 - `presetThumbnail` preseti %100 miktarla çizer; uzun kenar en çok 512 px, `0` `InvalidRequest` verir. Fotoğrafı değiştirmez, diğer çağrılar onu
   beklemez. Resim **uygulanmış presetten önceki** ayarlarla çizilir (uygulanmış preset yoksa şimdikilerle), yani preset uygulamak ya da Miktar'ı
@@ -661,7 +662,8 @@ Ekranda açmak bunun üstüne küçültme payı ekler (JPEG ve RAW dışında; 2
 
 ### 6.11 Tarih damgası ve "Dijital" presetler (2026-12-26)
 
-**Durum: Mert onayladı, 2026-12-26. Kod henüz yazılmadı.** Aşağıdakiler kod okunarak yazıldı, denenmedi. Deneme isteyenler ayrıca belirtildi.
+**Durum: Mert onayladı, 2026-12-26.** "Dijital" presetlerin kodu yazıldı, testleri geçiyor; telefonda denenmedi, sayılar öneridir. Tarih damgasının
+kodu henüz yazılmadı: A bölümü kod okunarak yazıldı, denenmedi.
 
 #### A) Tarih damgası
 
@@ -765,10 +767,11 @@ kütüphane açılmadan önce ekler. `builtIn = true` olur: adları değiştiril
 | `cc.digital.cold-sensor` | Cold Sensor | Soğuk ton, düşük doygunluk, hafif gren | Yok |
 | `cc.digital.low-light` | Low Light | Soluk siyah, yoğun gren, vinyet | Var, hafif |
 
-- Kullanılacak ayarlar: `light` (beyazlar, kontrast, siyahlar), `grading`, `vignette`, `grain`, `detail` ve radyal maske. Kesin sayılar kodla
-  birlikte önerilir, her presetten aynı fotoğrafta önce/sonra örneği PR'a eklenir; görünüşe birlikte karar verilir.
-- Soğuk ton `wb` ile değil `grading` ile verilir. `wb.temp` RAW'da kelvindir ve kullanıcının beyaz dengesini ezer; akşam ışığında çekilmiş
-  RAW ile JPEG'de aynı preset farklı görünürdü.
+- Kullanılan ayarlar: `light`, `curve`, `color`, `vignette`, `grain`, `detail` ve radyal maske. Her presetten aynı fotoğrafta önce/sonra örneği
+  PR'a eklenir; görünüşe birlikte karar verilir.
+- Soğuk ton `wb` ile değil, kırmızı ve mavi kanalın eğrisiyle verilir. `wb.temp` RAW'da kelvindir ve kullanıcının beyaz dengesini ezer; akşam ışığında çekilmiş
+  RAW ile JPEG'de aynı preset farklı görünürdü. `grading` da kullanılmaz: motor Miktar'ı renk açısına (`hue`) da uygular, mavi %50'de ve
+  %200'de başka bir renge döner. **Bilinen sınır:** motorun `grading` kullanan 19 hazır presetinde bu olur, düzeltmek `crates/*`'ı değiştirmek demektir.
 
 **Arayüzde görülecekler ve sınırlar**
 
@@ -777,11 +780,13 @@ kütüphane açılmadan önce ekler. `builtIn = true` olur: adları değiştiril
 - **Presetten sonra başka bir ayar değişirse** sonraki preset şimdiki ayarların üstüne uygulanır (6.2) ve eski flaş yerinde kalır. Aynı preset
   %50 ile yeniden seçilince flaş eski gücünde kalırdı, çünkü motor aynı maskeyi ikinci kez eklemez; flaşı farklı bir preset seçilince de iki
   flaş üst üste binerdi. Bu yüzden köprü, yeri ve biçimi değiştirilmemiş eski "Digital" flaşını yeni preset uygulanırken kaldırır. Kullanıcının
-  taşıdığı ya da kendi yaptığı maskeye dokunmaz.
+  taşıdığı ya da kendi yaptığı maskeye dokunmaz. Yalnızca gücü değiştirilmiş flaş da kalkar. %0'da preset hiçbir şeyi değiştirmez, eski flaş da
+  kalır.
 - **Kopyala/yapıştır flaşı taşımaz:** `develop.copy` maskeleri varsayılan olarak almaz. Kullanıcı presetli bir fotoğrafın ayarlarını
   yapıştırırsa renkler gelir, flaş gelmez; isteyen kopyalama penceresinde "Maskeler"i işaretler. `preset.create` de maskeleri kendiliğinden almaz.
 - Maskenin yeri kırpılmamış fotoğrafa göredir: yana kırpılmış fotoğrafta flaş ortada durmaz.
-- Denenecek: %200'de flaşın görünümü, `appliedPreset`'in beş presetin hepsinde doğru dönmesi, küçük resim ve taslak kare süresi.
+- Testle denendi: Miktar flaşın gücünü ölçekliyor, `appliedPreset` beşinde de doğru dönüyor. %50, %100 ve %200 görünümüne yapay sahnelerde
+  bakıldı. Telefonda denenecek: gerçek fotoğraflarda görünüş, küçük resim ve taslak kare süresi.
 
 #### Kararlar (2026-12-26, Mert)
 
