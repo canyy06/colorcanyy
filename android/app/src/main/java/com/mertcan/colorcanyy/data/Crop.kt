@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Matrix
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.EditorInterface
+import com.mertcan.colorcanyy.engine.ImagePoint
+import com.mertcan.colorcanyy.engine.PointSpace
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -181,6 +183,15 @@ data class Crop(
         return 0.5 + (dx * cos + dy * sin) / size.width to 0.5 + (dy * cos - dx * sin) / size.height
     }
 
+    /** The other way round. What the crop cut off lies outside of 0 to 1. */
+    fun onShown(x: Double, y: Double, size: PhotoSize): Pair<Double, Double> {
+        val (dx, dy) = (x - 0.5) * size.width to (y - 0.5) * size.height
+        val (sin, cos) = sin(angle / 180 * PI) to cos(angle / 180 * PI)
+        val shownX = (0.5 + (dx * cos - dy * sin) / size.width - rect.left) / rect.width
+        val shownY = (0.5 + (dy * cos + dx * sin) / size.height - rect.top) / rect.height
+        return (if (flipH) 1 - shownX else shownX) to (if (flipV) 1 - shownY else shownY)
+    }
+
     /** Says what a step did, and the ratio: the engine keeps only what came of that. */
     fun label(edit: CropEdit) = CROP_PREFIX + listOfNotNull(edit.name, ratio?.width, ratio?.height).joinToString(" ")
 }
@@ -339,12 +350,11 @@ private fun <T> EditorInterface.borrowing(photoId: ULong, crop: Crop, work: (dra
 
 /** Gives the photo the white balance that makes grey what is at [x], [y] of the cropped photo; both from 0 to 1. */
 fun EditorInterface.pickNeutral(photoId: ULong, x: Double, y: Double) {
-    val crop = crop(photoId)
-    val (photoX, photoY) = photo(photoId).let { crop.onPhoto(x, y, crop.size(it.width.toInt(), it.height.toInt())) }
+    val at = toPhoto(photoId, listOf(ImagePoint(x, y)), PointSpace.MASK).single()
     // as a drag: one that changes nothing, as for the same point again, is no step
     beginDrag(photoId, editLabel(setOf(TEMPERATURE, TINT)))
     try {
-        execute(photoId, "develop.wbPick", JSONObject().put("x", photoX).put("y", photoY).toString())
+        execute(photoId, "develop.wbPick", JSONObject().put("x", at.x).put("y", at.y).toString())
     } finally {
         endDrag(photoId)
     }

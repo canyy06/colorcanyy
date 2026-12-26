@@ -121,7 +121,8 @@ Dikey tutuş, yukarıdan aşağıya:
    | Geniş | %45 | 420dp |
 
    Hangi ayarda olursa olsun panel en az iki slider satırını gösterecek kadar yüksek tutulur ve fotoğraftan fazla yer almaz:
-   sekmelerin üstündeki alanın en çok yarısıdır, yani küçük ekranda Geniş %45'e ulaşmayabilir.
+   sekmelerin üstündeki alanın en çok yarısıdır, yani küçük ekranda Geniş %45'e ulaşmayabilir. Maske aracında maske listesi de
+   panelde olduğu için en az yükseklik 200dp yerine 284dp'dir.
 4. **Araç sekmeleri (64dp):** 8 sekme, ikon + etiket. Telefon dar ise yatay kayar ve seçili sekme görünür tutulur.
    Seçili sekme: vurgu renkli ikon ve etiket, altında kısa bir çizgi; yani renk tek işaret değildir.
 
@@ -329,28 +330,51 @@ slider'ları durur; bunlar hem hassas ayar hem de erişilebilir yoldur. En altta
 
 ### 4.7 Maske
 
-- **Maske listesi** (panelin üstünde yatay): her maske türünün ikonu ve adıyla bir kart ("Maske 1"). Sonda "+" düğmesi; menüsü:
+- **Maske listesi** (panelin üstünde yatay): her maske türünün ikonu ve adıyla bir kart ("Maske 1"). Sonda göz simgeli "Maskeyi göster" ve "+" düğmesi; "+" menüsü:
   Fırça, Doğrusal gradyan, Radyal gradyan, Gökyüzü, Konu. Yalnızca bu beş tür vardır, yapay zekâ modeli isteyen türler gösterilmez.
+  Maske yokken alt bölümler görünmez. Yeni şekil, fotoğrafın ekranda görünen bölümünün ortasına gelir.
 - Seçili maskenin iki alt bölümü:
-  - **Şekil:** bileşen listesi ve "Ekle / Çıkar / Kesiştir" menüsü (`mask.addComponent`, aynı beş tür). Fırça seçiliyken Boyut,
-    Yumuşaklık, Akış slider'ları ve Silgi anahtarı. "Maskeyi göster" anahtarı, maskeyi yarı saydam kırmızı bir katmanla gösterir.
+  - **Şekil:** birden çok bileşen varsa bileşen listesi; altta "Başka bir şekille birleştir": Ekle, Çıkar, Kesiştir
+    (`mask.addComponent`, aynı beş tür) ve Maskeyi sil. Fırça seçiliyken Boyut, Yumuşaklık, Akış slider'ları (sonraki çizgi için)
+    ve ilk çizgiden sonra Silgi anahtarı.
   - **Ayarlar:** maskeye özel slider'lar (`mask.adjust`): Pozlama, Kontrast, Açık tonlar, Gölgeler, Beyazlar, Siyahlar; Sıcaklık, Renk tonu,
     Doygunluk; Doku, Netlik, Pus giderme; Keskinlik, Gürültü.
-- **Tuvalde:** Fırça tek parmakla boyar (`mask.brushStroke`, boyarken `continue` ile canlı). Doğrusal gradyanda üç çizgi
-  (başlangıç, orta, bitiş); radyalde elips, kenar tutamakları, döndürme tutamağı ve yumuşaklık halkası. Kaydırma ve yakınlaştırma
-  iki parmakla yapılır.
-- **Gökyüzü / Konu:** hesaplanırken kartta dönen gösterge ve "Gökyüzü aranıyor…" yazar; bulunamazsa bilgi mesajı (Bölüm 10).
-- Maske kartının uzun basma menüsü: Yeniden adlandır, Sil.
+- **Maskeyi göster** (EN "Show mask"): seçili maskenin aldığı yer, iki bölümde de yarı saydam kırmızı görünür; başka maske seçilince katman
+  ona geçer. Yakınlaştırılmış fotoğrafta da vardır, "önce" görüntüsünde yoktur. Maske aracı kapanınca kendiliğinden kapanır, maske yokken
+  düğme görünmez. Dışa aktarmaya girmez.
+- **Tuvalde** (yalnızca Şekil bölümünde; Ayarlar'da dokunuşlar yine önce/sonra ve yakınlaştırmadır): Fırça tek parmakla canlı boyar,
+  boyanan alanın kenarı çizgiyle görünür. Boyut ya da Yumuşaklık değişirken fotoğrafın ortasında fırçanın gerçek kalınlığında bir halka
+  durur, içindeki geçiş yumuşaklığı gösterir; parmak slider'dan kalkınca bir saniye sonra kaybolur. Doğrusal gradyanda üç çizgi (başlangıç, orta, bitiş); radyalde elips, kenar tutamakları,
+  döndürme tutamağı ve yumuşaklık halkası. Elipsin ortasından tutan parmak, tutamaklar yakın olsa da onu taşır. Kaydırma ve yakınlaştırma
+  iki parmakla yapılır; ikinci parmak gelince yarım çizgi ya da sürükleme geri alınır. Bir parmak yalnızca dokunduğu şekli değiştirir:
+  o sırada başka maske seçilir ya da geri alınırsa parmak kalkana kadar bir şey yapmaz. Lens düzeltmeli fotoğrafta çizgiler ve elips,
+  motorun maskeyi eğdiği gibi eğri çizilir.
+- **Klavye ve TalkBack:** ok tuşları şekli ya da fırçanın artı işaretini taşır; kenarda gidecek yer kalmayınca sonraki düğmeye geçer.
+  Durum bilgisi yeri, gradyanın boyutunu ve açısını, fırçada çizgi sayısını söyler.
+- **Gökyüzü / Konu:** motor hemen bulur, bekleme göstergesi yoktur. Fotoğrafta sürüklenecek bir şey olmadığı için yeni maskede doğrudan
+  Ayarlar açılır. "Bulunamadı" bilgisi köprüden gelince bilgi mesajı (Bölüm 10) gösterilir.
+- **Maskeyi yeniden adlandır** (EN "Rename mask", Şekil bölümünün altında): 1–100 karakterlik ad ister; boş ya da daha uzun adda "Tamam"
+  pasiftir. Tek geri alma adımıdır. Uzun ad kartta kısaltılır, TalkBack tamamını okur.
+- **Şekli sil** (EN "Delete shape"): birden çok şekilden seçili olanı siler, sıradaki seçilir. Sonraki şekil "Çıkar" ya da "Kesiştir" ise
+  ilk şekilde düğme pasiftir ve altında nedeni yazar: maske, seçilmemiş alana dönüşürdü. Tek şekil kaldıysa düğme görünmez, onu "Maskeyi
+  sil" maskesiyle birlikte siler.
 
 ### 4.8 Rötuş
 
 - Mod çipleri: Leke sil, İyileştir, Klonla, Kırmızı göz (motorun `remove`, `heal`, `clone` modları ve `redeye.add`). İçerikle doldurma
   (`fill`) v1 listesinde olmadığı için gösterilmez.
-- Leke sil / İyileştir / Klonla: Boyut, Yumuşaklık, Opaklık slider'ları. Lekeye dokunmak ya da üzerinden boyamak bir nokta ekler
-  (`spot.add`). Kaynak otomatik seçilir ve kesik çizgili bir halka ile okla gösterilir. Kaynak halkası sürüklenerek değiştirilebilir;
-  "Yeni kaynak bul" düğmesi `spot.refreshSource` çağırır. Seçili nokta için Sil düğmesi. "Noktaları gizle" anahtarı sonucu temiz gösterir.
+- Leke sil / İyileştir / Klonla: Boyut, Yumuşaklık, Opaklık slider'ları. Seçili nokta yokken Boyut ve Yumuşaklık, 4.7'deki fırça gibi
+  fotoğrafın ortasında halkayla görünür; nokta seçiliyken onun kendi halkası değişir. Lekeye dokunmak ya da üzerinden boyamak bir nokta ekler
+  (`spot.add`). Slider'lar ve çip seçili noktayı değiştirir; seçim yokken sonraki noktanın ayarıdır. Seçili noktaya yeniden dokunmak,
+  sistemin geri tuşu ya da "Seçimi bırak" seçimi bırakır. Motor boyutu uzun kenarın oranı olarak ister (0,001–0,25); slider 1–100'dür ve küçük
+  boyutlara daha çok yer verir. Kaynak otomatik seçilir ve kesik çizgili bir halka ile okla gösterilir. Kaynak halkası sürüklenerek değiştirilebilir;
+  "Yeni kaynak bul" düğmesi `spot.refreshSource` çağırır. Seçili nokta için Sil düğmesi. "Noktaları gizle" anahtarı sonucu temiz gösterir; açıkken
+  tuval diğer sekmelerdeki gibi davranır (yakınlaştırma, kaydırma, uzun basınca önce).
 - Kırmızı göz: göze dokunmak düzeltme ekler (göz bebeği otomatik bulunur). Seçiliyken Göz bebeği boyutu ve Koyulaştırma slider'ları
-  ile Sil düğmesi.
+  ile Sil düğmesi. Köprüde güncelleme komutu olmadığı için slider düzeltmeyi silip yeniden ekler; bu yine tek geçmiş adımıdır.
+- Klavye ve TalkBack için fotoğrafta bir artı işareti var: ok tuşları ya da "Sola taşı" gibi eylemler taşır, Enter noktayı ekler ya da seçer,
+  Delete siler, "Sonraki noktayı seç" eylemi noktaları sırayla gezer ve artı işaretini seçilen noktaya götürür. Kenarda ok tuşu sonraki
+  düğmeye geçer.
 - Yardım satırı (modlar arasındaki fark): EN "Remove: blends the area away. Heal: matches texture and tone. Clone: copies the source
   exactly." / TR "Leke sil: alanı çevresiyle kaynaştırır. İyileştir: doku ve tonu eşler. Klonla: kaynağı olduğu gibi kopyalar."
 
@@ -560,6 +584,7 @@ seçer (`docs/android.md` Bölüm 6). Açmayı engelleyen hatalar pencereyle, ge
 | Çoklu ekleme: üçü birlikte | "3 photos added, 2 were already in your library, 1 couldn't be added." | "3 fotoğraf eklendi, 2 fotoğraf zaten kütüphanendeydi, 1 fotoğraf eklenemedi." | Snackbar, "Ayrıntılar" |
 | Çoklu ekleme: hiçbiri yeni değil, bir kısmı eklenemedi | "No new photos added, 2 were already in your library, 1 couldn't be added." | "Yeni fotoğraf eklenmedi, 2 fotoğraf zaten kütüphanendeydi, 1 fotoğraf eklenemedi." | Snackbar, "Ayrıntılar"; zaten olan yoksa o parça düşer |
 | Dışa aktarma: `OutOfMemory` | "Not enough memory to export at this size. Choose a smaller size." | "Bu boyutta dışa aktarmak için bellek yetmedi. Daha küçük bir boyut seç." | Sayfada satır içi; boyut seçimine odaklanır |
+| Dışa aktarma: `TooLarge` (WebP'nin kenarı en çok 16383 piksel) | "The photo is too large for this file type. Choose a smaller size or JPEG." | "Fotoğraf bu dosya türü için çok büyük. Daha küçük bir boyut ya da JPEG seç." | Sayfada satır içi; boyut seçimine odaklanır |
 | `NotSaved` | "Your last change couldn't be saved." | "Son değişikliğin kaydedilemedi." | Snackbar, "Tekrar dene" |
 | `InvalidRequest`, `Internal` | "Something went wrong. Please try again." | "Bir şeyler ters gitti. Lütfen tekrar dene." | Snackbar |
 | Dışa aktarma: yer yok (`StorageFull`) | "Not enough storage to save the photo." | "Fotoğrafı kaydetmek için yeterli yer yok." | Sayfada satır içi |
@@ -592,13 +617,14 @@ Sayılar ve çoğullar `plurals` kaynağıyla yazılır.
 | Preset Miktarı | `preset.apply` o anki ayarların üstüne uygular. Miktar değişince preset, uygulanmadan önceki ayarlara yeniden uygulanmalı ve tek geri alma adımı olmalı | Faz 5, köprü (Enes) |
 | Uygulama içi dil seçimi | Android 13 altında `androidx.appcompat` (Apache-2.0) gerekir; onaylı kütüphane listesinde yok | Faz 8 öncesi, ekip kararı |
 | Geçmiş kayıt adları | Karar (2026-12-24): uygulama her düzenlemeyi kendi etiketiyle kaydeder; etikette kontrol kimlikleri yazar, ekranda onların çevirisi ve altında araç ile bölüm görünür ("Miktar", "Efektler · Gren"). Motorun kendi etiketlerinden yalnızca başlangıç, yapıştırma ve tümünü sıfırlama çevrilir. Tanınmayan ya da eski sürümde yapılmış adım "Düzenleme / Edit" yazar | Faz 3 |
-| Kopyalanan ayarlar | Karar (2026-12-24): listede yalnızca araçları hazır olan gruplar var. Kırpma dışında hepsi seçili gelir: kırpma her fotoğrafa uymaz. Maske ve rötuş araçlarıyla birlikte eklenir. Kopya motorun belleğinde durur: başka fotoğrafa yapıştırılabilir, uygulama kapanınca kaybolur | Faz 6 |
+| Kopyalanan ayarlar | Karar (2026-12-24): listede yalnızca araçları hazır olan gruplar var. Kırpma, rötuş ve kırmızı göz dışında hepsi seçili gelir: bunlar her fotoğrafa uymaz. Maskeler de bu yüzden seçili gelmez. Kopya motorun belleğinde durur: başka fotoğrafa yapıştırılabilir, uygulama kapanınca kaybolur | Faz 6 |
 | Parlaklık ve kopyalama | Karar (2026-12-24): Parlaklık eğride saklandığı için yalnızca "Eğri ve Parlaklık" grubuyla kopyalanır; Işık grubu tek başına onu taşımaz. Ayırmak için motorun eğriyi parça parça kopyalaması gerekir | Uygulandı, Mert değiştirebilir |
 | Açılış ekranı | Çözüldü (2026-12-24): Android 12 ve üstünde uygulama seçilen temanın renginde açılır. Daha eski sürümler açılışta seçimi bilmediği için orada her temada koyu açılır | Kapandı |
 | Açık tema, Android 8.0 | Kod okununca sorun çıkmadı: sistem düğmelerini koyu çizme isteği API 26'dan beri var ve kullandığımız kütüphane API 26-29'da aynı yolu izliyor. Bu yol Android 9'da testle denendi, API 26 cihazda denenmedi | Kapandı |
 | Kırpılmamış önizleme | Çerçeve artık `develop.get` ile motordan okunuyor. Kırpılmamış önizleme için komut yok: uygulama kırpmayı tek etkileşim içinde kaldırıp geri koyarak alıyor, geçmişte iz kalmıyor. Seçilen oranı motor saklamadığı için oran geçmişteki adım adında yazar | Köprü (Enes) |
 | Material ölçüleri | Üst çubuk 64 dp ve sayfa köşesi 28 dp, Material'ın varsayılanları; Bölüm 3.1 ve 8.4'te 56 dp ve 16 dp yazıyor. Biri diğerine uydurulacak | Mert |
-| Gökyüzü / Konu maskesi | Gömülü maske (DNG matte) yoksa motor basit bir sezgisele düşüyor: Konu kabaca ortadaki oval, Gökyüzü üstteki parlak alan. "Bulunamadı" sonucu vermediği için Bölüm 10'daki o mesaj çıkmaz. Gerçek fotoğraflarla denenip v1'de kalıp kalmayacağına karar verilecek | Faz 6, Mert ve Enes |
+| Lens düzeltmeli fotoğrafta maske, rötuş ve damlalığın yeri | Çözüldü (2026-12-25): yerler köprünün `toPhoto` / `toScreen` yanıtından gelir. Parmak ve çizim köprüyü bekleyemediği için uygulama yanıtları 49×49 noktalık bir tabloda tutar; düzeltme yoksa kendi hesabı motorla aynıdır (testli). Düzeltmenin yer vermediği köşedeki nokta çizilmez; fotoğrafın dışına taşan fırça, motorun yanıtlarının tuttuğu sınırda durur. Kalan sınır motorda: kenara yakın kırmızı göz | Bitti |
+| Gökyüzü / Konu maskesi | Gömülü maske (DNG matte) yoksa motor basit bir sezgisele düşüyor: Konu kabaca ortadaki oval, Gökyüzü üstteki parlak alan. Araç `mert/faz6-maske` dalında var (2026-12-24). "Bulunamadı" sonucu vermediği için Bölüm 10'daki o mesaj çıkmaz. Gerçek fotoğraflarla denenip v1'de kalıp kalmayacağına karar verilecek | Faz 6, Mert ve Enes |
 | İkinci preset | `preset.apply` o anki ayarların üstüne uyguladığı için ikinci preset ilkinin üstüne ekleniyor. İlkinin yerine mi geçmeli? | Faz 5, Mert ve Enes |
 | Gezinme iskeleti | Faz 1 iskeletindeki üç hedefli gezinme bu belgedeki yapıya (Kütüphane ana ekran) çevrilecek | Faz 1 sonrası, Mert; Enes'e haber verilir |
 | Küçük resim önbelleği | Preset ve kütüphane küçük resimlerinin bellek ve disk bütçesi | Faz 2 / Faz 5, Enes |

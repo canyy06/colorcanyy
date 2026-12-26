@@ -5,6 +5,14 @@ import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.data.ControlSpec
+import com.mertcan.colorcanyy.data.Masks
+import com.mertcan.colorcanyy.data.Painted
+import com.mertcan.colorcanyy.data.PhotoPoint
+import com.mertcan.colorcanyy.data.RadialGradient
+import com.mertcan.colorcanyy.data.RedEye
+import com.mertcan.colorcanyy.data.Retouch
+import com.mertcan.colorcanyy.data.RetouchMode
+import com.mertcan.colorcanyy.data.isLocal
 import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.ui.editor.Section
@@ -94,8 +102,14 @@ class DevelopTest {
             val photo = File(dir, "a.png")
             photo.outputStream().use { Bitmap.createBitmap(30, 20, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
             val controls = Editor.open(dir.path, (4L shl 30).toULong()).use { it.sliders(it.importPhoto(photo.path).photo.id) }
+            val spot = Retouch()
+            val eye = Retouch(eyes = listOf(RedEye(PhotoPoint(0.5, 0.5), 0.1, 0.1)), mode = RetouchMode.RedEye, selected = 0)
+            val brush = Masks().plus(Painted())
+            val radial = Masks().plus(RadialGradient(PhotoPoint(0.5, 0.5), 0.1, 0.1, 0.0, 50.0))
+            val selected = eye.controls + spot.controls + radial.controls + brush.controls
             for (slider in Section.entries.flatMap { it.allGroups }.flatMap { it.sliders.asList() }) {
-                val control = controls[slider.id]
+                // these come with what is selected on the photo
+                val control = if (isLocal(slider.id)) selected[slider.id] else controls[slider.id]
                 assertNotNull(slider.id, control)
                 val spec = control!!.spec
                 assertTrue(slider.id, spec.min < spec.max && spec.step > 0 && spec.default in spec.min..spec.max)

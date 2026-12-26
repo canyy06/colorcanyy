@@ -1,10 +1,8 @@
 package com.mertcan.colorcanyy
 
-import android.app.LocaleManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
-import android.os.LocaleList
 import androidx.activity.compose.setContent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -236,8 +234,7 @@ class EditorMenuTest {
     @Test
     @SdkSuppress(minSdkVersion = 33)
     fun theMenuIsInTurkishToo() {
-        val languages = context.getSystemService(LocaleManager::class.java)
-        languages.applicationLocales = LocaleList.forLanguageTags("tr")
+        Language.set("tr")
         try {
             open(photo(Color.GRAY))
             set("detail.nrColor", 40.0)
@@ -248,7 +245,7 @@ class EditorMenuTest {
             Screen.await("Detay · Gürültü")
             Screen.await("Orijinal")
         } finally {
-            languages.applicationLocales = LocaleList.getEmptyLocaleList()
+            Language.set(null)
         }
     }
 }

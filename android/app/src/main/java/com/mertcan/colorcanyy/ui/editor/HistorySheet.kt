@@ -28,14 +28,27 @@ import com.mertcan.colorcanyy.data.CropEdit
 import com.mertcan.colorcanyy.data.FLIP_LABEL
 import com.mertcan.colorcanyy.data.History
 import com.mertcan.colorcanyy.data.IMPORT_LABEL
+import com.mertcan.colorcanyy.data.MASK_DELETE_LABEL
+import com.mertcan.colorcanyy.data.MASK_ERASE_LABEL
+import com.mertcan.colorcanyy.data.MASK_PAINT_LABEL
+import com.mertcan.colorcanyy.data.MASK_PART_DELETE_LABEL
+import com.mertcan.colorcanyy.data.MASK_RENAME_LABEL
+import com.mertcan.colorcanyy.data.MASK_SHAPE_LABEL
 import com.mertcan.colorcanyy.data.PASTE_LABEL
 import com.mertcan.colorcanyy.data.PICK_NEUTRAL_LABEL
 import com.mertcan.colorcanyy.data.RESET_ALL_LABEL
 import com.mertcan.colorcanyy.data.RESET_CROP_LABEL
+import com.mertcan.colorcanyy.data.RETOUCH_DELETE_LABEL
+import com.mertcan.colorcanyy.data.RETOUCH_SOURCE_LABEL
 import com.mertcan.colorcanyy.data.ROTATE_LABEL
+import com.mertcan.colorcanyy.data.SOURCE_X
+import com.mertcan.colorcanyy.data.SOURCE_Y
 import com.mertcan.colorcanyy.data.TREATMENT_LABEL
+import com.mertcan.colorcanyy.data.editLabel
 import com.mertcan.colorcanyy.data.readCropLabel
 import com.mertcan.colorcanyy.data.readEditLabel
+import com.mertcan.colorcanyy.data.readMaskLabel
+import com.mertcan.colorcanyy.data.readRetouchLabel
 import com.mertcan.colorcanyy.ui.Sheet
 import com.mertcan.colorcanyy.ui.focusRing
 import com.mertcan.colorcanyy.ui.theme.Spacing
@@ -96,6 +109,14 @@ private fun stepName(label: String): Pair<String, String?> {
         PICK_NEUTRAL_LABEL, TREATMENT_LABEL ->
             return stringResource(if (label == TREATMENT_LABEL) R.string.black_and_white else R.string.white_balance) to
                 "${stringResource(R.string.tool_color)} · ${stringResource(R.string.section_basic)}"
+        RETOUCH_DELETE_LABEL -> return stringResource(R.string.history_spot_deleted) to stringResource(R.string.tool_retouch)
+        RETOUCH_SOURCE_LABEL, editLabel(setOf(SOURCE_X, SOURCE_Y)) -> return stringResource(R.string.history_source) to stringResource(R.string.tool_retouch)
+        MASK_DELETE_LABEL -> return stringResource(R.string.mask_delete) to stringResource(R.string.tool_masks)
+        MASK_RENAME_LABEL -> return stringResource(R.string.mask_rename) to stringResource(R.string.tool_masks)
+        MASK_PART_DELETE_LABEL -> return stringResource(R.string.mask_part_delete) to stringResource(R.string.tool_masks)
+        MASK_SHAPE_LABEL -> return stringResource(R.string.section_shape) to stringResource(R.string.tool_masks)
+        MASK_PAINT_LABEL -> return stringResource(R.string.mask_stroke) to stringResource(R.string.tool_masks)
+        MASK_ERASE_LABEL -> return stringResource(R.string.mask_eraser) to stringResource(R.string.tool_masks)
         FLIP_LABEL -> return stringResource(R.string.history_flip) to stringResource(R.string.tool_crop)
     }
     readCropLabel(label)?.let { (edit) ->
@@ -105,6 +126,10 @@ private fun stepName(label: String): Pair<String, String?> {
             CropEdit.Straighten -> R.string.control_straighten
         }
         return stringResource(name) to stringResource(R.string.tool_crop)
+    }
+    readRetouchLabel(label)?.let { return stringResource(it.title) to stringResource(R.string.tool_retouch) }
+    readMaskLabel(label)?.let { (kind, op) ->
+        return stringResource(kind.title) to listOfNotNull(stringResource(R.string.tool_masks), op?.let { stringResource(it.title) }).joinToString(" · ")
     }
     val (controls, reset) = readEditLabel(label)
     for (section in Section.entries) {

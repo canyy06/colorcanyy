@@ -24,7 +24,8 @@ sealed interface ExportResult {
     data class ReadyToShare(val uri: Uri, val mimeType: String) : ExportResult
     data class Failed(val reason: Reason) : ExportResult
 
-    enum class Reason { OutOfMemory, StorageFull, Other }
+    /** [TooLarge] is for the file: a kind of file can hold only so many pixels, as WebP. */
+    enum class Reason { OutOfMemory, TooLarge, StorageFull, Other }
 }
 
 sealed interface ExportState {
@@ -74,6 +75,8 @@ class Exporter(
                 null
             } catch (_: EditorException.OutOfMemory) {
                 ExportResult.Failed(ExportResult.Reason.OutOfMemory)
+            } catch (_: EditorException.TooLarge) {
+                ExportResult.Failed(ExportResult.Reason.TooLarge)
             } catch (_: EditorException.StorageFull) {
                 ExportResult.Failed(ExportResult.Reason.StorageFull)
             } catch (_: Exception) {

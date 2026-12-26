@@ -119,12 +119,13 @@ class ExporterTest {
 
     private fun exporter(
         gallery: Gallery = Gallery(resolver),
+        width: Int = 60,
         wrap: (EditorInterface) -> EditorInterface = { it },
     ): Pair<Exporter, ULong> {
         opened?.close()
         host = EditorHost { wrap(Editor.open(dir.path, (4L shl 30).toULong()).also { opened = it }) }
         val source = File(dir, "$tag.png")
-        val bitmap = Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val bitmap = Bitmap.createBitmap(width, 40, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
         source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         val id = runBlocking { host.call { it.importPhoto(source.path) } }.photo.id
         return Exporter(scope, host, edits, gallery, work, shared) { FileProvider.getUriForFile(context, "${context.packageName}.share", it) } to id
@@ -134,7 +135,7 @@ class ExporterTest {
 
     private fun Exporter.result() = (await { it is ExportState.Done } as ExportState.Done).result
 
-    private fun Exporter.export(id: ULong, target: ExportTarget): ExportResult {
+    private fun Exporter.export(id: ULong, target: ExportTarget, settings: ExportSettings = this@ExporterTest.settings): ExportResult {
         assertTrue(start(id, settings, target))
         return result().also { resultShown(it) }
     }
@@ -179,6 +180,19 @@ class ExporterTest {
         val (inEngine, sameId) = exporter { failing(it, EditorException.StorageFull("full")) }
         assertEquals(ExportResult.Failed(ExportResult.Reason.StorageFull), inEngine.export(sameId, ExportTarget.Gallery))
         assertNothingLeft()
+    }
+
+    /** What the app suggests then has to work. */
+    @Test
+    fun aPhotoTooWideForWebpFitsWhenItIsSmallerOrAJpeg() {
+        val (exporter, id) = exporter(width = 16_400)
+        val webp = settings.copy(format = ExportFormat.WEBP)
+        assertEquals(ExportResult.Failed(ExportResult.Reason.TooLarge), exporter.export(id, ExportTarget.Share, webp))
+        assertNothingLeft()
+        val smaller = exporter.export(id, ExportTarget.Share, webp.copy(longEdge = 4096u))
+        assertTrue("$smaller", smaller is ExportResult.ReadyToShare)
+        val jpeg = exporter.export(id, ExportTarget.Share)
+        assertTrue("$jpeg", jpeg is ExportResult.ReadyToShare)
     }
 
     @Test
