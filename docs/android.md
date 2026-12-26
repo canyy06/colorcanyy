@@ -22,6 +22,7 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | Faz 7 arayüzü (Mert) | Yerel `mert/faz7-kutuphane` dalında (2026-12-24): favoriler (`photo.flag`), favori ve düzenlendi rozetleri, Tümü/Favoriler çipleri, boş favori ekranı, seçimde Favori ve Ayarları yapıştır. Albümler ve Son düzenlenenler köprüyü bekliyor (6.4) ve görünmüyor |
 | Faz 9: lisanslar ekranı (Mert) | Yerel `mert/faz9-lisanslar` dalında (2026-12-25), `mert/faz5-presetler`'in üstünde: Ayarlar'dan açılan Lisanslar ve Lisans metni ekranları. Listelerin nasıl üretildiği ve lisans taraması Bölüm 8'de. Mert'in telefonunda elle denendi (2026-12-25) |
 | Faz 9: gizlilik politikası (Mert) | Aynı dalda (2026-12-25): iki dilde metin, Ayarlar'da bağlantısı ve yeni gizlilik notu. Kuralı Bölüm 8'de. Mert'in telefonunda elle denendi; bağlantılar dal `android`'e birleşince açılır |
+| Faz 8: uygulama dili (Mert) | Yerel `mert/dil-secimi` dalında (2026-12-26), `mert/faz9-lisanslar`'ın üstünde: Ayarlar'da Sistem / English / Türkçe. `MainActivity` ve temalar artık AppCompat'ın; davranışı `docs/arayuz-tasarimi.md` Bölüm 6'da. Gerçek telefonda denenmedi |
 
 **Enes'in bilgisayarı:** Rust 1.100.1, Android hedefleri, NDK 28.2.13676358, `cargo-ndk`, `cargo-deny` ve `cargo-about` kurulu; `ANDROID_HOME` ve `ANDROID_NDK_HOME` ayarlı.
 SDK platformu `android-37.1`, build-tools 37.0.0 ve `platform-tools` 37.0.4 de kurulu. Gradle, Eclipse Temurin JDK 21 ile komut satırından
@@ -818,6 +819,7 @@ Sıra: önce "Dijital" presetler, sonra tarih damgası; ikisi ayrı dal ve PR.
 | Navigation Compose | 2.10.2 |
 | Lifecycle ViewModel Compose | 2.11.1 |
 | Activity Compose | 1.13.0 |
+| AppCompat | 1.8.0 (yalnızca uygulama dili için) |
 | Coroutines | 1.11.0 |
 | DataStore | 1.3.0 |
 | Core KTX | 1.20.0 |
