@@ -25,6 +25,7 @@ val PresetGroups = mapOf(
     USER_GROUP to R.string.presets_mine,
     "B&W" to R.string.black_and_white,
     "Color" to R.string.tool_color,
+    "Digital" to R.string.presets_digital,
     "Film" to R.string.presets_film,
     "Food" to R.string.presets_food,
     "Landscape" to R.string.presets_landscape,
@@ -79,4 +80,9 @@ val PresetNames = mapOf(
     "Cross Process" to R.string.preset_cross_process,
     "Bleach Bypass" to R.string.preset_bleach_bypass,
     "Sepia Tone" to R.string.preset_bw_sepia,
+    "Party Flash" to R.string.preset_party_flash,
+    "Night Flash" to R.string.preset_night_flash,
+    "Pocket Digital" to R.string.preset_pocket_digital,
+    "Cold Sensor" to R.string.preset_cold_sensor,
+    "Low Light" to R.string.preset_low_light,
 )

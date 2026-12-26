@@ -211,12 +211,14 @@ Arayüzde sabit sayı yazılmaz.
 
 Köprü sözleşmesi `docs/android.md` 6.2 "Presetler (Faz 5)"dedir; ayrıldıkları yerde o geçerlidir.
 
-- **Kategori çipleri** (yatay kayar): Favoriler, Kendi presetlerim (motorun `User Presets` grubu), ardından motorun 10 grubu:
+- **Kategori çipleri** (yatay kayar): Favoriler, Kendi presetlerim (motorun `User Presets` grubu), ardından hazır
+  11 grup (10'u motorun, Digital uygulamanın; `docs/android.md` 6.11):
 
   | Motor grubu | TR |
   |---|---|
   | B&W | Siyah-beyaz |
   | Color | Renk |
+  | Digital | Dijital |
   | Film | Film |
   | Food | Yemek |
   | Landscape | Manzara |
@@ -227,8 +229,10 @@ Köprü sözleşmesi `docs/android.md` 6.2 "Presetler (Faz 5)"dedir; ayrıldıkl
   | Vintage | Eski tarz |
 
   İçe aktarılan dosyaların ve kullanıcının kendi adlandırdığı gruplar çiplerin sonuna eklenir; motorun `Imported Presets` grubu "İçe aktarılanlar"
-  yazar. Preset adları motordan İngilizce gelir; 41 hazır preset adının Türkçesi `strings.xml`'dedir. Eşleme presetin İngilizce adıyla yapılır,
+  yazar. Preset adları motordan İngilizce gelir; 46 hazır preset adının Türkçesi `strings.xml`'dedir. Eşleme presetin İngilizce adıyla yapılır,
   çünkü geçmiş kaydında (`Preset: <ad> <miktar>%`) yalnızca ad vardır.
+- **Flaşlı presetler:** Digital grubunun üç preseti fotoğrafa "Flash" (TR "Flaş") adlı radyal bir maske ekler. Maske aracında öteki maskeler gibi
+  görünür, düzenlenir ve silinir; o zaman presetin çerçevesi kalkar. Başka bir preset ya da geri al maskeyi de kaldırır.
 - **İlk açılan grup:** fotoğrafa uygulanmış presetin grubu, yoksa favori varsa Favoriler, o da yoksa Siyah-beyaz. Preset uygulamak ya da favoriye
   eklemek açık grubu değiştirmez.
 - **Küçük resim şeridi:** yatay kayan liste. Her öğe 72dp kare küçük resim (Kompakt panelde 64dp) ve altında en fazla iki satır ad; büyük yazıda
