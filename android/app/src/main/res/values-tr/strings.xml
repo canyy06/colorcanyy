@@ -258,6 +258,8 @@
     <string name="source_code">ColorCanyy kaynak kodu</string>
     <string name="source_code_lightcraft">LightCraft kaynak kodu</string>
     <string name="error_no_browser">Bu telefonda bağlantıyı açabilecek bir uygulama yok.</string>
+    <string name="settings_language">Dil</string>
+    <string name="app_language">Uygulama dili</string>
     <string name="settings_about">Hakkında</string>
     <string name="settings_engine_version">Motor sürümü %1$s</string>
     <string name="settings_licenses">Açık kaynak lisansları</string>

@@ -270,6 +270,11 @@
     <string name="source_code">ColorCanyy source code</string>
     <string name="source_code_lightcraft">LightCraft source code</string>
     <string name="error_no_browser">No app on this phone can open the link.</string>
+    <string name="settings_language">Language</string>
+    <string name="app_language">App language</string>
+    <!-- in the language itself, to be found by who reads only that -->
+    <string name="language_english" translatable="false">English</string>
+    <string name="language_turkish" translatable="false">Türkçe</string>
     <string name="settings_about">About</string>
     <string name="settings_engine_version">Engine version %1$s</string>
     <string name="settings_licenses">Open source licenses</string>

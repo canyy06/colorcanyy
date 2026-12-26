@@ -30,9 +30,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +45,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.LIGHTCRAFT
@@ -88,6 +91,7 @@ fun SettingsScreen(store: SettingsStore, onLicenses: () -> Unit, onBack: () -> U
                 Appearance(settings, store::update)
                 Editing(settings, store::update)
                 ExportDefaults(settings, store::update)
+                Language()
                 About(snackbars, onLicenses)
             }
         }
@@ -154,6 +158,25 @@ private fun ExportDefaults(settings: Settings, update: ((Settings) -> Settings) 
     SwitchRow(R.string.export_remove_location, export.removeLocation) { on -> update { it.copy(export = it.export.copy(removeLocation = on)) } }
     SwitchRow(R.string.export_remove_camera, export.removeCamera, note = R.string.export_remove_camera_note) { on ->
         update { it.copy(export = it.export.copy(removeCamera = on)) }
+    }
+}
+
+@Composable
+private fun Language() {
+    var chosen by remember { mutableStateOf(AppLanguage.chosen()) }
+    // the phone's own settings can have changed it, also to the language the app had anyway
+    LifecycleResumeEffect(Unit) {
+        chosen = AppLanguage.chosen()
+        onPauseOrDispose {}
+    }
+    Section(R.string.settings_language)
+    Choice(R.string.app_language) {
+        AppLanguage.entries.forEach { language ->
+            ChoiceChip(stringResource(language.label), chosen == language, {
+                chosen = language
+                language.choose()
+            })
+        }
     }
 }
 
