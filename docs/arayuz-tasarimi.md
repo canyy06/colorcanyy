@@ -76,6 +76,7 @@ Geçiş kuralları:
 - **Üst çubuk:** solda uygulama adı "ColorCanyy", sağda Ayarlar simgesi (EN "Settings" / TR "Ayarlar").
 - **Filtre çipleri** (üst çubuğun altında, yatay kayar): Tümü / Favoriler / Son düzenlenenler / Albümler
   (EN "All", "Favorites", "Recently edited", "Albums").
+  - Çipler dar ekrana sığmaz (360dp'de Türkçede "Albümler" dışarıda kalır). Devamı olan kenar solar, yoksa satır orada bitmiş görünür.
   - Tümü: eklenme tarihine göre, yeniden eskiye.
   - Favoriler: pick bayraklı fotoğraflar. Favorilerden ya da Son düzenlenenler'den fotoğraf eklenince Tümü'ne dönülür, yoksa eklenen görünmezdi.
   - Seçim sürerken çipler pasiftir: seçili bir fotoğraf gözden kaybolmaz. Kütüphane boşken çip yoktur; ama albüm varsa

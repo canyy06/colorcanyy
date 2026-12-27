@@ -36,6 +36,7 @@ import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.engine.PhotoInfo
 import com.mertcan.colorcanyy.ui.IconAction
 import com.mertcan.colorcanyy.ui.editor.NameDialog
+import com.mertcan.colorcanyy.ui.fadingEdges
 import com.mertcan.colorcanyy.ui.focusRing
 import com.mertcan.colorcanyy.ui.theme.Spacing
 
@@ -144,8 +145,9 @@ private fun LibraryBar(canSelect: Boolean, onSelect: () -> Unit, onOpenSettings:
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Filters(chosen: Filter, enabled: Boolean, onChoose: (Filter) -> Unit) {
+    val scroll = rememberScrollState()
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).windowInsetsPadding(TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Horizontal))
+        Modifier.fillMaxWidth().fadingEdges(scroll).horizontalScroll(scroll).windowInsetsPadding(TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Horizontal))
             .padding(horizontal = Spacing.medium),
         horizontalArrangement = Arrangement.spacedBy(Spacing.small),
     ) {
