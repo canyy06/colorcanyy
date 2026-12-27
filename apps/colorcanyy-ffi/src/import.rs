@@ -281,7 +281,11 @@ impl Editor {
             }
 
             // The import command reads the whole file while every other call waits for it, unless it is told what is in it.
-            let probed = lightcraft_engine::files::fs_hooks().1(&dest_str);
+            let mut probed = lightcraft_engine::files::fs_hooks().1(&dest_str);
+            if let Ok(info) = &mut probed {
+                // The engine takes it for the capture date of a photo that names none, but this copy was written just now.
+                info.file_modified = None;
+            }
             let probes: HashMap<String, ProbeInfo> = probed.into_iter().map(|info| (dest_str.clone(), info)).collect();
             let import = json!({"paths": [dest_str], "mode": "add", "onDeleted": "fresh"});
             let undone = |e: EditorError| {

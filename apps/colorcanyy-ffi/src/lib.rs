@@ -19,6 +19,7 @@ mod points;
 mod presets;
 mod preview;
 mod region;
+mod stamp;
 
 pub use albums::AlbumInfo;
 use commands::Needs;
@@ -34,6 +35,7 @@ pub use presets::{PresetAmount, PresetImportResult, PresetInfo};
 pub use preview::{PixelImage, PreviewRequest};
 pub use region::{RegionImage, RegionRequest};
 use serde_json::{Map, Value, json};
+pub use stamp::{DateStamp, StampCorner, StampFont};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
@@ -285,5 +287,7 @@ mod preview_tests;
 mod region_tests;
 #[cfg(test)]
 mod security_tests;
+#[cfg(test)]
+mod stamp_tests;
 #[cfg(test)]
 mod tests;
