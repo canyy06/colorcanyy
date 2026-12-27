@@ -1,7 +1,7 @@
 //! Rendering the visible part of a photo that is zoomed in, with the detail the photo has there.
 
 use crate::export::size_only;
-use crate::{Editor, EditorError, PixelImage, PresetAmount, catch, limits, presets, preview};
+use crate::{DateStamp, Editor, EditorError, PixelImage, PresetAmount, catch, limits, presets, preview};
 use lightcraft_engine::catalog::{MediaKind, Photo};
 use lightcraft_engine::export::output_size;
 use lightcraft_engine::media::SourceRef;
@@ -33,6 +33,9 @@ pub struct RegionRequest {
     /// As in [`crate::PreviewRequest`].
     #[uniffi(default = None)]
     pub preset: Option<PresetAmount>,
+    /// As in [`crate::PreviewRequest`]; only what lies in the region is drawn.
+    #[uniffi(default = None)]
+    pub stamp: Option<DateStamp>,
 }
 
 /// A rendered part of a photo, and the edges it really has: the ones asked for, moved to whole pixels.
@@ -187,6 +190,7 @@ impl Editor {
             if !has_area || request.max_width == 0 || request.max_height == 0 {
                 return Err(EditorError::InvalidRequest("the region and its image must not be empty".into()));
             }
+            request.stamp.as_ref().map_or(Ok(()), DateStamp::check)?;
             request.max_width = request.max_width.min(limits::MAX_PREVIEW_EDGE);
             request.max_height = request.max_height.min(limits::MAX_PREVIEW_EDGE);
             // two photos opened at full size at once would not fit in memory, nor would one beside an export
@@ -204,7 +208,12 @@ impl Editor {
                 let job = job.with_overlay(preview::overlay(request.mask_overlay));
                 Ok(Some(if request.draft { job.draft() } else { job }))
             })?;
-            cut.ok_or_else(|| EditorError::Internal("no region was rendered".into()))?.image(&rendered)
+            let cut = cut.ok_or_else(|| EditorError::Internal("no region was rendered".into()))?;
+            let mut part = cut.image(&rendered)?;
+            if let Some(stamp) = request.stamp.as_ref().filter(|_| !request.before) {
+                stamp.draw_on(&mut part.image, cut.frame, (cut.region.x, cut.region.y))?;
+            }
+            Ok(part)
         })
     }
 }

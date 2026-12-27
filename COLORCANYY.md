@@ -97,7 +97,8 @@ yaz ve onayımı bekle. Her fazda `docs/android.md` içindeki **Durum** bölüm�
   UniFFI arayüzünü (fonksiyon/tip listesi) çıkar. Kotlin kütüphane sürümlerini ve targetSdk'yı belirle. Hepsini `docs/android.md`'ye yaz.
 - **Faz 1 – İskelet ve tasarım sistemi:** `android/` Gradle projesi, `apps/colorcanyy-ffi` crate'i, UniFFI bağlamaları,
   cargo-ndk derleme görevi. Rust'tan gelen motor sürümünü gösteren bir ekran. Compose teması (koyu füme palet, tipografi, boşluklar)
-  ve gezinme iskeleti (Kütüphane / Düzenle / Ayarlar). Yer tutucu ikon (kendi tasarımımız). `./gradlew installDebug` ile kurulsun.
+  ve gezinme iskeleti (Kütüphane / Düzenle / Ayarlar). Yer tutucu ikon (kendi tasarımımız; 2026-12-26'da yerine
+  papağan ikonu geçti). `./gradlew installDebug` ile kurulsun.
   Faz 1'in tamamını Enes yapar. Ek istekler (2026-12-18):
   - Köprüden 1080p ve yaklaşık 2 MP'lik RGBA görüntü aktarımının süresini telefonda ölç, rapora yaz. Yaklaşık 15 ms'den uzun sürerse
     başka bir aktarım yöntemi öner ama uygulamadan dur.

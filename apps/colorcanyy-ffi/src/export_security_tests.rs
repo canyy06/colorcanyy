@@ -26,7 +26,7 @@ fn go() -> Box<dyn ExportListener> {
 }
 
 fn settings(format: ExportFormat) -> ExportSettings {
-    ExportSettings { format, quality: 90, long_edge: None, metadata: ExportMetadata::All, remove_location: true }
+    ExportSettings { format, quality: 90, long_edge: None, metadata: ExportMetadata::All, remove_location: true, stamp: None }
 }
 
 fn pixels(width: u32, height: u32) -> Vec<u8> {
