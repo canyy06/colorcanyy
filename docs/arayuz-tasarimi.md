@@ -511,7 +511,8 @@ Sistemdeki yazı boyutu %200'e kadar desteklenir: slider satırı uzar, etiket v
 ### 8.5 İkonlar, hareket, titreşim
 
 - İkonlar: Material Symbols, Outlined, 24dp. Yalnızca kullanılanlar vektör olarak eklenir ve her biri `assets/ATTRIBUTION.md`'ye yazılır.
-  Uygulama ikonu kendi tasarımımızdır (Faz 1'de yer tutucu).
+  Uygulama ikonu kendi tasarımımızdır: papağan, sol yarısı kenar çizgisi, sağ yarısı renkli. Ön katman yüzeyin tamamını bilerek
+  doldurur; ana ekran katmanları kaydırınca da ortadaki çizgi papağanla hizalı kalır.
 - Hareket: 150–250ms, standart Material easing. Sistemde animasyonlar kapalıysa geçişler anında olur.
 - Titreşim: çift dokunmayla sıfırlama, varsayılandan geçiş, slider'ın ucu; henüz olmayanlar: preset uygulama, kaydetme başarısı. Ayarlar'dan kapatılabilir.
 
