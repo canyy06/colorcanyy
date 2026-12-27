@@ -1,7 +1,7 @@
 //! Preset files are untrusted: what the list takes of a good one, and that a damaged or hostile one harms nothing.
 
 use crate::delete_security_tests::import;
-use crate::history_tests::{develop, exec, history};
+use crate::history_tests::{develop, exec, history, run};
 use crate::import_security_tests::source;
 use crate::import_tests::xmp;
 use crate::tests::Scratch;
@@ -160,6 +160,30 @@ fn a_file_that_holds_no_preset_is_refused_with_the_reason() {
         assert!(matches!(result, Err(EditorError::InvalidRequest(_) | EditorError::Unsupported(_))), "{path}: {result:?}");
     }
     assert_eq!(editor.presets().unwrap(), before);
+}
+
+/// The engine draws nothing for a spot without points, but the app looks for the first one.
+#[test]
+fn a_spot_without_points_is_left_out() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let a = import(&editor, &dir, "a.png", 1);
+    let b = import(&editor, &dir, "b.png", 2);
+    run(&editor, a, "spot.add", json!({"points": [[0.2, 0.3]], "source": [0.1, 0.1]}));
+    let points = |photo: u64| develop(&editor, photo).spots.iter().map(|s| s.points.clone()).collect::<Vec<_>>();
+    let own = points(a);
+    let apply = |photo: u64, spots: Value| {
+        let file = settings(json!({"light": {"exposure": 0.5}, "spots": spots}));
+        let result = import_file(&editor, &dir, "a.lcpreset", &file).unwrap();
+        assert!(result.incomplete.is_empty(), "{result:?}");
+        editor.apply_preset(photo, result.imported[0].id.clone(), 100).unwrap();
+        assert_eq!(develop(&editor, photo).light.exposure, 0.5);
+        points(photo)
+    };
+    assert_eq!(apply(a, json!([{}, {"points": []}, []])), own, "an empty list would take the photo's own spots away");
+
+    let kept = apply(b, json!([{"points": []}, {"points": [{"x": 0.5, "y": 0.6}]}, {}]));
+    assert_eq!(kept.iter().map(|points| (points.len(), points[0].x, points[0].y)).collect::<Vec<_>>(), [(1, 0.5, 0.6)]);
 }
 
 /// Each part is drawn on its own: a small file could hold so many that showing the preset would take hours.
