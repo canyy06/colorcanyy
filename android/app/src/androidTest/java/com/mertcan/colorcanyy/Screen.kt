@@ -61,8 +61,13 @@ object Screen {
 
         fun perform(action: AccessibilityNodeInfo.AccessibilityAction) = action in info.actionList && info.performAction(action.id)
 
-        /** Runs one of the actions TalkBack offers in its menu. */
-        fun act(name: String) = info.performAction(checkNotNull(info.actionList.firstOrNull { it.label?.toString() == name }) { "no action $name" }.id)
+        /** Runs one of the actions TalkBack offers in its menu. Android's copy of the node can be without them for a moment. */
+        fun act(name: String) = info.performAction(
+            awaitThat("the action $name") {
+                info.refresh()
+                info.actionList.firstOrNull { it.label?.toString() == name }
+            }.id,
+        )
 
         fun type(text: String) = info.performAction(
             AccessibilityNodeInfo.ACTION_SET_TEXT,
