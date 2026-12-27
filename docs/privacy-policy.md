@@ -14,7 +14,7 @@ This policy covers **ColorCanyy: Photo Editor**, the Android app (package name `
 
 ## What the app uses on your phone
 
-Everything below is processed only on your phone. None of it is sent to us or to anyone else.
+Everything below is processed only on your phone. None of it is sent to us or to anyone else. The only exception is the language backup described below.
 
 | Information | What for | Where it is kept |
 | --- | --- | --- |

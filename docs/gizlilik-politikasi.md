@@ -14,7 +14,7 @@ Bu metin, Mert Can Yıldırım ve Enes Küçükşahin’in geliştirdiği **Colo
 
 ## Uygulamanın telefonunda kullandığı bilgiler
 
-Aşağıdakilerin hepsi yalnızca telefonunda işlenir. Bize ya da başka birine gönderilmez.
+Aşağıdakilerin hepsi yalnızca telefonunda işlenir. Bize ya da başka birine gönderilmez. Tek istisna, aşağıda anlatılan dil yedeğidir.
 
 | Bilgi | Ne için | Nerede durur |
 | --- | --- | --- |
