@@ -76,6 +76,10 @@ fun readLicenses(resources: Resources, appVersion: String, engineVersion: String
             "https://github.com/libffi/libffi", listOf(text(R.raw.license_libffi)),
         ),
         LicenseEntry(LicenseGroup.Fonts, "Inter", "", "OFL-1.1", "https://github.com/rsms/inter", listOf(text(R.raw.license_inter))),
+        // those of the date stamp, which are in the engine
+        LicenseEntry(LicenseGroup.Fonts, "DSEG", "0.46", "OFL-1.1", "https://github.com/keshikan/DSEG", listOf(text(R.raw.license_dseg))),
+        LicenseEntry(LicenseGroup.Fonts, "VT323", "", "OFL-1.1", "https://github.com/google/fonts/tree/main/ofl/vt323", listOf(text(R.raw.license_vt323))),
+        LicenseEntry(LicenseGroup.Fonts, "Press Start 2P", "", "OFL-1.1", "https://github.com/google/fonts/tree/main/ofl/pressstart2p", listOf(text(R.raw.license_press_start))),
     )
     return (others + crates + libraries).sortedWith(compareBy<LicenseEntry> { it.group }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
 }
