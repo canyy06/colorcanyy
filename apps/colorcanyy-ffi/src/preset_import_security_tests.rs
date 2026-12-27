@@ -242,7 +242,8 @@ fn settings_far_out_of_bounds_harm_nothing() {
                 Err(e) => panic!("{group}: {e:?}"),
             };
             let preset = Some(PresetAmount { preset_id: id.clone(), amount: 100 });
-            let view = PreviewRequest { photo_id: a, max_width: 64, max_height: 64, draft: false, before: false, mask_overlay: None, preset };
+            let view =
+                PreviewRequest { photo_id: a, max_width: 64, max_height: 64, draft: false, before: false, mask_overlay: None, preset, stamp: None };
             let [left, top, right, bottom] = [0.2, 0.3, 0.7, 0.8];
             let (max_width, max_height, preset) = (64, 64, view.preset.clone());
             let zoomed = RegionRequest {
@@ -257,6 +258,7 @@ fn settings_far_out_of_bounds_harm_nothing() {
                 draft: false,
                 mask_overlay: None,
                 preset,
+                stamp: None,
             };
             let done = editor
                 .preset_thumbnail(a, id.clone(), 64)
@@ -376,6 +378,7 @@ fn no_damage_to_a_file_gets_past_the_import() {
                         before: false,
                         mask_overlay: None,
                         preset: None,
+                        stamp: None,
                     })
                     .unwrap();
                 taken += 1;
