@@ -2,12 +2,10 @@ package com.mertcan.colorcanyy.ui.editor
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.ui.IconAction
+import com.mertcan.colorcanyy.ui.QuestionDialog
 
 private enum class MenuPage { Copy, History, Reset }
 
@@ -54,17 +53,12 @@ fun EditorMenu(state: EditorState, viewModel: EditorViewModel) {
     when (page) {
         MenuPage.Copy -> CopySheet(onCopy = viewModel::copy, onClose = close)
         MenuPage.History -> HistorySheet(viewModel, onClose = close)
-        MenuPage.Reset -> AlertDialog(
-            onDismissRequest = close,
-            title = { Text(stringResource(R.string.reset_all_question)) },
-            text = { Text(stringResource(R.string.reset_all_explanation)) },
-            confirmButton = {
-                TextButton({
-                    close()
-                    viewModel.resetAll()
-                }) { Text(stringResource(R.string.reset)) }
-            },
-            dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } },
+        MenuPage.Reset -> QuestionDialog(
+            question = stringResource(R.string.reset_all_question),
+            explanation = stringResource(R.string.reset_all_explanation),
+            action = R.string.reset,
+            onConfirm = viewModel::resetAll,
+            onClose = close,
         )
         null -> Unit
     }

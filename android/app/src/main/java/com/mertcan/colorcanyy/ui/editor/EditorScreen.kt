@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -505,7 +507,7 @@ private fun ErrorDialog(error: EditorException, onRetry: () -> Unit, onBack: () 
     val final = error is EditorException.Corrupt || error is EditorException.TooLarge || error is EditorException.Unsupported
     AlertDialog(
         onDismissRequest = onBack,
-        text = { Text(stringResource(error.text)) },
+        text = { Text(stringResource(error.text), Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = { if (!final) TextButton(onRetry) { Text(stringResource(R.string.try_again)) } },
         dismissButton = { TextButton(onBack) { Text(stringResource(R.string.back)) } },
     )

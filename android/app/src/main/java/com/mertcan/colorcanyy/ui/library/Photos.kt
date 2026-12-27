@@ -175,11 +175,8 @@ internal fun PhotoScaffold(
     if (selection != null) when (question) {
         Question.Removal -> RemoveDialog(
             count = selection.size,
-            onConfirm = {
-                question = null
-                viewModel.removeSelected()
-            },
-            onDismiss = { question = null },
+            onRemove = viewModel::removeSelected,
+            onClose = { question = null },
         )
         Question.Album -> AddToAlbumSheet(
             albums = state.albums.filter { it.id != viewModel.album },

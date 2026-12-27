@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -17,27 +19,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.FailureReason
 import com.mertcan.colorcanyy.data.ImportSummary
+import com.mertcan.colorcanyy.ui.QuestionDialog
 import com.mertcan.colorcanyy.ui.text
 import com.mertcan.colorcanyy.ui.theme.Spacing
 
 @Composable
-fun RemoveDialog(count: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(pluralStringResource(R.plurals.remove_question, count, count)) },
-        text = { Text(pluralStringResource(R.plurals.remove_explanation, count)) },
-        confirmButton = {
-            TextButton(onConfirm) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
-        },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
-}
+fun RemoveDialog(count: Int, onRemove: () -> Unit, onClose: () -> Unit) = QuestionDialog(
+    question = pluralStringResource(R.plurals.remove_question, count, count),
+    explanation = pluralStringResource(R.plurals.remove_explanation, count),
+    action = R.string.remove,
+    onConfirm = onRemove,
+    onClose = onClose,
+    actionColor = MaterialTheme.colorScheme.error,
+)
 
 /** Shows [notice] as a dialog when it needs attention and as a snackbar otherwise; [onShown] is called when it is gone, or its screen is. */
 @Composable
@@ -106,7 +107,7 @@ private fun StorageFullDialog(summary: ImportSummary, onClose: () -> Unit) {
 fun MessageDialog(message: String, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
-        text = { Text(message) },
+        text = { Text(message, Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = { TextButton(onClose) { Text(stringResource(R.string.close)) } },
     )
 }
