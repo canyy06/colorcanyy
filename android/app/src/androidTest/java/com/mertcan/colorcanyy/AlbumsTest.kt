@@ -42,8 +42,8 @@ import com.mertcan.colorcanyy.ui.library.LibraryScreen
 import com.mertcan.colorcanyy.ui.library.LibraryViewModel
 import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
 import java.io.File
-import java.util.concurrent.CountDownLatch
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -452,5 +452,32 @@ class AlbumsTest {
         Screen.click("Albümü sil")
         Screen.await("“Tatil” albümü silinsin mi?")
         Screen.await("Fotoğrafları kütüphanende kalır. Bu geri alınamaz.")
+    }
+
+    @Test
+    fun aHurriedSecondTapMakesNoSecondAlbum() {
+        show("one.png")
+        Screen.click("Albums")
+        Screen.click("New album")
+        Screen.await("Album name")
+        name("Trip")
+        Screen.awaitStill()
+        Screen.tapTwice(button("OK"))
+        Screen.await("This album is empty.")
+        assertEquals(listOf("Trip"), engine { editor -> editor.albums().map { it.name } })
+    }
+
+    @Test
+    fun aHurriedSecondTapDeletesAnAlbumOnlyOnce() {
+        show("one.png") { it.createAlbum("Trip") }
+        Screen.click("Albums")
+        Screen.click("Trip")
+        button("More options").click()
+        Screen.click("Delete album")
+        Screen.await("Delete the album “Trip”?")
+        Screen.awaitStill()
+        Screen.tapTwice(button("Delete album"))
+        Screen.await("No albums yet.")
+        assertNull("nothing went wrong", Screen.find("Close"))
     }
 }

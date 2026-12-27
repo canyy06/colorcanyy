@@ -49,6 +49,7 @@ import com.mertcan.colorcanyy.engine.AlbumInfo
 import com.mertcan.colorcanyy.engine.PhotoInfo
 import com.mertcan.colorcanyy.ui.Sheet
 import com.mertcan.colorcanyy.ui.focusRing
+import com.mertcan.colorcanyy.ui.rememberOnce
 import com.mertcan.colorcanyy.ui.theme.Spacing
 
 /** By name in the language of the app, which need not be the phone's. */
@@ -160,15 +161,21 @@ private fun AlbumRow(name: String, count: Int?, onClick: () -> Unit) = Row(
 }
 
 @Composable
-fun DeleteAlbumDialog(name: String, onDelete: () -> Unit, onClose: () -> Unit) = AlertDialog(
-    onDismissRequest = onClose,
-    title = { Text(stringResource(R.string.album_delete_question, name), maxLines = 4, overflow = TextOverflow.Ellipsis) },
-    text = { Text(stringResource(R.string.album_delete_explanation)) },
-    confirmButton = {
-        TextButton({
-            onClose()
-            onDelete()
-        }) { Text(stringResource(R.string.album_delete)) }
-    },
-    dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
-)
+fun DeleteAlbumDialog(name: String, onDelete: () -> Unit, onClose: () -> Unit) {
+    val once = rememberOnce()
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.album_delete_question, name), maxLines = 4, overflow = TextOverflow.Ellipsis) },
+        text = { Text(stringResource(R.string.album_delete_explanation)) },
+        confirmButton = {
+            TextButton({
+                once {
+                    onClose()
+                    onDelete()
+                    true
+                }
+            }) { Text(stringResource(R.string.album_delete)) }
+        },
+        dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
+    )
+}

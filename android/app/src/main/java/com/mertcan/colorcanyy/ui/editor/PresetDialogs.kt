@@ -30,6 +30,7 @@ import com.mertcan.colorcanyy.data.typedName
 import com.mertcan.colorcanyy.engine.PresetInfo
 import com.mertcan.colorcanyy.ui.Sheet
 import com.mertcan.colorcanyy.ui.isCramped
+import com.mertcan.colorcanyy.ui.rememberOnce
 import com.mertcan.colorcanyy.ui.theme.Spacing
 
 /** Asks for the name of a new preset, its group and what goes into it. */
@@ -49,12 +50,20 @@ fun SavePresetSheet(onSave: (name: String, group: String, parts: Set<CopyGroup>)
         return typedName(text)?.let { typed -> groups.entries.firstOrNull { it.value.equals(typed, ignoreCase = true) }?.key ?: typed }
     }
 
+    val once = rememberOnce()
+    fun done() {
+        val typed = typedName(name) ?: return
+        val into = groupTyped() ?: return
+        once {
+            onSave(typed, into, parts)
+            onClose()
+            true
+        }
+    }
+
     val save: @Composable () -> Unit = {
         Button(
-            onClick = {
-                onSave(typedName(name) ?: return@Button, groupTyped() ?: return@Button, parts)
-                onClose()
-            },
+            onClick = ::done,
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.medium, vertical = Spacing.small),
             enabled = typedName(name) != null && groupTyped() != null && parts.isNotEmpty(),
         ) { Text(stringResource(R.string.save)) }
@@ -84,15 +93,21 @@ fun SavePresetSheet(onSave: (name: String, group: String, parts: Set<CopyGroup>)
 }
 
 @Composable
-fun DeletePresetDialog(preset: PresetInfo, onDelete: () -> Unit, onClose: () -> Unit) = AlertDialog(
-    onDismissRequest = onClose,
-    title = { Text(stringResource(R.string.preset_delete_question, preset.name)) },
-    text = { Text(stringResource(R.string.preset_delete_explanation)) },
-    confirmButton = {
-        TextButton({
-            onClose()
-            onDelete()
-        }) { Text(stringResource(R.string.retouch_delete)) }
-    },
-    dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
-)
+fun DeletePresetDialog(preset: PresetInfo, onDelete: () -> Unit, onClose: () -> Unit) {
+    val once = rememberOnce()
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.preset_delete_question, preset.name)) },
+        text = { Text(stringResource(R.string.preset_delete_explanation)) },
+        confirmButton = {
+            TextButton({
+                once {
+                    onClose()
+                    onDelete()
+                    true
+                }
+            }) { Text(stringResource(R.string.retouch_delete)) }
+        },
+        dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
+    )
+}

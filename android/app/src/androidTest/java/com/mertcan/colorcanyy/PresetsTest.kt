@@ -692,4 +692,28 @@ class PresetsTest : EditorOnScreen() {
         Screen.click("Maske")
         Screen.await("Flaş, Radyal gradyan")
     }
+
+    @Test
+    fun aHurriedSecondTapSavesOrDeletesAPresetOnlyOnce() {
+        open(Section.Presets)
+        set("light.exposure", 1.0)
+        addPresets("Create preset")
+        type("My look")
+        Screen.awaitStill()
+        Screen.tapTwice(awaitButton("Save"))
+        Screen.awaitGone("New preset")
+        Screen.await("Preset saved")
+        Screen.awaitGone("Preset saved")
+        assertEquals(listOf("My look"), own().map { it.name })
+
+        assertTrue(tile("My look").act("Preset options"))
+        awaitMenu()
+        awaitButton("Delete preset").click()
+        Screen.await("Delete “My look”?")
+        Screen.awaitStill()
+        Screen.tapTwice(awaitButton("Delete"))
+        Screen.await("Preset deleted")
+        Screen.awaitStill()
+        assertNotNull("nothing went wrong", Screen.find("Preset deleted"))
+    }
 }
