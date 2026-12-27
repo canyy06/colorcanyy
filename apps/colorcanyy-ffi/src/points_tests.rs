@@ -32,7 +32,16 @@ fn framed_raw(dir: &Scratch) -> (Arc<Editor>, u64) {
 
 fn show(editor: &Editor, photo_id: u64, mask_overlay: Option<u32>) -> PixelImage {
     editor
-        .render_preview(PreviewRequest { photo_id, max_width: 400, max_height: 400, draft: false, before: false, mask_overlay, preset: None })
+        .render_preview(PreviewRequest {
+            photo_id,
+            max_width: 400,
+            max_height: 400,
+            draft: false,
+            before: false,
+            mask_overlay,
+            preset: None,
+            stamp: None,
+        })
         .unwrap()
 }
 
