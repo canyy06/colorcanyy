@@ -603,6 +603,7 @@ Sistem yazı tipi, Material 3 ölçeği:
 | labelSmall | 11 / 16sp | Orta | Preset adları, rozetler |
 
 Sistemdeki yazı boyutu %200'e kadar desteklenir: slider satırı uzar, etiket ve değer gerekirse iki satıra iner; metin kesilmez.
+Soru pencerelerinde soru ile açıklama birlikte kayar, düğmeler yan ekranda da hep görünür.
 
 ### 8.4 Boşluklar ve boyutlar
 
