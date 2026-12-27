@@ -20,6 +20,7 @@ crate-type = ["cdylib"]
 bench = []
 
 [dependencies]
+ab_glyph = { workspace = true }
 craft-image-codecs = { workspace = true }
 lightcraft-codecs = { workspace = true }
 lightcraft-engine = { workspace = true }

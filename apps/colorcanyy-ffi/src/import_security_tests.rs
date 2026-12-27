@@ -346,6 +346,7 @@ fn importing_a_photo_again_brings_its_lost_or_shortened_copy_back() {
             before: false,
             mask_overlay: None,
             preset: None,
+            stamp: None,
         })
     };
 

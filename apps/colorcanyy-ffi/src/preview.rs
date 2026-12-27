@@ -1,7 +1,7 @@
 //! Rendering previews and thumbnails, and releasing cached image memory.
 
 use crate::export::size_only;
-use crate::{Editor, EditorError, PresetAmount, catch, check_photo, limits, presets};
+use crate::{DateStamp, Editor, EditorError, PresetAmount, catch, check_photo, limits, presets};
 use lightcraft_engine::catalog::PhotoId;
 use lightcraft_engine::export::output_size;
 use lightcraft_engine::pipeline::{MaskView, Overlay, Rendered};
@@ -27,7 +27,7 @@ impl PixelImage {
 }
 
 /// Request for one rendered preview image.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct PreviewRequest {
     pub photo_id: u64,
     pub max_width: u32,
@@ -43,6 +43,9 @@ pub struct PreviewRequest {
     /// [`Editor::apply_preset`] would put it there. Left out when `before` is set.
     #[uniffi(default = None)]
     pub preset: Option<PresetAmount>,
+    /// A date stamp to show the photo with, where [`Editor::export_photo`] puts it. Left out when `before` is set.
+    #[uniffi(default = None)]
+    pub stamp: Option<DateStamp>,
 }
 
 /// What draws the mask `id` over a render.
@@ -92,6 +95,7 @@ impl Editor {
             if request.max_width == 0 || request.max_height == 0 {
                 return Err(EditorError::InvalidRequest("preview dimensions must be non-zero".into()));
             }
+            request.stamp.as_ref().map_or(Ok(()), DateStamp::check)?;
             let max_w = request.max_width.min(limits::MAX_PREVIEW_EDGE) as usize;
             let max_h = request.max_height.min(limits::MAX_PREVIEW_EDGE) as usize;
             let rendered = self.run_render(|session| {
@@ -113,7 +117,12 @@ impl Editor {
                 let job = job.map(|job| job.with_overlay(overlay(request.mask_overlay)));
                 Ok(job.map(|job| if request.draft { job.draft() } else { job }))
             })?;
-            PixelImage::from_rendered(rendered)
+            let mut image = PixelImage::from_rendered(rendered)?;
+            if let Some(stamp) = request.stamp.as_ref().filter(|_| !request.before) {
+                let frame = (image.width as usize, image.height as usize);
+                stamp.draw_on(&mut image, frame, (0, 0))?;
+            }
+            Ok(image)
         })
     }
 
