@@ -1,7 +1,6 @@
 package com.mertcan.colorcanyy.ui.editor
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -75,6 +74,7 @@ import com.mertcan.colorcanyy.ui.SwitchRow
 import com.mertcan.colorcanyy.ui.export.ExportHost
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
 import com.mertcan.colorcanyy.ui.focusRing
+import com.mertcan.colorcanyy.ui.rememberPicker
 import com.mertcan.colorcanyy.ui.settings.LocalSettings
 import com.mertcan.colorcanyy.ui.text
 import com.mertcan.colorcanyy.ui.theme.Spacing
@@ -113,8 +113,8 @@ fun EditorScreen(
     val language = Locale.forLanguageTag(stringResource(R.string.language_tag))
     SideEffect { viewModel.speak(language) }
     // of any type: Android does not know these files, and shows them as unknown ones
-    val presetPicker = rememberLauncherForActivityResult(OpenMultipleDocuments(), presetsViewModel::import)
-    val pickPresets = { presetPicker.launch(arrayOf("*/*")) }
+    val presetPicker = rememberPicker(OpenMultipleDocuments(), presetsViewModel::import)
+    val pickPresets = { presetPicker(arrayOf("*/*")) }
     /** What was asked for with a preset, by its id. */
     var askedOfPreset by rememberSaveable { mutableStateOf<Pair<String, PresetAction>?>(null) }
     val onPreset = { preset: PresetInfo, action: PresetAction ->

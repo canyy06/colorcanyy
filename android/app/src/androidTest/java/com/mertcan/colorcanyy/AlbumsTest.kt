@@ -1,5 +1,9 @@
 package com.mertcan.colorcanyy
 
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
@@ -479,5 +483,37 @@ class AlbumsTest {
         Screen.tapTwice(button("Delete album"))
         Screen.await("No albums yet.")
         assertNull("nothing went wrong", Screen.find("Close"))
+    }
+
+    @Test
+    fun aHurriedSecondTapAsksForPhotosOnlyOnce() {
+        var asked = 0
+        val filter = IntentFilter().apply {
+            listOf("android.provider.action.PICK_IMAGES", Intent.ACTION_OPEN_DOCUMENT, "androidx.activity.result.contract.action.PICK_IMAGES").forEach(::addAction)
+            addDataType("image/*")
+        }
+        val monitor = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                if (intent.action == null || !filter.hasAction(intent.action)) return null
+                asked++
+                return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
+            }
+        }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.addMonitor(monitor)
+        try {
+            show("one.png")
+            Screen.await("one.png")
+            Screen.awaitStill()
+            Screen.tapTwice(button("Add photos"))
+            Screen.awaitThat("the photo picker") { asked.takeIf { it > 0 } }
+            Screen.awaitStill()
+            assertEquals(1, asked)
+            // and it can be asked for again
+            button("Add photos").click()
+            Screen.awaitThat("the photo picker again") { true.takeIf { asked == 2 } }
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
     }
 }

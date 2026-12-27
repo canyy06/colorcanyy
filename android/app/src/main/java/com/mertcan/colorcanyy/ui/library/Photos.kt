@@ -1,7 +1,6 @@
 package com.mertcan.colorcanyy.ui.library
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
@@ -11,15 +10,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -68,6 +67,7 @@ import com.mertcan.colorcanyy.engine.PhotoInfo
 import com.mertcan.colorcanyy.ui.IconAction
 import com.mertcan.colorcanyy.ui.editor.NameDialog
 import com.mertcan.colorcanyy.ui.focusRing
+import com.mertcan.colorcanyy.ui.rememberPicker
 import com.mertcan.colorcanyy.ui.text
 import com.mertcan.colorcanyy.ui.theme.Spacing
 
@@ -99,8 +99,8 @@ internal fun PhotoScaffold(
     val selection = state.selection
     val snackbars = remember { SnackbarHostState() }
     var question by rememberSaveable { mutableStateOf<Question?>(null) }
-    val picker = rememberLauncherForActivityResult(PickMultipleVisualMedia()) { library.import(it, into = viewModel.takeIf { it !== library }) }
-    val addPhotos = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+    val picker = rememberPicker(PickMultipleVisualMedia()) { library.import(it, into = viewModel.takeIf { it !== library }) }
+    val addPhotos = { picker(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
 
     // also when coming back from a photo, which may have changed there
     LaunchedEffect(viewModel) { viewModel.refresh() }
