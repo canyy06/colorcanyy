@@ -77,11 +77,13 @@ Geçiş kuralları:
 - **Filtre çipleri** (üst çubuğun altında, yatay kayar): Tümü / Favoriler / Son düzenlenenler / Albümler
   (EN "All", "Favorites", "Recently edited", "Albums").
   - Tümü: eklenme tarihine göre, yeniden eskiye.
-  - Favoriler: pick bayraklı fotoğraflar. Favorilerden fotoğraf eklenince Tümü'ne dönülür, yoksa eklenen görünmezdi.
-  - Seçim sürerken çipler pasiftir: seçili bir fotoğraf gözden kaybolmaz. Kütüphane boşken çip yoktur.
-  - Son düzenlenenler ve Albümler köprüyü bekliyor (Faz 7); o zamana kadar görünmezler.
-  - Son düzenlenenler: düzenlenmiş fotoğraflar, son düzenleme zamanına göre (`edited` filtresi + `editDate` sıralaması).
-  - Albümler: albüm kartları ızgarası (kapak, ad, fotoğraf sayısı) ve "Yeni albüm" kartı.
+  - Favoriler: pick bayraklı fotoğraflar. Favorilerden ya da Son düzenlenenler'den fotoğraf eklenince Tümü'ne dönülür, yoksa eklenen görünmezdi.
+  - Seçim sürerken çipler pasiftir: seçili bir fotoğraf gözden kaybolmaz. Kütüphane boşken çip yoktur; ama albüm varsa
+    çipler kalır, çünkü albümler fotoğraflar silinse de durur.
+  - Son düzenlenenler: `editedAt` dolu olan fotoğraflar, yeniden eskiye. Sıfırlanan fotoğrafın zamanı kalmaz, listeden çıkar.
+  - Albümler: albüm kartları ızgarası (en az 144dp genişlik, dikey telefonda 2 sütun). İlk kart "Yeni albüm" (EN "New album"), ötekilerde
+    kapak, en çok iki satır ad ve fotoğraf sayısı. Kapak albümün ilk fotoğrafı, albüm boşsa albüm ikonu. Burada "Seç" ve "Fotoğraf ekle" yoktur.
+    Sıra `java.text.Collator` ile, uygulamanın diline göre (Ç, C'den sonra gelir); aynı adlılarda önce açılan önce gelir.
 - **Izgara:** kare kırpılmış küçük resimler; dikey telefonda 3 sütun, yatayda ve tablette en az 112dp genişlikte uyarlanır, 2dp boşluk.
   Rozetler sol alt köşede ikonla gösterilir, yalnızca renkle değil: kalp (favori), kaydırıcı ikonu (düzenlenmiş). TalkBack dosya adından
   sonra "Favori" ve "Düzenlendi" der.
@@ -100,7 +102,23 @@ Geçiş kuralları:
 - **Çoklu eklemenin sonucu:** dosyalar tek tek içe aktarılır. Bitince tek snackbar sonucu özetler; ayrıntı için "Ayrıntılar" eylemi
   dosya adlarını ve nedenlerini listeleyen bir pencere açar. Metinler Bölüm 10'da. Zaten kütüphanede olan fotoğraf
   (`alreadyInLibrary`) hata sayılmaz, yeniden eklenmez ve sayıda ayrı gösterilir.
-- **Albüm işlemleri:** oluştur (ad sorulur), yeniden adlandır, sil (fotoğraflar kütüphanede kalır, bu onay penceresinde yazar).
+- **Albüm oluşturma:** ad sorulur (1-100 karakter, baştaki ve sondaki boşluk atılır; aynı ad ikinci kez kullanılabilir). Karttan açılan
+  albümün ekranı hemen açılır, çünkü boştur. Seçimden ("Albüme ekle" → "Yeni albüm") açılanda ekran değişmez, snackbar söyler.
+- **Albüme ekle** (EN "Add to album"): alttan açılan listede önce "Yeni albüm", sonra albümler. Albümün içindeyken o albüm listede yoktur.
+  Snackbar: EN "Added to “Trip”" / TR "“Tatil” albümüne eklendi"; hepsi zaten oradaysa EN "Already in “Trip”" / TR "Zaten “Tatil” albümünde".
+- **Albüm ekranı:** üst çubukta geri, albümün adı (tek satır, sığmazsa …), "Seç" ve ⋮ menüsü: Albümü yeniden adlandır / Albümü sil
+  (EN "Rename album" / "Delete album").
+  - "Fotoğraf ekle" galeriyi açar (Mert, 2026-12-27). Seçilenler hem kütüphaneye hem bu albüme girer; zaten kütüphanede olan yalnızca
+    albüme eklenir, düzenlemeleri durur. Snackbar'daki sayı albüme yeni girenleri sayar. Ekleme sürerken ekrandan çıkılırsa ekleme
+    kütüphanede devam eder ve sonucunu orada söyler; bu sürede ⋮ menüsü pasiftir.
+  - Silme onayı: EN "Delete the album “Trip”? Its photos stay in your library. This can't be undone." / TR "“Tatil” albümü silinsin mi?
+    Fotoğrafları kütüphanende kalır. Bu geri alınamaz."
+  - Albüm başka bir yerden silindiyse ekran kapanır, Albümler'e dönülür.
+- **Albümün içinde seçim:** iki çıkarma birbirine karışmasın diye yerleri, yazıları ve davranışları ayrıdır.
+  - "Albümden çıkar" (EN "Remove from album"): ekranın en altında, yazıyla. Sormaz (Mert, 2026-12-27); fotoğraf kütüphanede kalır. Snackbar:
+    EN "3 photos removed from the album" / TR "3 fotoğraf albümden çıkarıldı" ve "Geri al" (EN "Undo").
+  - "Kütüphaneden kaldır" (EN "Remove from library"): yalnızca ⋮ menüsünde, hata renginde. Yukarıdaki onay penceresini açar, geri alınamaz.
+    Albümde çöp kutusu simgesi yoktur.
 
 ## 3. Düzenle ekranı
 
@@ -613,6 +631,7 @@ seçer (`docs/android.md` Bölüm 6). Açmayı engelleyen hatalar pencereyle, ge
 | İçe aktarma: `StorageFull` | "Not enough storage to add photos. Free up some space and try again." | "Fotoğraf eklemek için yeterli yer yok. Biraz yer açıp tekrar dene." | Pencere; kalan dosyalar eklenmez. Önbelleğe kopyalarken yer biterse de aynı |
 | Çoklu ekleme: bir kısmı eklenemedi | "3 photos added, 1 couldn't be added." | "3 fotoğraf eklendi, 1 fotoğraf eklenemedi." | Snackbar, "Ayrıntılar" (dosya adı ve yukarıdaki nedenlerden biri) |
 | Çoklu ekleme: zaten kütüphanede | "3 photos added, 2 were already in your library." | "3 fotoğraf eklendi, 2 fotoğraf zaten kütüphanendeydi." | Snackbar; hepsi zaten varsa "These photos are already in your library." / "Bu fotoğraflar zaten kütüphanende." |
+| Albüme çoklu ekleme: zaten albümde | "3 photos added, 2 were already in this album." | "3 fotoğraf eklendi, 2 fotoğraf zaten bu albümdeydi." | Snackbar; hepsi zaten varsa "These photos are already in this album." / "Bu fotoğraflar zaten bu albümde." Kütüphanede olup albümde olmayan, eklenen sayılır |
 | Çoklu ekleme: üçü birlikte | "3 photos added, 2 were already in your library, 1 couldn't be added." | "3 fotoğraf eklendi, 2 fotoğraf zaten kütüphanendeydi, 1 fotoğraf eklenemedi." | Snackbar, "Ayrıntılar" |
 | Çoklu ekleme: hiçbiri yeni değil, bir kısmı eklenemedi | "No new photos added, 2 were already in your library, 1 couldn't be added." | "Yeni fotoğraf eklenmedi, 2 fotoğraf zaten kütüphanendeydi, 1 fotoğraf eklenemedi." | Snackbar, "Ayrıntılar"; zaten olan yoksa o parça düşer |
 | Ekleme: `spotsAndMasksLeftOut` | "1 photo added. 1 photo had too many retouched spots and masks, so it was added without them. The original file hasn't changed." | "1 fotoğraf eklendi. 1 fotoğrafta çok fazla rötuş ve maske vardı, bu yüzden onlar olmadan eklendi. Orijinal dosya değişmedi." | Snackbar, sonuç cümlesinden sonra. Birden çok fotoğraf eklendiyse "Ayrıntılar" hangileri olduğunu gösterir |

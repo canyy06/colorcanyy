@@ -28,7 +28,7 @@ import com.mertcan.colorcanyy.data.NAME_LENGTH
 import com.mertcan.colorcanyy.data.typedName
 import com.mertcan.colorcanyy.ui.FollowHaptics
 
-/** Asks for another [name], and stays open as long as [onDone] cannot take it. */
+/** Asks for another [name], or for one when that is empty, and stays open as long as [onDone] cannot take it. */
 @Composable
 fun NameDialog(name: String, @StringRes label: Int, onDone: (String) -> Boolean, onClose: () -> Unit) {
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(name, TextRange(0, name.length))) }
@@ -51,7 +51,8 @@ fun NameDialog(name: String, @StringRes label: Int, onDone: (String) -> Boolean,
                 onValueChange = { field = it },
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 supportingText = { Text(stringResource(R.string.name_rule, NAME_LENGTH)) },
-                isError = !isValid,
+                // an empty field is only wrong where there was a name
+                isError = !isValid && (name.isNotEmpty() || field.text.isNotEmpty()),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { done() }),
                 singleLine = true,

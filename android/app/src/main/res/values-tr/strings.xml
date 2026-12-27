@@ -7,13 +7,37 @@
 
     <string name="library_empty">Henüz fotoğraf yok. Galerinden ekle; fotoğrafların bu telefonda kalır.</string>
     <string name="favorites_empty">Henüz favori yok. Fotoğrafları seçip kalbe dokununca burada görünürler.</string>
+    <string name="recent_empty">Düzenlediğin fotoğraflar burada görünecek.</string>
+    <string name="albums_empty">Henüz albüm yok.</string>
+    <string name="album_empty">Bu albüm boş.</string>
     <string name="filter_all">Tümü</string>
     <string name="filter_favorites">Favoriler</string>
+    <string name="filter_recent">Son düzenlenenler</string>
+    <string name="filter_albums">Albümler</string>
     <string name="badge_favorite">Favori</string>
     <string name="badge_edited">Düzenlendi</string>
     <string name="library_add">Fotoğraf ekle</string>
     <string name="library_adding">Fotoğraflar ekleniyor</string>
     <string name="library_open_photo">Aç</string>
+
+    <string name="album_new">Yeni albüm</string>
+    <string name="album_name_label">Albüm adı</string>
+    <plurals name="album_photos">
+        <item quantity="one">%1$d fotoğraf</item>
+        <item quantity="other">%1$d fotoğraf</item>
+    </plurals>
+    <string name="album_add">Albüme ekle</string>
+    <string name="album_added">“%1$s” albümüne eklendi</string>
+    <string name="album_already_there">Zaten “%1$s” albümünde</string>
+    <string name="album_leave">Albümden çıkar</string>
+    <plurals name="album_left">
+        <item quantity="one">%1$d fotoğraf albümden çıkarıldı</item>
+        <item quantity="other">%1$d fotoğraf albümden çıkarıldı</item>
+    </plurals>
+    <string name="album_rename">Albümü yeniden adlandır</string>
+    <string name="album_delete">Albümü sil</string>
+    <string name="album_delete_question">“%1$s” albümü silinsin mi?</string>
+    <string name="album_delete_explanation">Fotoğrafları kütüphanende kalır. Bu geri alınamaz.</string>
 
     <string name="select">Seç</string>
     <string name="select_end">Seçimi iptal et</string>
@@ -25,6 +49,7 @@
     </plurals>
 
     <string name="remove">Kaldır</string>
+    <string name="remove_from_library">Kütüphaneden kaldır</string>
     <plurals name="remove_question">
         <item quantity="one">%1$d fotoğraf ColorCanyy\'den kaldırılsın mı?</item>
         <item quantity="other">%1$d fotoğraf ColorCanyy\'den kaldırılsın mı?</item>
@@ -53,6 +78,14 @@
     </plurals>
     <string name="import_part_separator">", "</string>
     <string name="import_sentence">%1$s.</string>
+    <plurals name="import_already_in_album">
+        <item quantity="one">%1$d fotoğraf zaten bu albümdeydi</item>
+        <item quantity="other">%1$d fotoğraf zaten bu albümdeydi</item>
+    </plurals>
+    <plurals name="import_all_already_in_album">
+        <item quantity="one">Bu fotoğraf zaten bu albümde.</item>
+        <item quantity="other">Bu fotoğraflar zaten bu albümde.</item>
+    </plurals>
     <plurals name="import_all_already_there">
         <item quantity="one">Bu fotoğraf zaten kütüphanende.</item>
         <item quantity="other">Bu fotoğraflar zaten kütüphanende.</item>
