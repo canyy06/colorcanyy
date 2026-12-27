@@ -8,9 +8,13 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.data.ControlSpec
 import com.mertcan.colorcanyy.data.setControl
 import com.mertcan.colorcanyy.data.sliders
+import com.mertcan.colorcanyy.engine.DateStamp
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.engine.PixelImage
+import com.mertcan.colorcanyy.engine.PresetAmount
 import com.mertcan.colorcanyy.engine.PreviewRequest
+import com.mertcan.colorcanyy.engine.StampCorner
+import com.mertcan.colorcanyy.engine.StampFont
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.Locale
@@ -92,6 +96,24 @@ class PreviewBenchmark {
         cases.asReversed().forEach { run(it, 9) }
         times.forEach { (label, all) ->
             Log.i("PreviewBenchmark", "each;%s;%.1f;%.1f;%.1f".format(Locale.ROOT, label, all.sorted()[all.size / 2], all.take(7).sorted()[3], all.drop(7).sorted()[3]))
+        }
+    }
+
+    /** The app's own presets beside one of the engine's, and what a stamp adds to a draft and to a full preview. */
+    @Test
+    fun digitalPresetsAndTheStamp() = withPhoto { editor, id ->
+        fun time(label: String, render: () -> PixelImage) {
+            repeat(3) { render() }
+            Log.i("PreviewBenchmark", "$label: ${summary(List(12) { measureNanoTime { render() } / 1e6 })}")
+        }
+        val stamp = DateStamp("26.12.2026 14:30", StampFont.SEGMENT, 0xFF7A1Au, 0.05, StampCorner.BOTTOM_RIGHT)
+        for (preset in editor.presets().filter { it.group == "Digital" || it.id == "lc.warm-glow" }) {
+            time("${preset.name} thumbnail") { editor.presetThumbnail(id, preset.id, 160u) }
+            time("${preset.name} draft") { editor.renderPreview(PreviewRequest(id, 540u, 1200u, true, preset = PresetAmount(preset.id, 100u))) }
+        }
+        for (draft in listOf(true, false)) {
+            time("no stamp, draft $draft") { editor.renderPreview(PreviewRequest(id, 1080u, 2400u, draft)) }
+            time("stamp, draft $draft") { editor.renderPreview(PreviewRequest(id, 1080u, 2400u, draft, stamp = stamp)) }
         }
     }
 

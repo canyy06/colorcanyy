@@ -29,6 +29,12 @@ list (author, source, license) is in assets/ATTRIBUTION.md.
 Inter (assets/fonts/Inter-*.ttf) — SIL Open Font License 1.1. The licence text is
 assets/fonts/OFL-Inter.txt in the source tree; release packages ship it beside NOTICE as
 OFL-Inter.txt (Windows installers include it in FONT-LICENCES.txt).
+The ColorCanyy app's date stamp fonts (apps/colorcanyy-ffi/fonts/) — SIL Open Font License 1.1, unmodified. The licence
+texts are the OFL-*.txt files beside them.
+  DSEG7 Classic Bold: Copyright (c) 2017, keshikan (http://www.keshikan.net), with Reserved Font Name "DSEG".
+  VT323: Copyright 2011, The VT323 Project Authors (peter.hull@oikoi.com)
+  Press Start 2P: Copyright 2012 The Press Start 2P Project Authors (cody@zone38.net), with Reserved Font Name
+  "Press Start 2P".
 Showcase photographs by Ansel Adams, Dorothea Lange and NASA (docs/images/) — public domain. See assets/ATTRIBUTION.md.
 
 crates/raw/src/spectral_table.rs (lightcraft-raw) holds camera colour matrices derived from the

@@ -33,12 +33,34 @@ fn run(editor: &Editor, photo: u64, command: &str, params: Value) {
 }
 
 fn request(photo_id: u64, [left, top, right, bottom]: [f64; 4], max_width: u32, max_height: u32) -> RegionRequest {
-    RegionRequest { photo_id, left, top, right, bottom, max_width, max_height, before: false, draft: false, mask_overlay: None, preset: None }
+    RegionRequest {
+        photo_id,
+        left,
+        top,
+        right,
+        bottom,
+        max_width,
+        max_height,
+        before: false,
+        draft: false,
+        mask_overlay: None,
+        preset: None,
+        stamp: None,
+    }
 }
 
 fn preview(editor: &Editor, photo_id: u64, max: u32, before: bool) -> PixelImage {
     editor
-        .render_preview(PreviewRequest { photo_id, max_width: max, max_height: max, draft: false, before, mask_overlay: None, preset: None })
+        .render_preview(PreviewRequest {
+            photo_id,
+            max_width: max,
+            max_height: max,
+            draft: false,
+            before,
+            mask_overlay: None,
+            preset: None,
+            stamp: None,
+        })
         .unwrap()
 }
 
