@@ -33,6 +33,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.mertcan.colorcanyy.ui.fadingEdges
 import com.mertcan.colorcanyy.ui.focusRing
 
 /** The tools next to each other, as wide as the screen; with large text they scroll. */
@@ -40,7 +41,8 @@ import com.mertcan.colorcanyy.ui.focusRing
 fun ToolTabs(selected: Tool, onSelect: (Tool) -> Unit, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier) {
         val width = maxWidth / Tool.entries.size
-        Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup()) {
+        val scroll = rememberScrollState()
+        Row(Modifier.fadingEdges(scroll).horizontalScroll(scroll).selectableGroup()) {
             Tool.entries.forEach { ToolTab(it, it == selected, onSelect, Modifier.widthIn(min = width)) }
         }
     }

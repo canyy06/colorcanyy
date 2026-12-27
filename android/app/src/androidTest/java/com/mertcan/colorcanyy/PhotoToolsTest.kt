@@ -296,7 +296,7 @@ class PhotoToolsTest : EditorOnScreen() {
         awaitValue("light.exposure", 1.0)
         Screen.await("Redone")
         // the photo is left and opened again: its history is where it was
-        instrumentation.runOnMainSync { viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits) }
+        instrumentation.runOnMainSync { viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits, emptyStamps()) }
         show()
         awaitButton("Undo")
         awaitButton("Redo").click()
@@ -469,7 +469,7 @@ class PhotoToolsTest : EditorOnScreen() {
         instrumentation.runOnMainSync { viewModel.paste() }
         awaitGrey(true)
         // and it is read when the photo is opened
-        instrumentation.runOnMainSync { viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits) }
+        instrumentation.runOnMainSync { viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits, emptyStamps()) }
         show()
         awaitGrey(true)
         Screen.await("Grey mixer")

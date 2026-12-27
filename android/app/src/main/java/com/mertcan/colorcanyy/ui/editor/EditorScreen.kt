@@ -32,6 +32,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,6 +78,7 @@ import com.mertcan.colorcanyy.ui.focusRing
 import com.mertcan.colorcanyy.ui.settings.LocalSettings
 import com.mertcan.colorcanyy.ui.text
 import com.mertcan.colorcanyy.ui.theme.Spacing
+import java.util.Locale
 import kotlinx.coroutines.delay
 
 /** The photo, as large as fits, and the tools that edit it. */
@@ -107,6 +109,9 @@ fun EditorScreen(
     /** The group of presets that is open; null until there are any. */
     var presetGroup by rememberSaveable { mutableStateOf<String?>(null) }
     var savingPreset by rememberSaveable { mutableStateOf(false) }
+    var typingStamp by rememberSaveable { mutableStateOf(false) }
+    val language = Locale.forLanguageTag(stringResource(R.string.language_tag))
+    SideEffect { viewModel.speak(language) }
     // of any type: Android does not know these files, and shows them as unknown ones
     val presetPicker = rememberLauncherForActivityResult(OpenMultipleDocuments(), presetsViewModel::import)
     val pickPresets = { presetPicker.launch(arrayOf("*/*")) }
@@ -254,6 +259,7 @@ fun EditorScreen(
                     if (section == Section.Crop) CropRatios(state.crop, viewModel, say)
                     if (section.tool == Tool.Detail) DetailHeader(zoom, say)
                     if (section == Section.Retouch) RetouchHeader(state.retouch, viewModel)
+                    if (section == Section.Stamp) StampPanel(state.stamp, viewModel::changeStamp, onType = { typingStamp = true })
                     if (section == Section.MaskShape) MaskShapePanel(state.masks, viewModel)
                     if (section == Section.Color) {
                         Box(Modifier.padding(horizontal = Spacing.medium)) {
@@ -273,6 +279,7 @@ fun EditorScreen(
                     if (section == Section.Presets) presetGroups?.get(presetGroup)?.firstOrNull { it.id == state.preset?.presetId }?.let { PresetButtons(it, onPreset) }
                     if (section == Section.Crop) CropButtons(state.crop, viewModel, say, guides, onGuides = { guides = it })
                     if (section == Section.Retouch) RetouchFooter(marksHidden, onHidden = { marksHidden = it })
+                    if (section == Section.Stamp) StampCorners(state.stamp, viewModel::changeStamp)
                     if (section == Section.MaskShape && state.masks.mask != null) MaskActions(state.masks, viewModel, onName = { naming = state.masks.mask?.id }, onAdd = { op, kind -> viewModel.addMaskPart(op, kind, zoom.seen()) })
                 },
                 said = said,
@@ -322,6 +329,14 @@ fun EditorScreen(
     named?.let { mask ->
         NameDialog(mask.title, R.string.mask_name_label, onDone = { viewModel.renameMask(mask.id, it) }, onClose = { naming = null })
     }
+    if (typingStamp) {
+        // after the phone was turned the photo can still be on its way
+        state.stamp?.stamp?.let { stamp ->
+            StampTextDialog(
+                stamp.own, stamp.style.font, onDone = { typed -> viewModel.changeStamp { it.copy(own = typed, isOwn = true) } }, onClose = { typingStamp = false },
+            )
+        }
+    }
     if (savingPreset) {
         SavePresetSheet(onClose = { savingPreset = false }, onSave = { name, group, parts ->
             // what is held goes into it too
@@ -356,7 +371,7 @@ fun EditorScreen(
         }
     }
 
-    state.photo?.let { ExportHost(it, exportViewModel, open = exporting, snackbars, onClose = { exporting = false }) }
+    state.photo?.let { ExportHost(it, exportViewModel, open = exporting, snackbars, onClose = { exporting = false }, stamp = state.stamp?.drawn) }
     state.error?.let { ErrorDialog(it, onRetry = viewModel::retry, onBack = onBack) }
 }
 

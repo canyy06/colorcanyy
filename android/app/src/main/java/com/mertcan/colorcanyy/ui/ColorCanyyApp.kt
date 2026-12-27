@@ -58,7 +58,7 @@ fun ColorCanyyApp() {
     // named, so that a second tap while the screen is leaving does not close the library too
     val backToLibrary: () -> Unit = { navController.popBackStack(LIBRARY, inclusive = false) }
 
-    val libraryOf = { album: ULong? -> LibraryViewModel(app.editor, app.importer, app.edits, { app.exporter.photosRemoved(it) }, app.copied, album) }
+    val libraryOf = { album: ULong? -> LibraryViewModel(app.editor, app.importer, app.edits, app::photosRemoved, app.copied, album) }
     val openPhoto: (ULong) -> Unit = { id -> navController.navigate("editor/$id") { launchSingleTop = true } }
 
     // the same tool is open again for the next photo
@@ -93,7 +93,7 @@ fun ColorCanyyApp() {
             // the photo is judged on a dark surrounding, whatever the rest of the app looks like
             ColorCanyyTheme(dark = true) {
                 EditorScreen(
-                    viewModel = viewModel { EditorViewModel(id, app.editor, app.thumbnails, app.edits, app.copied) },
+                    viewModel = viewModel { EditorViewModel(id, app.editor, app.thumbnails, app.edits, app.stamps, app.copied) },
                     exportViewModel = viewModel { ExportViewModel(id, app.exporter) },
                     presetsViewModel = viewModel { PresetsViewModel(id, app.editor, app.edits, app.presetPictures, app.presetImporter) },
                     sections = sections,

@@ -21,7 +21,7 @@ Genel kurallar:
 |---|---|
 | Ana gezinme | Alt gezinme çubuğu yok. Uygulama Kütüphane ile açılır, fotoğrafa dokununca Düzenle tam ekran açılır, Ayarlar sağ üstteki simgeden |
 | Varsayılan vurgu rengi | Kehribar (`#F2B441` koyu temada). Diğer vurgu renkleri Ayarlar'dan seçilir |
-| Yazı tipi | Sistem yazı tipi (çoğu telefonda Roboto). APK'ya font gömülmez |
+| Yazı tipi | Arayüz sistem yazı tipini kullanır (çoğu telefonda Roboto), bunun için APK'ya font gömülmez. **İstisna** (Mert ve Enes, 2026-12-26): tarih damgasının üç yazı tipi (DSEG7 Classic Bold, VT323, Press Start 2P; hepsi OFL-1.1) motorun içindedir ve yalnızca fotoğrafın üstüne çizilir, arayüzde kullanılmaz |
 | Araç paneli (dikey) | Sabit yükseklikte panel. Yüksekliği Ayarlar'dan değiştirilebilir: Kompakt / Standart / Geniş |
 
 **Bu belgenin önerdiği kararlar** (gerekçeli; itiraz edilirse değişir):
@@ -41,7 +41,7 @@ Genel kurallar:
 |---|---|---|
 | Kütüphane | `library` | Başlangıç ekranı: fotoğraf ızgarası, Favoriler, Son düzenlenenler, Albümler |
 | Albüm | `library/album/{albumId}` | Bir albümün fotoğrafları |
-| Düzenle | `editor/{photoId}` | Tam ekran düzenleyici, 8 araç sekmesi |
+| Düzenle | `editor/{photoId}` | Tam ekran düzenleyici, 9 araç sekmesi |
 | Dışa aktar | Düzenle içinde alt sayfa (rota değil) | Biçim, boyut, kalite, meta veri; galeriye kaydet ya da paylaş |
 | Ayarlar | `settings` | Görünüş, düzenleme, dışa aktarma varsayılanları, dil, hakkında |
 | Lisanslar | `settings/licenses` | Açık kaynak lisansları listesi |
@@ -142,7 +142,8 @@ Dikey tutuş, yukarıdan aşağıya:
    Hangi ayarda olursa olsun panel en az iki slider satırını gösterecek kadar yüksek tutulur ve fotoğraftan fazla yer almaz:
    sekmelerin üstündeki alanın en çok yarısıdır, yani küçük ekranda Geniş %45'e ulaşmayabilir. Maske aracında maske listesi de
    panelde olduğu için en az yükseklik 200dp yerine 284dp'dir.
-4. **Araç sekmeleri (64dp):** 8 sekme, ikon + etiket. Telefon dar ise yatay kayar ve seçili sekme görünür tutulur.
+4. **Araç sekmeleri (64dp):** 9 sekme, ikon + etiket. Telefon dar ise yatay kayar ve seçili sekme görünür tutulur; devamı olan kenar
+   solar.
    Seçili sekme: vurgu renkli ikon ve etiket, altında kısa bir çizgi; yani renk tek işaret değildir.
 
 Yatay tutuş ve tablet: tuval solda; panel sağda (genişliği yukarıdaki tablodan); sekmeler en sağda dikey bir şerit (navigation rail).
@@ -162,6 +163,7 @@ fazında gelir.
 | Detail / Detay | `details` | Keskinlik \| Gürültü |
 | Masks / Maske | `ink_highlighter` | Maske listesi; Şekil \| Ayarlar |
 | Retouch / Rötuş | `healing` | Leke sil, İyileştir, Klonla, Kırmızı göz |
+| Stamp / Damga | `approval` | Tarih damgası: yazı tipi, metin, renk, boyut, köşe |
 
 Motorda olup bu belgede olmayan kontroller (ör. Vinyet "Açık tonlar") v1'de gösterilmez. Bunları kullanan bir preset yine doğru
 görünür, yalnızca ayrı slider'ı olmaz (Mert, 2026-12-24).
@@ -415,6 +417,32 @@ slider'ları durur; bunlar hem hassas ayar hem de erişilebilir yoldur. En altta
 - Yardım satırı (modlar arasındaki fark): EN "Remove: blends the area away. Heal: matches texture and tone. Clone: copies the source
   exactly." / TR "Leke sil: alanı çevresiyle kaynaştırır. İyileştir: doku ve tonu eşler. Klonla: kaynağı olduğu gibi kopyalar."
 
+### 4.9 Damga
+
+Eski kameralardaki tarih damgası. Köprü sözleşmesi `docs/android.md` 6.11 A'da; damgayı motor çizer, ne yazacağını ve nasıl görüneceğini
+uygulama saklar. İstek Mert'in (2026-12-27).
+
+- **Anahtar:** EN "Date stamp" / TR "Tarih damgası", varsayılan kapalı. Kapalıyken panelde yalnızca anahtar ve bir satır açıklama var.
+- **Yazı tipi:** Dijital saat (`SEGMENT`, varsayılan), Terminal, Piksel.
+- **Metin:** çekim tarihinden hazır biçimler, çipin üstünde tarihin kendisi yazar: 26.12.2026 (varsayılan), 26 12 2026, 26.12.2026 14:31;
+  Terminal ve Piksel'de ayrıca 26/12/2026 ve 26 ARALIK 2026. Metin değil biçim saklanır: ay adı uygulamanın o anki dilindedir. Dijital
+  saate geçince harfli biçimin yerine 26.12.2026 çizilir, öteki yazı tipine dönünce seçim geri gelir.
+- **Kendi yazım:** pencerede yazılır, en çok 40 karakter. Kutuya yalnızca yazı tipinin çizebildiği karakterler girer: Dijital saatte rakam,
+  boşluk, nokta, iki nokta ve tire; ötekilerde iki yazı tipinin ortak harfleri (Türkçe harflerin hepsi, emoji değil). Harfli bir yazı
+  varken Dijital saat seçilirse yazı silinmez: damga çizilmez ve panelde nedeni yazar.
+- **Çekim tarihi yoksa** uygulama tarih uydurmaz: EN "This photo doesn't say when it was taken." / TR "Bu fotoğrafta çekim tarihi yok."
+  Altındaki "Bugünün tarihi" düğmesi o günü ve saati bu fotoğrafın damga tarihi yapar; biçimler onunla çalışır.
+- **Renk:** `#FF8A2A` (varsayılan), `#FFD23F`, `#FF4D3D`, `#7CFF6B`, `#6CC8FF`, `#FFFFFF`, adlarıyla; "Kendi rengim" Ton, Doygunluk ve
+  Parlaklık slider'larını açar.
+- **Boyut:** rakam yüksekliği, fotoğrafın kısa kenarının yüzdesi: 1–15, varsayılan 4. **Köşe:** dört köşe, varsayılan sağ alt.
+- **Neyin saklandığı** (karar, Mert, 2026-12-27): damgası açılan her fotoğraf kendi yazısını ve görünümünü saklar, sonradan başka fotoğrafta
+  seçilen görünüm onu değiştirmez. Son seçilen yazı tipi, biçim, renk, boyut ve köşe, damgası ilk kez açılan fotoğrafta hazır gelir;
+  "Kendi yazım" taşınmaz. Fotoğraf uygulamadan silinince kaydı da silinir.
+- **Düzenleme sayılmaz:** geçmişte adımı yoktur, Geri al ve "Tümünü sıfırla" ona dokunmaz, "Ayarları kopyala" onu taşımaz ve kütüphanedeki
+  küçük resimde görünmez.
+- Önizlemede, yakınlaştırınca, galeriye kaydedilen ve paylaşılan dosyada aynıdır. Önce/sonra'nın "önce"sinde ve fotoğrafın tamamını gösteren
+  Kırp sekmesinde çizilmez; köşe, kırpılmış fotoğrafın köşesidir.
+
 ## 5. Dışa aktarma sayfası
 
 Düzenle'deki "Dışa aktar" düğmesiyle açılan modal alt sayfa. Değerler her açılışta Ayarlar'daki varsayılanlardan başlar.
@@ -428,6 +456,8 @@ Düzenle'deki "Dışa aktar" düğmesiyle açılan modal alt sayfa. Değerler he
 | Kamera bilgisini kaldır | Anahtar; marka, model, lens ve çekim ayarları (`MetadataPolicy::AllExceptCamera`) | Kapalı |
 | Hiç meta veri ekleme | Anahtar (`MetadataPolicy::None`); açıksa üstteki iki anahtar işaretli ve pasif görünür | Kapalı |
 
+- **Tarih damgası** açıksa başlığın altında bir satır yazar: EN "The date stamp is on: “26.12.2026” will be written on the photo." /
+  TR "Tarih damgası açık: fotoğrafın üstüne “26.12.2026” yazılacak." Meta veri seçenekleri damgayı etkilemez.
 - **Bellek sınırı:** sayfa her açıldığında arka planda `maxExportLongEdge` çağrılır (`docs/android.md` 6.2). `null` ise her boyut
   sığar. Bir değer dönerse ondan büyük boyutlar pasif olur ve altlarında neden yazar: EN "Too large for this phone's memory" /
   TR "Bu telefonun belleği için çok büyük". Tam boyut sığmıyorsa sığan en büyük boyut seçili gelir; hazır boyutların hiçbiri
@@ -503,7 +533,7 @@ Düzenle'deki "Dışa aktar" düğmesiyle açılan modal alt sayfa. Değerler he
 - Lisans metni ekranında sürüm, lisans adı, varsa özel not ve kaynak kod bağlantısı, altında lisansın kendi metni vardır. Lisans metinleri
   ve özel notlar her dilde İngilizce kalır. Ekran okuyucu metni paragraf paragraf okur.
 - Crate'in birden çok lisansı varsa uygulamanın kullandığı yazar ("MIT OR Apache-2.0" yerine "Apache-2.0").
-- JNA'nın içindeki `libffi` ve motora gömülü Inter kendi satırlarıyla görünür.
+- JNA'nın içindeki `libffi`, motora gömülü Inter ve damganın üç yazı tipi kendi satırlarıyla görünür.
 
 ## 8. Görsel dil
 
@@ -655,6 +685,7 @@ seçer (`docs/android.md` Bölüm 6). Açmayı engelleyen hatalar pencereyle, ge
 | Preset içe aktarma: `StorageFull` | "Not enough storage to import presets. Free up some space and try again." | "Preset içe aktarmak için yeterli yer yok. Biraz yer açıp tekrar dene." | Pencere |
 | Preset içe aktarma: dosyaya ulaşılamıyor | "The file couldn't be opened." | "Dosya açılamadı." | Snackbar |
 | Preset uygulanırken `Corrupt` | "This preset is damaged and can't be used." | "Bu preset bozuk, kullanılamıyor." | Snackbar; fotoğraf değişmez |
+| Damga: Dijital saat yazıyı yazamıyor | "Digital clock can't write this text. Change the text or choose another font." | "Dijital saat bu yazıyı yazamaz. Yazıyı değiştir ya da başka bir yazı tipi seç." | Panelde satır içi, "Yazıyı değiştir" |
 | Gökyüzü / konu bulunamadı | "No sky found in this photo." / "No subject found in this photo." | "Bu fotoğrafta gökyüzü bulunamadı." / "Bu fotoğrafta konu bulunamadı." | Snackbar |
 | Dışarıdan desteklenmeyen içerik | "ColorCanyy can only open photos." | "ColorCanyy yalnızca fotoğraf açabilir." | Kütüphane'de snackbar |
 | Kaynak dosyaya artık ulaşılamıyor | "The photo couldn't be copied from the gallery." | "Fotoğraf galeriden kopyalanamadı." | Snackbar |
