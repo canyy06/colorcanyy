@@ -258,6 +258,7 @@ class SettingsTest {
             instrumentation.runOnMainSync { app.settings.update { Settings(ThemeChoice.Light, haptics = false) } }
             scenario = ActivityScenario.launch(MainActivity::class.java)
             Screen.await("settings-test.png").click()
+            Screen.await(text(R.string.tool_light)).click()
             val slider = Screen.await(text(R.string.control_exposure))
             scenario!!.onActivity {
                 val background = (it.window.decorView.background as ColorDrawable).color

@@ -20,6 +20,7 @@ import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.EditorInterface
 import com.mertcan.colorcanyy.ui.editor.EditorScreen
 import com.mertcan.colorcanyy.ui.editor.EditorViewModel
+import com.mertcan.colorcanyy.ui.editor.Section
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
 import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
 import java.io.File
@@ -80,8 +81,9 @@ class EditorMenuTest {
     private fun open(id: ULong) {
         viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits, copied)
         val exports = ExportViewModel(id, Exporter(CoroutineScope(Dispatchers.Default), host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) })
+        val presets = presetsOf(id, host, edits)
         if (scenario == null) scenario = ActivityScenario.launch(MainActivity::class.java)
-        scenario!!.onActivity { it.setContent { ColorCanyyTheme { EditorScreen(viewModel, exports, emptyList(), onSections = {}, onBack = {}) } } }
+        scenario!!.onActivity { it.setContent { ColorCanyyTheme { EditorScreen(viewModel, exports, presets, listOf(Section.Light), onSections = {}, onBack = {}) } } }
         Screen.awaitThat("the photo") { true.takeIf { viewModel.state.value.controls.isNotEmpty() } }
     }
 

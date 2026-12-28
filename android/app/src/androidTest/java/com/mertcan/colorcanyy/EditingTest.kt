@@ -12,6 +12,7 @@ import com.mertcan.colorcanyy.data.CropRect
 import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.PhotoImporter
+import com.mertcan.colorcanyy.data.PickedFiles
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.isBlackAndWhite
@@ -579,7 +580,7 @@ class EditingTest {
         val crop = Crop(CropRect(0.0, 0.0, 0.5, 1.0))
         engine.setCrop(id, crop, CropEdit.Frame)
         val before = engine.history(id)
-        val library = onUi { LibraryViewModel(host, PhotoImporter(instrumentation.targetContext.contentResolver, File(dir, "cache"), host), edits) }
+        val library = onUi { LibraryViewModel(host, PhotoImporter(PickedFiles(instrumentation.targetContext.contentResolver, File(dir, "cache")), host), edits) }
         whileUncropped(id, crop) {
             onUi {
                 library.toggle(other)
@@ -600,7 +601,7 @@ class EditingTest {
         onUi { viewModel.set(EXPOSURE, 1.0) }
         leave(viewModel)
         val library = onUi {
-            LibraryViewModel(host, PhotoImporter(instrumentation.targetContext.contentResolver, File(dir, "cache"), host), edits).also { it.refresh() }
+            LibraryViewModel(host, PhotoImporter(PickedFiles(instrumentation.targetContext.contentResolver, File(dir, "cache")), host), edits).also { it.refresh() }
         }
         Thread.sleep(300)
         go.countDown()

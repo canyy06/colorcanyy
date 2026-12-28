@@ -6,7 +6,7 @@ import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.FailureReason
 import com.mertcan.colorcanyy.data.ImportSummary
 
-/** One sentence for what became of the picked photos. */
+/** What became of the picked photos: one sentence, and another when some of them came without a part of their edits. */
 fun ImportSummary.sentence(resources: Resources): String {
     fun count(id: Int, n: Int) = resources.getQuantityString(id, n, n)
 
@@ -16,8 +16,15 @@ fun ImportSummary.sentence(resources: Resources): String {
         if (alreadyThere > 0) count(R.plurals.import_already_there, alreadyThere) else null,
         if (failures.isNotEmpty()) count(R.plurals.import_failed, failures.size) else null,
     )
-    return resources.getString(R.string.import_sentence, parts.joinToString(resources.getString(R.string.import_part_separator)))
+    return listOfNotNull(
+        resources.getString(R.string.import_sentence, parts.joinToString(resources.getString(R.string.import_part_separator))),
+        if (withoutMarks.isNotEmpty()) count(R.plurals.import_without_marks, withoutMarks.size) else null,
+    ).joinToString(" ")
 }
+
+/** Each photo that is to be named, and what is to be told about it. With only one added there is no question which it was. */
+fun ImportSummary.details(resources: Resources) = failures.map { it.fileName to resources.getString(it.reason.message) } +
+    if (added > 1 || failures.isNotEmpty()) withoutMarks.map { it to resources.getString(R.string.import_without_marks_detail) } else emptyList()
 
 /** Nothing is wrong with the photo: adding it again may work. */
 val FailureReason.passes get() = this == FailureReason.SourceUnavailable || this == FailureReason.Other

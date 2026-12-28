@@ -3,10 +3,12 @@ package com.mertcan.colorcanyy
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.LocaleManager
+import android.app.UiAutomation
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -14,6 +16,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertTrue
 
 /** Which language Android has this app speak, a setting since Android 13. */
 object Language {
@@ -104,10 +107,39 @@ object Screen {
     /** Android 9 can lose track of the active window when a dialog closes: then the app's topmost one. */
     private fun root() = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow ?: topWindow()?.root
 
-    private fun topWindow(): AccessibilityWindowInfo? {
+    private fun topWindow() = window(AccessibilityWindowInfo.TYPE_APPLICATION)
+
+    private fun window(type: Int): AccessibilityWindowInfo? {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         automation.serviceInfo = automation.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
-        return automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+        return automation.windows.firstOrNull { it.type == type }
+    }
+
+    /** Holds the phone on its side for [block], with the keyboard on the screen even where a real one is connected, as on an emulator. */
+    fun turned(block: () -> Unit) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes() }
+        shell("settings put secure show_ime_with_hard_keyboard 1")
+        automation.setRotation(UiAutomation.ROTATION_FREEZE_90)
+        try {
+            block()
+        } finally {
+            automation.setRotation(UiAutomation.ROTATION_UNFREEZE)
+            shell("settings delete secure show_ime_with_hard_keyboard")
+        }
+    }
+
+    /** Goes to the first field to type in; its line of text must be above the keyboard then. */
+    fun assertSeenWhileTyped() {
+        // not by a tap: only its edge may have been scrolled to
+        awaitThat("a field to type in") { nodes().firstOrNull { it.editable && it.perform(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK) } }
+        // the first time an emulator needs long for it
+        awaitThat("the keyboard", 20_000) { window(AccessibilityWindowInfo.TYPE_INPUT_METHOD) }
+        awaitStill()
+        val keyboard = Rect().also { checkNotNull(window(AccessibilityWindowInfo.TYPE_INPUT_METHOD)).getBoundsInScreen(it) }
+        val line = 24 * InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+        val field = nodes().firstOrNull { it.editable }?.bounds
+        assertTrue("$field is not above the keyboard at $keyboard", field != null && field.height() >= line && field.bottom <= keyboard.top)
     }
 
     /** A finger on the screen; the touches go the way real ones do. */
@@ -191,6 +223,9 @@ object Screen {
 
     fun tap(x: Int, y: Int) = Finger(x.toFloat(), y.toFloat()).lift()
 
+    /** A row, by a page. */
+    fun scrollOn() = nodes().any { it.perform(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT) }.also { awaitStill() }
+
     /** A row, to its beginning. */
     fun scrollBack() = nodes().any { it.perform(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT) }
 
@@ -232,9 +267,12 @@ object Screen {
 
     fun <T : Any> awaitThat(what: String, timeout: Long = 8000, look: () -> T?): T {
         val end = SystemClock.uptimeMillis() + timeout
+        var again = end - timeout / 2
         while (true) {
             look()?.let { return it }
             check(SystemClock.uptimeMillis() < end) { "waited for $what, the screen has ${nodes().flatMap { it.texts }}" }
+            // Android can go on showing a menu that is closed
+            if (SystemClock.uptimeMillis() > again) lookAgain().also { again = end }
             SystemClock.sleep(50)
         }
     }

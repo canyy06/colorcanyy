@@ -24,6 +24,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.PhotoImporter
+import com.mertcan.colorcanyy.data.PickedFiles
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.data.copySettings
 import com.mertcan.colorcanyy.data.history
@@ -74,7 +75,7 @@ class LibraryScreenTest {
     private val ids = mutableMapOf<String, ULong>()
 
     private fun newViewModel() =
-        LibraryViewModel(host, PhotoImporter(context.contentResolver, File(dir, "cache"), host), EditQueue(CoroutineScope(SupervisorJob())), copied)
+        LibraryViewModel(host, PhotoImporter(PickedFiles(context.contentResolver, File(dir, "cache")), host), EditQueue(CoroutineScope(SupervisorJob())), copied)
 
     /** With the photos one.png, two.png, …; [prepare] changes them before the library is read. */
     private fun show(wrap: (EditorInterface) -> EditorInterface = { it }, photos: List<String> = listOf("one.png"), language: String = "en", prepare: (EditorInterface) -> Unit = {}) {
@@ -276,6 +277,35 @@ class LibraryScreenTest {
         button("Add to favorites").click()
         Screen.await(context.getString(EditorException.StorageFull("full").text))
         assertNull(Screen.find("Added to favorites"))
+    }
+
+    /** With a disk that takes nothing more the engine says something else than on the second time. */
+    @Test
+    fun aRemovalThatDoesNotReachTheDiskIsTold() {
+        show()
+        select("one.png")
+        File(dir, "library/catalog.log").apply { assertTrue(delete()) }.mkdirs()
+        button("Remove").click()
+        Screen.await("Remove 1 photo from ColorCanyy?")
+        button("Remove").click()
+        Screen.await("The photo was removed, but that couldn't be saved. It may be back when you open ColorCanyy again.")
+        Screen.awaitGone("one.png")
+    }
+
+    /** The engine takes the photo out of the list also when that does not get to the disk: then it can come back. */
+    @Test
+    fun aRemovalThatIsNotSavedIsTold() {
+        show({
+            object : EditorInterface by it {
+                override fun deletePhotos(photoIds: List<ULong>) = it.deletePhotos(photoIds).also { throw EditorException.NotSaved("full") }
+            }
+        })
+        select("one.png")
+        button("Remove").click()
+        Screen.await("Remove 1 photo from ColorCanyy?")
+        button("Remove").click()
+        Screen.await("The photo was removed, but that couldn't be saved. It may be back when you open ColorCanyy again.")
+        Screen.awaitGone("one.png")
     }
 
     @Test

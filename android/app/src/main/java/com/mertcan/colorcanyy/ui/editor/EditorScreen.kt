@@ -1,6 +1,8 @@
 package com.mertcan.colorcanyy.ui.editor
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,7 +66,9 @@ import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.CROP_ANGLE
 import com.mertcan.colorcanyy.data.CropEdit
 import com.mertcan.colorcanyy.data.CropRect
+import com.mertcan.colorcanyy.data.inGroups
 import com.mertcan.colorcanyy.engine.EditorException
+import com.mertcan.colorcanyy.engine.PresetInfo
 import com.mertcan.colorcanyy.ui.IconAction
 import com.mertcan.colorcanyy.ui.SwitchRow
 import com.mertcan.colorcanyy.ui.export.ExportHost
@@ -81,12 +85,15 @@ import kotlinx.coroutines.delay
 fun EditorScreen(
     viewModel: EditorViewModel,
     exportViewModel: ExportViewModel,
+    presetsViewModel: PresetsViewModel,
     /** In the order they were last used, see [open]. */
     sections: List<Section>,
     onSections: (List<Section>) -> Unit,
     onBack: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val presets by presetsViewModel.state.collectAsStateWithLifecycle()
+    val presetGroups = remember(presets.all) { presets.all?.inGroups() }
     val exports by exportViewModel.exports.collectAsStateWithLifecycle()
     LaunchedEffect(exports.isBusy) { if (!exports.isBusy) viewModel.completeDetail() }
     val snackbars = remember { SnackbarHostState() }
@@ -97,6 +104,21 @@ fun EditorScreen(
     var naming by rememberSaveable { mutableStateOf<Long?>(null) }
     /** The band or region that is open in a section with a choice of them. */
     var chosen by rememberSaveable { mutableStateOf(mapOf<Section, Int>()) }
+    /** The group of presets that is open; null until there are any. */
+    var presetGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    var savingPreset by rememberSaveable { mutableStateOf(false) }
+    // of any type: Android does not know these files, and shows them as unknown ones
+    val presetPicker = rememberLauncherForActivityResult(OpenMultipleDocuments(), presetsViewModel::import)
+    val pickPresets = { presetPicker.launch(arrayOf("*/*")) }
+    /** What was asked for with a preset, by its id. */
+    var askedOfPreset by rememberSaveable { mutableStateOf<Pair<String, PresetAction>?>(null) }
+    val onPreset = { preset: PresetInfo, action: PresetAction ->
+        when (action) {
+            PresetAction.AddFavorite, PresetAction.RemoveFavorite -> presetsViewModel.setFavorite(preset.id, action == PresetAction.AddFavorite)
+            PresetAction.Rename, PresetAction.Delete -> askedOfPreset = preset.id to action
+        }
+    }
+    LaunchedEffect(presets.added) { presets.added?.let { presetGroup = it.group } }
     var guides by rememberSaveable { mutableStateOf(Guides.Thirds) }
     /** The next touch on the photo says what is grey. */
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -144,6 +166,8 @@ fun EditorScreen(
         }
     }
 
+    PresetNoticeHost(presets.notice, snackbars, presetsViewModel::noticeShown)
+
     state.done?.let { done ->
         val message = stringResource(done.text)
         LaunchedEffect(done) {
@@ -179,7 +203,13 @@ fun EditorScreen(
         // also behind the system's buttons, next to the panel
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) { padding ->
-        val section = sections.lastOrNull() ?: Section.Light
+        val section = sections.lastOrNull() ?: Section.Presets
+        // the photo first: there is nothing to show the presets on without it
+        LaunchedEffect(presetsViewModel, section == Section.Presets && state.opened) { if (section == Section.Presets && state.opened) presetsViewModel.refresh() }
+        // chosen once: a preset that is applied or made a favorite later opens no other group
+        LaunchedEffect(presetGroups, state.version == null) {
+            if (presetGroups != null && state.version != null && presetGroup !in presetGroups) presetGroup = presetGroups.opensWith(state.preset?.presetId)
+        }
         LaunchedEffect(viewModel, section == Section.Crop) { viewModel.openCrop(section == Section.Crop) }
         // again once the frame is there: until then the photo can be zoomed
         LaunchedEffect(section == Section.Crop, state.crop?.image == null) { if (section == Section.Crop) zoom.reset() }
@@ -213,6 +243,14 @@ fun EditorScreen(
                 },
                 hasSections = section.tool != Tool.Mask || state.masks.mask != null,
                 above = {
+                    if (section == Section.Presets) {
+                        PresetStrip(
+                            presetGroups, presetGroup, state.preset?.presetId, state.version, presetsViewModel.photoId, presetsViewModel.pictures,
+                            presets.added, presetsViewModel::addedShown,
+                            onCreate = { savingPreset = true }, onImport = pickPresets.takeUnless { presets.importing },
+                            onOpen = { presetGroup = it }, onApply = viewModel::applyPreset, onAction = onPreset,
+                        )
+                    }
                     if (section == Section.Crop) CropRatios(state.crop, viewModel, say)
                     if (section.tool == Tool.Detail) DetailHeader(zoom, say)
                     if (section == Section.Retouch) RetouchHeader(state.retouch, viewModel)
@@ -231,6 +269,8 @@ fun EditorScreen(
                     }
                 },
                 below = {
+                    // beside it in the strip, so that it is clear which one they are about
+                    if (section == Section.Presets) presetGroups?.get(presetGroup)?.firstOrNull { it.id == state.preset?.presetId }?.let { PresetButtons(it, onPreset) }
                     if (section == Section.Crop) CropButtons(state.crop, viewModel, say, guides, onGuides = { guides = it })
                     if (section == Section.Retouch) RetouchFooter(marksHidden, onHidden = { marksHidden = it })
                     if (section == Section.MaskShape && state.masks.mask != null) MaskActions(state.masks, viewModel, onName = { naming = state.masks.mask?.id }, onAdd = { op, kind -> viewModel.addMaskPart(op, kind, zoom.seen()) })
@@ -247,7 +287,7 @@ fun EditorScreen(
                         // a color wheel and room to scroll beside it at least
                         val width = min(size.width, (maxWidth / 2).coerceAtLeast(160.dp))
                         Row {
-                            Photo(state, snackbars, viewModel, guides, zoom, onPick, tools, Modifier.weight(1f).fillMaxHeight())
+                            Photo(state, snackbars, viewModel, guides, zoom, onPick, tools, presets.importing, Modifier.weight(1f).fillMaxHeight())
                             panel(Modifier.width(width).fillMaxHeight())
                         }
                     }
@@ -257,11 +297,16 @@ fun EditorScreen(
                 val screen = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
                 Column {
                     BoxWithConstraints(Modifier.weight(1f)) {
-                        // two sliders under the section buttons at least; the Mask tool has its list and a heading there too
-                        val least = if (section.tool == Tool.Mask) 284.dp else 200.dp
+                        // two sliders under the section buttons at least; the Mask tool has its list and a heading there too, and the
+                        // presets have one slider under two rows
+                        val least = when (section.tool) {
+                            Tool.Mask -> 284.dp
+                            Tool.Presets -> 240.dp
+                            else -> 200.dp
+                        }
                         val height = (screen * size.heightShare).coerceAtLeast(least).coerceAtMost(maxHeight / 2)
                         Column {
-                            Photo(state, snackbars, viewModel, guides, zoom, onPick, tools, Modifier.weight(1f).fillMaxWidth())
+                            Photo(state, snackbars, viewModel, guides, zoom, onPick, tools, presets.importing, Modifier.weight(1f).fillMaxWidth())
                             panel(Modifier.height(height).fillMaxWidth())
                         }
                     }
@@ -275,11 +320,40 @@ fun EditorScreen(
     // the number of a mask that is gone can be another one's later
     LaunchedEffect(naming, named == null) { if (named == null) naming = null }
     named?.let { mask ->
-        MaskNameDialog(mask.name ?: stringResource(R.string.mask_name, mask.id), onDone = { viewModel.renameMask(mask.id, it) }, onClose = { naming = null })
+        NameDialog(mask.title, R.string.mask_name_label, onDone = { viewModel.renameMask(mask.id, it) }, onClose = { naming = null })
+    }
+    if (savingPreset) {
+        SavePresetSheet(onClose = { savingPreset = false }, onSave = { name, group, parts ->
+            // what is held goes into it too
+            viewModel.endDrag()
+            presetsViewModel.create(name, group, parts)
+        })
+    }
+    askedOfPreset?.let { (id, action) ->
+        val close = { askedOfPreset = null }
+        val preset = presets.all?.firstOrNull { it.id == id }
+        when {
+            // Android can give the question back before the list is read; the id of one that is gone can be another one's later
+            preset == null -> if (presets.all != null) LaunchedEffect(Unit) { close() }
+            action == PresetAction.Rename -> NameDialog(preset.name, R.string.preset_name_label, onClose = close, onDone = { name ->
+                presetsViewModel.rename(id, name)
+                true
+            })
+            else -> DeletePresetDialog(preset, onClose = close, onDelete = {
+                viewModel.endDrag()
+                presetsViewModel.delete(id)
+                viewModel.readPreset()
+            })
+        }
     }
     typing?.let { id ->
         val control = state.controls[id]
-        if (control != null) NumberDialog(control, onDone = { viewModel.set(id, it) }, onClose = { typing = null })
+        if (control != null) {
+            NumberDialog(control, onDone = { viewModel.set(id, it) }, onClose = { typing = null })
+        } else if (state.controls.isNotEmpty()) {
+            // its slider is gone, as when a preset turned out to be damaged; another one can bring it back
+            LaunchedEffect(Unit) { typing = null }
+        }
     }
 
     state.photo?.let { ExportHost(it, exportViewModel, open = exporting, snackbars, onClose = { exporting = false }) }
@@ -332,6 +406,8 @@ private fun Photo(
     onPick: ((x: Double, y: Double) -> Unit)?,
     /** What a tool has on the photo: it takes the touches too. */
     tools: (@Composable (Modifier) -> Unit)?,
+    /** Presets are being read from files: that goes on whatever is open. */
+    importing: Boolean,
     modifier: Modifier,
 ) {
     val part = zoom.takeIf { it.isClose }?.run { area?.part(now) }
@@ -369,10 +445,11 @@ private fun Photo(
             if (tools != null && !state.comparing) tools(Modifier.fillMaxSize())
         }
         if (state.loading && !state.opened) Loading(isRaw = state.photo?.isRaw == true)
-        if ((state.loading && state.opened) || (state.comparing && before == null) || state.detailing) Refreshing(Modifier.align(Alignment.TopCenter))
+        if ((state.loading && state.opened) || (state.comparing && before == null) || state.detailing || state.applying) Refreshing(Modifier.align(Alignment.TopCenter))
         // below each other where there is no room for both
         FlowRow(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
             if (before != null) PhotoNote(stringResource(R.string.before), announced = true)
+            if (importing) PhotoNote(stringResource(R.string.presets_importing), announced = true)
             Spacer(Modifier.weight(1f))
             if (detail?.reduced == true && !hasFrame) PhotoNote(stringResource(R.string.detail_reduced), announced = true)
         }

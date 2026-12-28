@@ -22,7 +22,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.FailureReason
-import com.mertcan.colorcanyy.data.ImportFailure
 import com.mertcan.colorcanyy.data.ImportSummary
 import com.mertcan.colorcanyy.ui.text
 import com.mertcan.colorcanyy.ui.theme.Spacing
@@ -49,6 +48,7 @@ fun NoticeHost(notice: Notice?, snackbars: SnackbarHostState, onShown: (Notice) 
         LaunchedEffect(Unit) { details = false }
         return
     }
+    val resources = LocalResources.current
     val summary = (notice as? Notice.Imported)?.summary
     val onlyFailure = summary?.failures?.singleOrNull()?.reason?.takeIf { summary.added + summary.alreadyThere == 0 }
     val close = {
@@ -56,19 +56,23 @@ fun NoticeHost(notice: Notice?, snackbars: SnackbarHostState, onShown: (Notice) 
         onShown(notice)
     }
     when {
-        summary != null && details -> DetailsDialog(summary.failures, close)
+        summary != null && details -> {
+            val title = if (summary.withoutMarks.isEmpty()) R.string.import_details_title else R.string.import_details
+            DetailsDialog(stringResource(title), summary.details(resources), close)
+        }
         summary != null && summary.failures.any { it.reason == FailureReason.StorageFull } -> StorageFullDialog(summary, close)
         onlyFailure != null && !onlyFailure.passes -> MessageDialog(stringResource(onlyFailure.message), close)
         else -> {
-            val resources = LocalResources.current
             LaunchedEffect(notice) {
                 try {
                     val result = when (notice) {
                         is Notice.Failed -> snackbars.showSnackbar(resources.getString(notice.error.text))
+                        is Notice.RemovalNotSaved ->
+                            snackbars.showSnackbar(resources.getQuantityString(R.plurals.remove_not_saved, notice.count), duration = SnackbarDuration.Long)
                         is Notice.Done -> snackbars.showSnackbar(resources.getString(notice.text))
                         is Notice.Imported -> snackbars.showSnackbar(
                             message = if (onlyFailure != null) resources.getString(onlyFailure.message) else notice.summary.sentence(resources),
-                            actionLabel = if (onlyFailure != null || notice.summary.failures.isEmpty()) null else resources.getString(R.string.import_details),
+                            actionLabel = if (onlyFailure != null || notice.summary.details(resources).isEmpty()) null else resources.getString(R.string.import_details),
                             duration = SnackbarDuration.Long,
                         )
                     }
@@ -91,7 +95,7 @@ private fun StorageFullDialog(summary: ImportSummary, onClose: () -> Unit) {
 }
 
 @Composable
-private fun MessageDialog(message: String, onClose: () -> Unit) {
+fun MessageDialog(message: String, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         text = { Text(message) },
@@ -99,17 +103,18 @@ private fun MessageDialog(message: String, onClose: () -> Unit) {
     )
 }
 
+/** What became of each: its name, and why. */
 @Composable
-private fun DetailsDialog(failures: List<ImportFailure>, onClose: () -> Unit) {
+fun DetailsDialog(title: String, items: List<Pair<String, String>>, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.import_details_title)) },
+        title = { Text(title) },
         text = {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
-                items(failures) { failure ->
+                items(items) { (name, why) ->
                     Column {
-                        Text(failure.fileName, color = MaterialTheme.colorScheme.onSurface)
-                        Text(stringResource(failure.reason.message), style = MaterialTheme.typography.bodyMedium)
+                        Text(name, color = MaterialTheme.colorScheme.onSurface)
+                        Text(why, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

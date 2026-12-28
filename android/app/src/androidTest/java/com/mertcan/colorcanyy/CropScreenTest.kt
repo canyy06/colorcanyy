@@ -122,8 +122,9 @@ class CropScreenTest {
     private fun show(again: Boolean = false) {
         if (!again) viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits)
         val exports = ExportViewModel(id, Exporter(scope, host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) })
+        val presets = presetsOf(id, host, edits)
         scenario!!.onActivity {
-            it.setContent { ColorCanyyTheme { EditorScreen(viewModel, exports, sections, onSections = { sections = it }, onBack = {}) } }
+            it.setContent { ColorCanyyTheme { EditorScreen(viewModel, exports, presets, sections, onSections = { sections = it }, onBack = {}) } }
         }
     }
 

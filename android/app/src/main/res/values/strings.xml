@@ -35,6 +35,10 @@
         <item quantity="one">Its edits are deleted too, and this can\'t be undone. The original in your gallery is not touched.</item>
         <item quantity="other">Their edits are deleted too, and this can\'t be undone. The originals in your gallery are not touched.</item>
     </plurals>
+    <plurals name="remove_not_saved">
+        <item quantity="one">The photo was removed, but that couldn\'t be saved. It may be back when you open ColorCanyy again.</item>
+        <item quantity="other">The photos were removed, but that couldn\'t be saved. They may be back when you open ColorCanyy again.</item>
+    </plurals>
 
     <!-- The result of adding photos is one sentence made of these parts, in this order:
          "3 photos added, 2 were already in your library, 1 couldn't be added." -->
@@ -57,6 +61,11 @@
         <item quantity="one">This photo is already in your library.</item>
         <item quantity="other">These photos are already in your library.</item>
     </plurals>
+    <plurals name="import_without_marks">
+        <item quantity="one">%1$d photo had too many retouched spots and masks, so it was added without them. The original file hasn\'t changed.</item>
+        <item quantity="other">%1$d photos had too many retouched spots and masks, so they were added without them. The original files haven\'t changed.</item>
+    </plurals>
+    <string name="import_without_marks_detail">Added without its retouched spots and masks, because there were too many. The original file hasn\'t changed.</string>
     <string name="import_details">Details</string>
     <string name="import_details_title">Photos that couldn\'t be added</string>
 
@@ -322,6 +331,7 @@
     <string name="section_shape">Shape</string>
     <string name="masks_empty">No masks yet. Add one to adjust part of the photo.</string>
     <string name="mask_name">Mask %1$d</string>
+    <string name="mask_flash">Flash</string>
     <string name="mask_add">Add mask</string>
     <string name="mask_added">Mask added</string>
     <string name="mask_part_added">Shape added</string>
@@ -332,7 +342,7 @@
     <string name="mask_rename">Rename mask</string>
     <string name="mask_renamed">Mask renamed</string>
     <string name="mask_name_label">Name of the mask</string>
-    <string name="mask_name_rule">1 to %1$d characters</string>
+    <string name="name_rule">1 to %1$d characters</string>
     <string name="mask_delete">Delete mask</string>
     <string name="mask_deleted">Mask deleted</string>
     <string name="mask_brush">Brush</string>
@@ -362,4 +372,113 @@
     </plurals>
     <string name="mask_turn_left">Turn left</string>
     <string name="mask_turn_right">Turn right</string>
+
+    <string name="tool_presets">Presets</string>
+    <string name="presets_mine">My presets</string>
+    <string name="presets_digital">Digital</string>
+    <string name="presets_film">Film</string>
+    <string name="presets_food">Food</string>
+    <string name="presets_landscape">Landscape</string>
+    <string name="presets_portrait">Portrait</string>
+    <string name="presets_seasons">Seasons</string>
+    <string name="presets_style">Style</string>
+    <string name="presets_urban">Urban</string>
+    <string name="presets_vintage">Vintage</string>
+    <string name="presets_imported">Imported</string>
+    <string name="presets_none">Save your current settings as a preset to reuse them.</string>
+    <string name="presets_no_favorites">Long-press a preset to add it to favorites.</string>
+    <string name="preset_applied">Preset applied</string>
+    <string name="preset_damaged">This preset is damaged and can\'t be used.</string>
+    <string name="preset_options">Preset options</string>
+    <string name="presets_add">Add presets</string>
+    <string name="preset_create">Create preset</string>
+    <string name="preset_create_title">New preset</string>
+    <string name="preset_name_label">Name of the preset</string>
+    <string name="preset_group_label">Group</string>
+    <string name="preset_include">What goes into it</string>
+    <string name="save">Save</string>
+    <string name="preset_created">Preset saved</string>
+    <string name="preset_rename">Rename preset</string>
+    <string name="preset_renamed">Preset renamed</string>
+    <string name="preset_delete">Delete preset</string>
+    <string name="preset_delete_question">Delete “%1$s”?</string>
+    <string name="preset_delete_explanation">Photos that have it keep their look.</string>
+    <string name="preset_deleted">Preset deleted</string>
+    <string name="presets_importing">Importing presets</string>
+    <string name="preset_import">Import presets</string>
+    <plurals name="preset_import_added">
+        <item quantity="one">%1$d preset imported</item>
+        <item quantity="other">%1$d presets imported</item>
+    </plurals>
+    <string name="preset_import_none">No presets imported</string>
+    <plurals name="preset_import_already_there">
+        <item quantity="one">%1$d was already in your list</item>
+        <item quantity="other">%1$d were already in your list</item>
+    </plurals>
+    <plurals name="preset_import_failed">
+        <item quantity="one">%1$d file couldn\'t be imported</item>
+        <item quantity="other">%1$d files couldn\'t be imported</item>
+    </plurals>
+    <plurals name="preset_import_all_already_there">
+        <item quantity="one">This preset is already in your list.</item>
+        <item quantity="other">These presets are already in your list.</item>
+    </plurals>
+    <plurals name="preset_import_incomplete">
+        <item quantity="one">%1$d of them needs something ColorCanyy doesn\'t have. The rest of it works.</item>
+        <item quantity="other">%1$d of them need something ColorCanyy doesn\'t have. The rest of each works.</item>
+    </plurals>
+    <string name="preset_incomplete">Needs something ColorCanyy doesn\'t have. The rest of it works.</string>
+    <string name="preset_import_details_title">About the import</string>
+    <string name="preset_error_unsupported">This file can\'t be used as a preset. Choose a preset file that ends in .lcpreset or .xmp.</string>
+    <string name="preset_error_too_large">This file is too large for a preset.</string>
+    <string name="preset_error_corrupt">This preset file is damaged or can\'t be read.</string>
+    <string name="preset_error_storage_full">Not enough storage to import presets. Free up some space and try again.</string>
+    <string name="preset_error_source_unavailable">The file couldn\'t be opened.</string>
+    <string name="history_preset">%1$s, %2$d%%</string>
+    <string name="preset_warm_glow">Warm Glow</string>
+    <string name="preset_cool_morning">Cool Morning</string>
+    <string name="preset_teal_orange">Teal &amp; Orange</string>
+    <string name="preset_vivid_pop">Vivid Pop</string>
+    <string name="preset_soft_pastel">Soft Pastel</string>
+    <string name="preset_faded_matte">Faded Matte</string>
+    <string name="preset_warm_film">Warm Film</string>
+    <string name="preset_muted_film">Muted Film</string>
+    <string name="preset_bw_high_contrast">High Contrast B&amp;W</string>
+    <string name="preset_bw_soft">Soft B&amp;W</string>
+    <string name="preset_bw_selenium">Selenium Tone</string>
+    <string name="preset_crisp_landscape">Crisp Landscape</string>
+    <string name="preset_golden_hour">Golden Hour</string>
+    <string name="preset_blue_hour">Blue Hour Boost</string>
+    <string name="preset_soft_skin">Soft Skin</string>
+    <string name="preset_bright_airy">Bright &amp; Airy</string>
+    <string name="preset_moody">Moody</string>
+    <string name="preset_cinematic">Cinematic</string>
+    <string name="preset_moody_portrait">Moody Portrait</string>
+    <string name="preset_golden_glow">Golden Glow</string>
+    <string name="preset_clean_studio">Clean Studio</string>
+    <string name="preset_crisp_vista">Crisp Vista</string>
+    <string name="preset_deep_sky">Deep Sky</string>
+    <string name="preset_lush_greens">Lush Greens</string>
+    <string name="preset_desert_warmth">Desert Warmth</string>
+    <string name="preset_misty_morning">Misty Morning</string>
+    <string name="preset_gritty_street">Gritty Street</string>
+    <string name="preset_neon_night">Neon Night</string>
+    <string name="preset_concrete_cool">Concrete Cool</string>
+    <string name="preset_faded_urban">Faded Urban</string>
+    <string name="preset_fresh_bright">Fresh &amp; Bright</string>
+    <string name="preset_warm_table">Warm Table</string>
+    <string name="preset_dark_moody_food">Dark &amp; Moody</string>
+    <string name="preset_autumn_gold">Autumn Gold</string>
+    <string name="preset_winter_blue">Winter Blue</string>
+    <string name="preset_spring_fresh">Spring Fresh</string>
+    <string name="preset_summer_haze">Summer Haze</string>
+    <string name="preset_instant_70s">Instant ’70s</string>
+    <string name="preset_cross_process">Cross Process</string>
+    <string name="preset_bleach_bypass">Bleach Bypass</string>
+    <string name="preset_bw_sepia">Sepia Tone</string>
+    <string name="preset_party_flash">Party Flash</string>
+    <string name="preset_night_flash">Night Flash</string>
+    <string name="preset_pocket_digital">Pocket Digital</string>
+    <string name="preset_cold_sensor">Cold Sensor</string>
+    <string name="preset_low_light">Low Light</string>
 </resources>

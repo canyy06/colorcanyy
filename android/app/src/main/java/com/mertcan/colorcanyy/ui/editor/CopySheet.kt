@@ -48,15 +48,38 @@ enum class CopyGroup(val id: String, @StringRes val label: Int) {
     Crop("crop", R.string.tool_crop),
     Masks("masks", R.string.tool_masks),
     Retouch("spots", R.string.tool_retouch),
-    RedEye("redEye", R.string.retouch_eye),
+    RedEye("redEye", R.string.retouch_eye);
+
+    companion object {
+        /** Chosen from the start: the others fit another photo only when that looks the same. */
+        val Usual = entries.toSet() - setOf(Crop, Masks, Retouch, RedEye)
+    }
 }
 
-/** These fit another photo only when that looks the same: they are not chosen from the start. */
-private val PlaceOnPhoto = setOf(CopyGroup.Crop, CopyGroup.Masks, CopyGroup.Retouch, CopyGroup.RedEye)
+/** A box to check for each. */
+@Composable
+fun CopyGroups(chosen: Set<CopyGroup>, onChange: (Set<CopyGroup>) -> Unit) {
+    CopyGroup.entries.forEach { group ->
+        val checked = group in chosen
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .focusRing()
+                .toggleable(checked, role = Role.Checkbox) { onChange(if (it) chosen + group else chosen - group) }
+                .padding(horizontal = Spacing.medium),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked, onCheckedChange = null)
+            Text(stringResource(group.label), style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
 
 @Composable
 fun CopySheet(onCopy: (Set<CopyGroup>) -> Unit, onClose: () -> Unit) {
-    var chosen by rememberSaveable { mutableStateOf(CopyGroup.entries.toSet() - PlaceOnPhoto) }
+    var chosen by rememberSaveable { mutableStateOf(CopyGroup.Usual) }
     Sheet(onClose) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Text(
@@ -64,22 +87,7 @@ fun CopySheet(onCopy: (Set<CopyGroup>) -> Unit, onClose: () -> Unit) {
                 Modifier.padding(horizontal = Spacing.medium, vertical = Spacing.small).semantics { heading() },
                 style = MaterialTheme.typography.titleMedium,
             )
-            CopyGroup.entries.forEach { group ->
-                val checked = group in chosen
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .focusRing()
-                        .toggleable(checked, role = Role.Checkbox) { chosen = if (it) chosen + group else chosen - group }
-                        .padding(horizontal = Spacing.medium),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked, onCheckedChange = null)
-                    Text(stringResource(group.label), style = MaterialTheme.typography.bodyLarge)
-                }
-            }
+            CopyGroups(chosen, onChange = { chosen = it })
         }
         Button(
             onClick = {

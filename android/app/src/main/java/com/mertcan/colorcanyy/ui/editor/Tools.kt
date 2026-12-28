@@ -11,6 +11,7 @@ import com.mertcan.colorcanyy.data.CROP_ANGLE
 import com.mertcan.colorcanyy.data.EYE_DARKEN
 import com.mertcan.colorcanyy.data.EYE_PUPIL
 import com.mertcan.colorcanyy.data.MASK_FEATHER
+import com.mertcan.colorcanyy.data.PRESET_AMOUNT
 import com.mertcan.colorcanyy.data.SPOT_FEATHER
 import com.mertcan.colorcanyy.data.SPOT_OPACITY
 import com.mertcan.colorcanyy.data.SPOT_SIZE
@@ -43,6 +44,7 @@ private fun region(@StringRes name: Int, id: String) = SliderGroup(
  * white photo the [greys] take the place of the choices.
  */
 enum class Section(@StringRes val label: Int, vararg val groups: SliderGroup, val choices: List<SliderGroup> = emptyList(), val greys: SliderGroup? = null) {
+    Presets(R.string.tool_presets, SliderGroup(null, SliderEntry(PRESET_AMOUNT, R.string.control_amount))),
     Crop(R.string.tool_crop, SliderGroup(null, SliderEntry(CROP_ANGLE, R.string.control_straighten))),
     Light(
         R.string.section_adjust,
@@ -223,6 +225,7 @@ enum class Section(@StringRes val label: Int, vararg val groups: SliderGroup, va
 
 /** The tabs under the photo. Only the ones that work are here. */
 enum class Tool(@StringRes val label: Int, @DrawableRes val icon: Int, vararg val sections: Section) {
+    Presets(R.string.tool_presets, R.drawable.ic_photo_filter, Section.Presets),
     Crop(R.string.tool_crop, R.drawable.ic_crop, Section.Crop),
     Light(R.string.tool_light, R.drawable.ic_light_mode, Section.Light, Section.Curve),
     Color(R.string.tool_color, R.drawable.ic_palette, Section.Color, Section.Mixer, Section.Grading),

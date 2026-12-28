@@ -9,7 +9,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.FailureReason
+import com.mertcan.colorcanyy.data.ImportSummary
 import com.mertcan.colorcanyy.data.PhotoImporter
+import com.mertcan.colorcanyy.data.PickedFiles
 import com.mertcan.colorcanyy.data.safeFileName
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.engine.EditorException
@@ -26,6 +28,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -50,7 +53,7 @@ class PhotoImporterTest {
     }
 
     private fun importer(write: (File) -> OutputStream = ::FileOutputStream, wrap: (EditorInterface) -> EditorInterface = { it }) =
-        PhotoImporter(context.contentResolver, cache, EditorHost { wrap(Editor.open(dir.path, (4L shl 30).toULong())) }, write = write)
+        PhotoImporter(PickedFiles(context.contentResolver, cache, write = write), EditorHost { wrap(Editor.open(dir.path, (4L shl 30).toULong())) })
 
     private fun photo(name: String, color: Int): Uri {
         val file = File(dir, name)
@@ -68,14 +71,14 @@ class PhotoImporterTest {
     fun aPhotoWhoseAppFailsToCloseItIsStillAdded() = runBlocking {
         val host = EditorHost { Editor.open(dir.path, (4L shl 30).toULong()) }
         for ((color, error) in listOf(Color.RED to IOException("close"), Color.BLUE to IllegalStateException("close"))) {
-            val importer = PhotoImporter(context.contentResolver, cache, host, read = { uri ->
+            val importer = PhotoImporter(PickedFiles(context.contentResolver, cache, read = { uri ->
                 object : FilterInputStream(context.contentResolver.openInputStream(uri)) {
                     override fun close() {
                         super.close()
                         throw error
                     }
                 }
-            })
+            }), host)
             assertEquals(1, importer.import(listOf(photo("$color.png", color))) {}.added)
         }
         assertNothingCached()
@@ -105,6 +108,23 @@ class PhotoImporterTest {
             summary.failures.map { it.fileName to it.reason },
         )
         assertNothingCached()
+    }
+
+    /** Each is drawn on its own: with a thousand of them the photo would never be shown. */
+    @Test
+    fun aRawWithTooManySpotsIsReported() = runBlocking {
+        fun raw(name: String, spots: Int): Uri {
+            val spot = """<rdf:li><rdf:Description crs:SpotType="heal"><crs:Masks><rdf:Seq><rdf:li crs:What="Mask/Ellipse" crs:X="0.5" crs:Y="0.5" crs:SizeX="0.01"/></rdf:Seq></crs:Masks></rdf:Description></rdf:li>"""
+            val xmp = """<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><crs:RetouchAreas><rdf:Seq>${spot.repeat(spots)}</rdf:Seq></crs:RetouchAreas></rdf:Description></rdf:RDF></x:xmpmeta>"""
+            return Uri.fromFile(File(dir, name).apply { writeBytes(dng(64, 48, xmp = xmp)) })
+        }
+        val uris = listOf(raw("some.dng", 3), raw("many.dng", 1000), photo("red.png", Color.RED))
+        val before = File(dir, "many.dng").readBytes()
+        val importer = importer()
+        assertEquals(ImportSummary(added = 3, alreadyThere = 0, failures = emptyList(), withoutMarks = listOf("many.dng")), importer.import(uris) {})
+        assertArrayEquals("the message says so", before, File(dir, "many.dng").readBytes())
+        // it is there now, and that is all there is to say
+        assertEquals(ImportSummary(added = 0, alreadyThere = 3, failures = emptyList()), importer.import(uris) {})
     }
 
     /** The disk fills up while the second photo is copied: the third is not even tried. */

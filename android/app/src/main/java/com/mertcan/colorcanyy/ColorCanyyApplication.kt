@@ -9,6 +9,9 @@ import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.Exporter
 import com.mertcan.colorcanyy.data.Gallery
 import com.mertcan.colorcanyy.data.PhotoImporter
+import com.mertcan.colorcanyy.data.PickedFiles
+import com.mertcan.colorcanyy.data.PresetImporter
+import com.mertcan.colorcanyy.data.PresetPictures
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.ui.settings.SettingsStore
@@ -42,13 +45,16 @@ class ColorCanyyApplication : Application() {
     /** The engine has settings to paste. */
     val copied = MutableStateFlow(false)
 
-    val importer by lazy { PhotoImporter(contentResolver, importCache, editor) }
+    private val picked by lazy { PickedFiles(contentResolver, importCache) }
+    val importer by lazy { PhotoImporter(picked, editor) }
+    val presetImporter by lazy { PresetImporter(picked, editor, scope) }
 
     val exporter by lazy {
         Exporter(scope, editor, edits, gallery, exportCache, shareCache) { FileProvider.getUriForFile(this, "$packageName.share", it) }
     }
 
     val thumbnails = Thumbnails(editor, edits)
+    val presetPictures = PresetPictures(editor, edits)
 
     val settings by lazy { SettingsStore(getSharedPreferences("settings", MODE_PRIVATE)) }
 
@@ -56,6 +62,7 @@ class ColorCanyyApplication : Application() {
         super.onTrimMemory(level)
         if (level < ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return
         thumbnails.clear()
+        presetPictures.clear()
         scope.launch { editor.trimMemory() }
     }
 }

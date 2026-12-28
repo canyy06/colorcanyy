@@ -13,12 +13,14 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
@@ -157,6 +159,18 @@ private fun DrawScope.outline(lines: List<Line>) {
     edge(lines, Color.White, outside = 0f, inside = width)
 }
 
+/** The longest side of a shape, in pixels, that every phone draws. */
+private const val LARGEST_SHAPE = 4096f
+
+/** Android 9 leaves out what is larger than that, as the thickest brush is on a photo that is close: it is drawn smaller, and enlarged. */
+private fun DrawScope.stroke(path: Path, radius: Float, blend: BlendMode) {
+    val times = ((path.getBounds().maxDimension + 2 * radius) / LARGEST_SHAPE).coerceAtLeast(1f)
+    val smaller = if (times == 1f) path else Path().apply { addPath(path); transform(Matrix().apply { scale(1 / times, 1 / times) }) }
+    scale(times, pivot = Offset.Zero) {
+        drawPath(smaller, Color.Black, style = Stroke(2 * radius / times, cap = StrokeCap.Round, join = StrokeJoin.Round), blendMode = blend)
+    }
+}
+
 /** What the lines cover when they are thicker by [outside], without what they cover when they are thinner by [inside]. */
 private fun DrawScope.edge(lines: List<Line>, color: Color, outside: Float, inside: Float) {
     val all = Rect(0f, 0f, size.width, size.height)
@@ -167,7 +181,7 @@ private fun DrawScope.edge(lines: List<Line>, color: Color, outside: Float, insi
             radius <= 0 -> Unit
             // a line without a length is not drawn everywhere
             line.path == null -> drawCircle(Color.Black, radius, line.dab, blendMode = blend)
-            else -> drawPath(line.path, Color.Black, style = Stroke(2 * radius, cap = StrokeCap.Round, join = StrokeJoin.Round), blendMode = blend)
+            else -> stroke(line.path, radius, blend)
         }
     }
     drawIntoCanvas { canvas ->

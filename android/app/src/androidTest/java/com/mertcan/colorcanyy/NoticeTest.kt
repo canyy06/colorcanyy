@@ -17,6 +17,7 @@ import com.mertcan.colorcanyy.ui.library.NoticeHost
 import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -84,6 +85,20 @@ class NoticeTest {
     fun aPassingFailureOfOnePhotoIsNoDialog() {
         scenario.onActivity { notice = Notice.Imported(ImportSummary(0, 0, listOf(ImportFailure("a.jpg", FailureReason.SourceUnavailable)))) }
         waitFor("the message") { snackbars.currentSnackbarData?.visuals?.message == "The photo couldn't be copied from the gallery." }
+    }
+
+    /** One of several came without its retouched spots and masks: the list says which. */
+    @Test
+    fun aPhotoWithoutItsMarksIsNamed() {
+        scenario.onActivity { notice = Notice.Imported(ImportSummary(2, 0, emptyList(), listOf("b.dng"))) }
+        waitFor("the message") { snackbars.currentSnackbarData?.visuals?.message?.startsWith("2 photos added. 1 photo had too many") == true }
+        scenario.onActivity { snackbars.currentSnackbarData?.performAction() }
+        Screen.await("b.dng")
+        Screen.await("Added without its retouched spots and masks, because there were too many. The original file hasn't changed.")
+        assertNull("nothing failed", Screen.find("Photos that couldn't be added"))
+        // of a single photo everything is in the message
+        scenario.onActivity { notice = Notice.Imported(ImportSummary(1, 0, emptyList(), listOf("b.dng"))) }
+        Screen.awaitGone("b.dng")
     }
 
     private fun waitFor(what: String, condition: () -> Boolean) {
