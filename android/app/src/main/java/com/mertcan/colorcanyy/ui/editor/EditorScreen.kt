@@ -335,7 +335,10 @@ fun EditorScreen(
         // after the phone was turned the photo can still be on its way
         state.stamp?.stamp?.let { stamp ->
             StampTextDialog(
-                stamp.own, stamp.style.font, onDone = { typed -> viewModel.changeStamp { it.copy(own = typed, isOwn = true) } }, onClose = { typingStamp = false },
+                stamp.own,
+                stamp.style.font,
+                onDone = { typed, font -> viewModel.changeStamp { it.copy(own = typed, isOwn = true, style = it.style.copy(font = font)) } },
+                onClose = { typingStamp = false },
             )
         }
     }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +43,10 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -189,16 +193,21 @@ private fun Chip(row: ScrollState, name: String, selected: Boolean, onSelect: ()
     }
 }
 
-/** Asks for what the stamp is to say. What the [font] cannot write does not get into the field. */
+/**
+ * Asks for what the stamp is to say. Letters get into the field for the clock too, which cannot write them, or it would seem broken.
+ * They are only taken in the other font that is offered then, so [onDone] has the font as well.
+ */
 @Composable
-fun StampTextDialog(text: String, font: StampFont, onDone: (String) -> Unit, onClose: () -> Unit) {
-    val start = text.takeIf { it.isWritable(font) }.orEmpty()
-    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
+fun StampTextDialog(text: String, chosenFont: StampFont, onDone: (String, StampFont) -> Unit, onClose: () -> Unit) {
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(text, TextRange(0, text.length))) }
+    var font by rememberSaveable { mutableStateOf(chosenFont) }
     val focus = remember { FocusRequester() }
+    val isBeyondFont = field.text.isNotBlank() && !field.text.isWritable(font)
     fun done() {
         // what is typed now: the last key can have come after this was drawn
-        val typed = field.text.trim().ifEmpty { return }
-        onDone(typed)
+        val typed = field.text.trim()
+        if (!typed.isWritable(font)) return
+        onDone(typed, font)
         onClose()
     }
 
@@ -207,22 +216,37 @@ fun StampTextDialog(text: String, font: StampFont, onDone: (String) -> Unit, onC
         onDismissRequest = onClose,
         text = {
             FollowHaptics()
-            OutlinedTextField(
-                value = field,
-                onValueChange = { typed ->
-                    val kept = typed.text.writable(font)
-                    val end = (typed.selection.end + kept.length - typed.text.length).coerceIn(0, kept.length)
-                    field = if (kept == typed.text) typed else TextFieldValue(kept, TextRange(end))
-                },
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                label = { Text(stringResource(R.string.stamp_own_text)) },
-                supportingText = { Text(stringResource(if (font == StampFont.SEGMENT) R.string.stamp_rule_segment else R.string.stamp_rule, STAMP_LENGTH)) },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { done() }),
-                singleLine = true,
-            )
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                val warning = stringResource(R.string.stamp_clock_no_letters)
+                OutlinedTextField(
+                    value = field,
+                    onValueChange = { typed ->
+                        // Terminal has all that the clock has
+                        val kept = typed.text.writable(StampFont.TERMINAL)
+                        val end = (typed.selection.end + kept.length - typed.text.length).coerceIn(0, kept.length)
+                        field = if (kept == typed.text) typed else TextFieldValue(kept, TextRange(end))
+                    },
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { if (isBeyondFont) error(warning) },
+                    label = { Text(stringResource(R.string.stamp_own_text)) },
+                    supportingText = { Text(stringResource(if (font == StampFont.SEGMENT) R.string.stamp_rule_segment else R.string.stamp_rule, STAMP_LENGTH)) },
+                    isError = isBeyondFont,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { done() }),
+                    singleLine = true,
+                )
+                if (isBeyondFont) {
+                    Text(
+                        warning,
+                        // under the line of the field above it
+                        Modifier.padding(start = Spacing.medium, top = Spacing.small).semantics { liveRegion = LiveRegionMode.Polite },
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    TextButton({ font = StampFont.TERMINAL }, Modifier.padding(start = 4.dp)) { Text(stringResource(R.string.stamp_use_terminal)) }
+                }
+            }
         },
-        confirmButton = { TextButton(::done, enabled = field.text.isNotBlank()) { Text(stringResource(R.string.ok)) } },
+        confirmButton = { TextButton(::done, enabled = field.text.isNotBlank() && !isBeyondFont) { Text(stringResource(R.string.ok)) } },
         dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
     )
 }

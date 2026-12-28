@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.media.ExifInterface
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import androidx.test.filters.SdkSuppress
 import com.mertcan.colorcanyy.data.STAMP_HUE
@@ -165,12 +166,11 @@ class StampScreenTest : EditorOnScreen() {
     }
 
     @Test
-    fun aTextOfOnesOwnIsOnlyWhatTheFontCanWrite() {
+    fun aTextOfOnesOwnIsDrawnWhereTheFontCanWriteIt() {
         openDated()
         turnOn()
         press("Your own text")
-        field().type("Yaz 26-12")
-        Screen.awaitThat("only the digits") { field().texts.firstOrNull { it.trim() == "26-12" } }
+        field().type("26-12")
         Screen.click("OK")
         awaitText("26-12")
 
@@ -189,6 +189,73 @@ class StampScreenTest : EditorOnScreen() {
         press("26.12.2026")
         awaitText("26.12.2026")
         press("Your own text")
+        awaitText("Çeşme")
+    }
+
+    /** The letters get into the field, or it would seem broken; what is wrong with them is said right there. */
+    @Test
+    fun theClockSaysThatItHasNoLettersAndTerminalWritesThem() {
+        val text = "Şile, Iğdır, İzmir, Göçük, Üçtepe"
+        val warning = "Digital clock can’t write letters"
+        fun awaitOk(enabled: Boolean) = Screen.awaitThat("OK, enabled: $enabled") { true.takeIf { Screen.find("OK")?.control()?.enabled == enabled } }
+        fun awaitTyped() = Screen.awaitThat("what was typed, without the emoji") { true.takeIf { text in field().texts } }
+        openDated()
+        turnOn()
+        press("Your own text")
+        field().type("26-12")
+        awaitOk(true)
+        assertNull(Screen.find(warning))
+
+        field().type("$text🌞")
+        awaitTyped()
+        Screen.await(warning)
+        awaitOk(false)
+        // the keyboard's button is no way around it
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        Screen.awaitStill()
+        Screen.await(warning)
+
+        Screen.click("Write with Terminal")
+        Screen.awaitGone(warning)
+        awaitTyped()
+        awaitOk(true)
+        // not before OK
+        Screen.click("Cancel")
+        Screen.awaitGone("Cancel")
+        assertEquals("26.12.2026", drawn()?.text)
+        assertEquals(StampFont.SEGMENT, stamps.of(id).style.font)
+
+        press("Your own text")
+        field().type(text)
+        Screen.click("Write with Terminal")
+        awaitOk(true)
+        Screen.click("OK")
+        awaitText(text)
+        assertEquals(StampFont.TERMINAL, drawn()?.font)
+        Screen.awaitThat("it on the photo") { true.takeIf { viewModel.state.value.run { !loading && image?.has(orange) == true } } }
+
+        // the same way out for a text that was there before the clock
+        press("Digital clock")
+        awaitStamp(null)
+        press("Change text")
+        awaitTyped()
+        Screen.await(warning)
+        awaitOk(false)
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = 33) // before that a test cannot set the app's language
+    fun theClocksWarningIsInTurkishToo() {
+        Language.set("tr")
+        openDated()
+        Screen.click("Tarih damgası")
+        awaitStamp(StampCorner.BOTTOM_RIGHT)
+        press("Kendi yazım")
+        field().type("Çeşme")
+        Screen.await("Dijital saat harf yazamaz")
+        Screen.click("Terminal ile yaz")
+        Screen.awaitGone("Dijital saat harf yazamaz")
+        Screen.awaitThat("the button") { Screen.find("Tamam")?.control()?.takeIf { it.enabled } }.click()
         awaitText("Çeşme")
     }
 

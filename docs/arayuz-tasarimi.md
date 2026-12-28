@@ -427,9 +427,11 @@ uygulama saklar. İstek Mert'in (2026-12-27).
 - **Metin:** çekim tarihinden hazır biçimler, çipin üstünde tarihin kendisi yazar: 26.12.2026 (varsayılan), 26 12 2026, 26.12.2026 14:31;
   Terminal ve Piksel'de ayrıca 26/12/2026 ve 26 ARALIK 2026. Metin değil biçim saklanır: ay adı uygulamanın o anki dilindedir. Dijital
   saate geçince harfli biçimin yerine 26.12.2026 çizilir, öteki yazı tipine dönünce seçim geri gelir.
-- **Kendi yazım:** pencerede yazılır, en çok 40 karakter. Kutuya yalnızca yazı tipinin çizebildiği karakterler girer: Dijital saatte rakam,
-  boşluk, nokta, iki nokta ve tire; ötekilerde iki yazı tipinin ortak harfleri (Türkçe harflerin hepsi, emoji değil). Harfli bir yazı
-  varken Dijital saat seçilirse yazı silinmez: damga çizilmez ve panelde nedeni yazar.
+- **Kendi yazım:** pencerede yazılır, en çok 40 karakter. Kutuya Terminal ve Piksel'in ortak karakterleri girer (Türkçe harflerin hepsi,
+  emoji değil); Dijital saatte de böyledir, yoksa kutu bozuk sanılır (karar, Mert, 2026-12-28). Dijital saat yalnızca rakam, boşluk, nokta,
+  iki nokta ve tire çizer. Başka bir karakter varsa kutunun altında uyarı ve "Terminal ile yaz" düğmesi çıkar, "Tamam" kapanır. Düğme yazıyı
+  korur ve pencereyi açık bırakır; yazı tipi "Tamam"a basınca değişir, "İptal" her şeyi eskisi gibi bırakır. Harfli bir yazı varken panelden
+  Dijital saat seçilirse yazı silinmez: damga çizilmez ve panelde nedeni yazar.
 - **Çekim tarihi yoksa** uygulama tarih uydurmaz: EN "This photo doesn't say when it was taken." / TR "Bu fotoğrafta çekim tarihi yok."
   Altındaki "Bugünün tarihi" düğmesi o günü ve saati bu fotoğrafın damga tarihi yapar; biçimler onunla çalışır.
 - **Renk:** `#FF8A2A` (varsayılan), `#FFD23F`, `#FF4D3D`, `#7CFF6B`, `#6CC8FF`, `#FFFFFF`, adlarıyla; "Kendi rengim" Ton, Doygunluk ve
@@ -688,6 +690,7 @@ seçer (`docs/android.md` Bölüm 6). Açmayı engelleyen hatalar pencereyle, ge
 | Preset içe aktarma: dosyaya ulaşılamıyor | "The file couldn't be opened." | "Dosya açılamadı." | Snackbar |
 | Preset uygulanırken `Corrupt` | "This preset is damaged and can't be used." | "Bu preset bozuk, kullanılamıyor." | Snackbar; fotoğraf değişmez |
 | Damga: Dijital saat yazıyı yazamıyor | "Digital clock can't write this text. Change the text or choose another font." | "Dijital saat bu yazıyı yazamaz. Yazıyı değiştir ya da başka bir yazı tipi seç." | Panelde satır içi, "Yazıyı değiştir" |
+| Damga: "Kendi yazım" penceresinde Dijital saatin yazamadığı karakter | "Digital clock can't write letters" | "Dijital saat harf yazamaz" | Kutunun altında, "Terminal ile yaz" / "Write with Terminal" |
 | Gökyüzü / konu bulunamadı | "No sky found in this photo." / "No subject found in this photo." | "Bu fotoğrafta gökyüzü bulunamadı." / "Bu fotoğrafta konu bulunamadı." | Snackbar |
 | Dışarıdan desteklenmeyen içerik | "ColorCanyy can only open photos." | "ColorCanyy yalnızca fotoğraf açabilir." | Kütüphane'de snackbar |
 | Kaynak dosyaya artık ulaşılamıyor | "The photo couldn't be copied from the gallery." | "Fotoğraf galeriden kopyalanamadı." | Snackbar |

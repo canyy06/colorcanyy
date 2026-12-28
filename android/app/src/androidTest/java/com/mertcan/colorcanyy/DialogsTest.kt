@@ -7,7 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.engine.PresetInfo
+import com.mertcan.colorcanyy.engine.StampFont
 import com.mertcan.colorcanyy.ui.editor.DeletePresetDialog
+import com.mertcan.colorcanyy.ui.editor.StampTextDialog
 import com.mertcan.colorcanyy.ui.library.DeleteAlbumDialog
 import com.mertcan.colorcanyy.ui.library.MessageDialog
 import com.mertcan.colorcanyy.ui.library.RemoveDialog
@@ -34,6 +36,7 @@ class DialogsTest {
         "Delete" to { DeletePresetDialog(PresetInfo("a", long, "", favorite = false, builtIn = false), {}, {}) },
         "Delete album" to { DeleteAlbumDialog(long, {}, {}) },
         "Remove" to { RemoveDialog(3, {}, {}) },
+        "OK" to { StampTextDialog("Çeşme", StampFont.SEGMENT, { _, _ -> }, {}) },
         "Close" to { MessageDialog("$long\n\n$long\n\n$long", {}) },
     )
 
