@@ -14,6 +14,7 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | Faz 6 köprüsü (Enes) | Kırmızı maske katmanı, `toPhoto` ve `toScreen`, `mask.rename`, `mask.component`; sözleşmesi 6.2 "Maskeler" (Mert onayladı, 2026-12-24) |
 | Faz 5 köprüsü (Enes) | Preset listesi, küçük resim, Miktar ile uygulama, kendi preseti, dosyadan içe aktarma; sözleşmesi 6.2 "Presetler" (Mert taslağı onayladı, 2026-12-24). Kod yazıldı ve telefonda denendi (S24 FE, 2026-12-25) |
 | Faz 7 köprüsü (Enes) | Albüm listesi ve fotoğrafları, albüm adını değiştirme ve silme, son düzenleme zamanı; sözleşmesi 6.2 "Albümler ve son düzenlenenler" (Mert taslağı onayladı, 2026-12-24). Kod yazıldı ve telefonda denendi (S24 FE, 2026-12-26) |
+| Silinen fotoğrafın izleri (Enes) | Küçük resimler ve günlük kayıtları silmeyle birlikte gidiyor; 6.2 "Silme" (2026-12-28). Köprü testleri geçti, telefonda denenmedi |
 | "Dijital" presetler ve tarih damgası (Enes) | Sözleşmesi 6.11 (Mert onayladı, 2026-12-26). İkisinin de kodu yazıldı ve telefonda testle denendi (S24 FE, 2026-12-26). Gerçek fotoğrafta denenmedi |
 | Faz 2 arayüzü (Mert) | Birinci parça `mert/faz2-kutuphane` dalında: gezinme, Photo Picker ile ekleme, ızgara, silme, tam ekran fotoğraf. İkinci parça `mert/faz2-disa-aktar` dalında: dışa aktarma sayfası, galeriye kaydetme, paylaşma. İkisi de sahte motorla yazıldı; `mert/faz2-kopru` dalında sahte motor silindi, uygulama gerçek köprüyle çalışıyor. Emülatörde Android 9 ve 15'te test edildi; Android 8, gerçek telefon ve RAW dosyalar henüz denenmedi |
 | Faz 3 arayüzü (Mert) | Birinci parça `mert/faz3-ayarlar` dalında (2026-12-24, push edildi): ortak slider, araç paneli ve sekmeler, Işık, Canlılık, Doygunluk, Efektler ve Detay slider'ları gerçek motorla. İkinci parça `mert/faz3-renk` dalında: parametrik Eğri, Karıştırıcı, Derecelendirme ve Parlaklık. Üçüncü parça `mert/faz3-menu` dalında: ⋮ menüsü (ayarları kopyala ve yapıştır, geçmiş, tümünü sıfırla, favori). Faz 8'in bir kısmı `mert/faz8-ayarlar` dalında: Ayarlar ekranı (tema, vurgu rengi, dinamik renk, panel yüksekliği, titreşim, dışa aktarma varsayılanları, Hakkında). Dil seçimi ve lisanslar ekranı yeni kütüphane kararı bekliyor. Dördüncü parça `mert/faz3-kalan` dalında: slider'lar `controls()`'tan okunuyor; beyaz dengesi ve damlalık, geri al ve yinele, önce/sonra, siyah-beyaz ve gri tonu karıştırıcısı, `renderRegion` ile yakınlaştırma. Nokta eğrisi henüz yok |
@@ -924,12 +925,11 @@ GitHub'daki `android` dalında duran metni açar; bu yüzden dosyaların adı ve
 (üstteki tarih dahil). Bu, köprüdeki ve motordaki değişiklikler için de geçerlidir: dışa aktarılan dosyaya yazılan bilgiler, silinen
 fotoğraftan kalan kayıtlar, geçici dosyalar.
 
-**Bekleyen iş, silme (Enes, köprü; karar 2026-12-25):** Silinen fotoğrafın küçük resimleri `library/thumbs`'ta, kayıtları (dosya adı,
-düzenlemeler, konum) `library/catalog.log`'da kalıyor. Motor günlüğü ancak 2000 kayıtta, 16 MB'ta ya da `Editor` kapanınca toparlıyor;
-uygulama `Editor`'ü hiç kapatmıyor. Köprü, silme sırasında ikisini de temizleyecek. **Aynı PR'da** iki politikanın "Tek bir fotoğraf" /
-"One photo" maddesindeki "bir süre daha kalabilir" / "may stay in the private folder for a while" cümlesi ve onu izleyen "hemen silmek
-için" / "To delete them right away" cümlesi de çıkacak. Paylaşım için hazırlanan kopyayı (`cache/share`) uygulama fotoğrafla birlikte siler
-(`Exporter.photosRemoved`).
+**Silinen fotoğraf (2026-12-28):** Köprü, silme sırasında fotoğrafın kopyasını, `library/thumbs`'taki resimlerini ve `library/catalog.log`'daki
+kayıtlarını birlikte kaldırır (6.2 "Silme"). Paylaşım için hazırlanan kopyayı (`cache/share`) uygulama siler (`Exporter.photosRemoved`).
+**Dikkat:** Motor, kayıt biçimi değişen bir sürüme geçince ya da bozuk bir günlük bulunca eski dosyaların kopyasını saklar
+(`catalog.snap.v*`, `catalog.log.v*`, `catalog.log.damaged-*`; `docs/catalog-persistence.md`). Köprü bunları temizlemiyor. Bugün böyle bir
+kopya oluşturan sürüm geçişi yok; motor güncellenirken bakılacak.
 
 ## 9. Yapılmayan denetimler
 
