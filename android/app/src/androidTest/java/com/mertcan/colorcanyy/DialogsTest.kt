@@ -29,37 +29,39 @@ class DialogsTest {
         Language.set(null)
     }
 
-    /** The [button] is in sight, and the rest of the text can be scrolled to. */
-    private fun assertUsable(button: String, dialog: @Composable () -> Unit) {
+    /** By the button that has to be in sight. */
+    private val dialogs: Map<String, @Composable () -> Unit> = mapOf(
+        "Delete" to { DeletePresetDialog(PresetInfo("a", long, "", favorite = false, builtIn = false), {}, {}) },
+        "Delete album" to { DeleteAlbumDialog(long, {}, {}) },
+        "Remove" to { RemoveDialog(3, {}, {}) },
+        "Close" to { MessageDialog("$long\n\n$long\n\n$long", {}) },
+    )
+
+    @Test
+    fun theButtonsStayInSightAndTheTextScrolls() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
         Language.set("en")
         shell("settings put system font_scale 2.0")
+        // one after the other: Android can drop a turn that comes while the size of the text changes
+        Screen.awaitThat("large text") { true.takeIf { instrumentation.targetContext.applicationContext.resources.configuration.fontScale == 2f } }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             Screen.turned {
-                Screen.awaitThat("large text on a turned phone") {
-                    var is2 = false
-                    scenario.onActivity { it.resources.run { is2 = configuration.fontScale == 2f && displayMetrics.widthPixels > displayMetrics.heightPixels } }
-                    // Android can drop the turn while the size of the text changes
-                    true.takeIf { is2 } ?: null.also { InstrumentationRegistry.getInstrumentation().uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_90) }
+                Screen.awaitThat("a turned phone with large text") {
+                    var isReady = false
+                    scenario.onActivity {
+                        it.resources.run { isReady = configuration.fontScale == 2f && displayMetrics.widthPixels > displayMetrics.heightPixels }
+                    }
+                    true.takeIf { isReady } ?: null.also { instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_90) }
                 }
-                scenario.onActivity { it.setContent { ColorCanyyTheme { dialog() } } }
-                Screen.await(button)
-                Screen.awaitStill()
-                assertTrue("the text scrolls", Screen.scroll(forward = true))
-                Screen.awaitStill()
-                Screen.await(button)
+                for ((button, dialog) in dialogs) {
+                    scenario.onActivity { it.setContent { ColorCanyyTheme { dialog() } } }
+                    Screen.await(button)
+                    Screen.awaitStill()
+                    assertTrue("the text above \"$button\" scrolls", Screen.scroll(forward = true))
+                    Screen.awaitStill()
+                    Screen.await(button)
+                }
             }
         }
     }
-
-    @Test
-    fun aPresetWithALongNameCanBeDeleted() = assertUsable("Delete") { DeletePresetDialog(PresetInfo("a", long, "", favorite = false, builtIn = false), {}, {}) }
-
-    @Test
-    fun whatBecomesOfTheAlbumsPhotosCanBeRead() = assertUsable("Delete album") { DeleteAlbumDialog(long, {}, {}) }
-
-    @Test
-    fun thatARemovalIsForGoodCanBeRead() = assertUsable("Remove") { RemoveDialog(3, {}, {}) }
-
-    @Test
-    fun aLongMessageCanBeRead() = assertUsable("Close") { MessageDialog("$long\n\n$long\n\n$long", {}) }
 }
