@@ -434,7 +434,8 @@ Düzenle'deki "Dışa aktar" düğmesiyle açılan modal alt sayfa. Değerler he
   this Android version asks for storage access. ColorCanyy uses it only for that." / TR "Bu Android sürümü, fotoğrafları galeriye
   kaydetmek için depolama izni istiyor. ColorCanyy bu izni yalnızca bunun için kullanır."; reddedilirse Bölüm 10'daki mesaj.
 - Paylaş: dosya paylaşım önbellek klasörüne yazılır, FileProvider URI'si ile sistem paylaş menüsü açılır. Android paylaşımın
-  bittiğini bildirmez; geçici dosya bir sonraki paylaşımdan önce ve uygulama açılışında (kütüphane açılırken) silinir.
+  bittiğini bildirmez; geçici dosya bir sonraki paylaşımdan önce, uygulama açılışında (kütüphane açılırken) ve fotoğraf
+  uygulamadan silinince silinir.
 
 ## 6. Ayarlar
 
@@ -447,7 +448,7 @@ Düzenle'deki "Dışa aktar" düğmesiyle açılan modal alt sayfa. Değerler he
 | | Dokunsal geri bildirim | Anahtar | Açık |
 | Dışa aktarma | Biçim, boyut, kalite, konum bilgisini kaldır, kamera bilgisini kaldır | Bölüm 5 ile aynı | Bölüm 5 ile aynı |
 | Dil | Uygulama dili | Sistem / English / Türkçe | Sistem |
-| Hakkında | Sürüm, motor sürümü (`engine_version()`), gizlilik notu, kaynak kod bağlantısı | | |
+| Hakkında | Gizlilik notu, sürüm, motor sürümü (`engine_version()`), gizlilik politikası ve kaynak kod bağlantıları | | |
 | | Açık kaynak lisansları | Lisanslar ekranına gider | |
 
 - Karar (2026-12-24): seçenekler segmentli düğme yerine çiptir; büyük yazıda alt satıra geçerler, kelime bölünmez. Dinamik renk yalnızca
@@ -456,11 +457,13 @@ Düzenle'deki "Dışa aktar" düğmesiyle açılan modal alt sayfa. Değerler he
 - Uygulama dili henüz yok. Karar (Mert ve Enes, 2026-12-26): bunun için `androidx.appcompat` (Apache-2.0) eklenecek. Kodu preset işinden
   sonra ayrı bir dalda yazılır: Ayarlar'da "Uygulama dili", seçenekler Sistem / English / Türkçe, varsayılan Sistem. Hazır olana kadar
   Ayarlar'da görünmez.
-- Lisanslar ekranı `mert/faz9-lisanslar` dalında; o dal birleşene kadar Ayarlar'da görünmez.
 - Kaynak kod bağlantıları: `github.com/canyy06/colorcanyy` ve `github.com/storytold/lightcraft`. Bağlantıyı açacak uygulama yoksa:
   EN "No app on this phone can open the link." / TR "Bu telefonda bağlantıyı açabilecek bir uygulama yok."
-- Gizlilik notu: EN "Your photos never leave this phone. ColorCanyy has no internet permission." /
-  TR "Fotoğrafların bu telefondan çıkmaz. ColorCanyy'nin internet izni yok."
+- Gizlilik notu: EN "ColorCanyy doesn't send your photos anywhere. It has no internet permission." /
+  TR "ColorCanyy fotoğraflarını hiçbir yere göndermez. İnternet izni yok." "Telefondan çıkmaz" denmez: kullanıcı bir fotoğrafı
+  paylaşınca doğru olmaz (karar, 2026-12-25).
+- Gizlilik politikası satırı: EN "Privacy policy" / TR "Gizlilik politikası". Kaynak kod bağlantıları gibi tarayıcıda, uygulamanın
+  dilindeki metni açar: `docs/privacy-policy.md` ya da `docs/gizlilik-politikasi.md`, GitHub'daki `android` dalından.
 - Kaynak notu, düz metin: "Based on LightCraft by the ArtCraft team" ve repo bağlantısı (`COLORCANYY.md` Bölüm 5 madde 3). Bağlantı
   sistem tarayıcısında açılır; uygulamanın kendisi internete çıkmaz. ArtCraft logosu kullanılmaz.
 
@@ -474,6 +477,13 @@ Düzenle'deki "Dışa aktar" düğmesiyle açılan modal alt sayfa. Değerler he
   - `uniffi` ve `uniffi_*`: MPL-2.0 ve kaynak bağlantısı.
   - `jpeg-encoder`: "This software is based in part on the work of the Independent JPEG Group."
 - Bütün metinler uygulamanın içindedir; ağ gerekmez.
+- Karar (2026-12-25): arama, bileşen ve lisans adında geçen harflere bakar, büyük küçük harf ayırmaz; yeni arama listeyi başa alır.
+  Bölüm başlıkları EN "App", "Rust libraries", "Android libraries", "Fonts" / TR "Uygulama", "Rust kütüphaneleri", "Android
+  kütüphaneleri", "Yazı tipleri". Bir bölümde sonuç yoksa başlığı da görünmez.
+- Lisans metni ekranında sürüm, lisans adı, varsa özel not ve kaynak kod bağlantısı, altında lisansın kendi metni vardır. Lisans metinleri
+  ve özel notlar her dilde İngilizce kalır. Ekran okuyucu metni paragraf paragraf okur.
+- Crate'in birden çok lisansı varsa uygulamanın kullandığı yazar ("MIT OR Apache-2.0" yerine "Apache-2.0").
+- JNA'nın içindeki `libffi` ve motora gömülü Inter kendi satırlarıyla görünür.
 
 ## 8. Görsel dil
 

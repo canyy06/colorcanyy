@@ -21,6 +21,8 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | Faz 5 arayüzü (Mert) | Yerel `mert/faz5-presetler` dalında (2026-12-25), `enes/faz5-kopru` ile: grup çipleri, küçük resim şeridi, uygulama, Miktar, favori, kendi presetini kaydetme, yeniden adlandırma, silme, `.lcpreset` / `.xmp` içe aktarma, Türkçe adlar. Mert'in telefonunda elle denendi (2026-12-25); dosyadan içe aktarma telefonda denenmedi. "Dijital" grubunun adları ve maskesinin adı eklendi (2026-12-26), bu grup telefonda denenmedi |
 | Faz 6 arayüzü (Mert) | `mert/faz6-rotus` dalında (2026-12-24): Leke sil, İyileştir, Klonla ve Kırmızı göz; dokunma ve boyama, kaynağı sürükleme, yeni kaynak. Üstündeki `mert/faz6-maske` dalında: fırça, doğrusal ve radyal gradyan, Gökyüzü, Konu, Ekle / Çıkar / Kesiştir, maskeye özel ayarlar; telefonda denendi. Onun üstündeki yerel `mert/faz6-kopru-baglama` dalında (2026-12-25), bu köprüyle: "Maskeyi göster", yeniden adlandırma, tek şekil silme, lens düzeltmeli fotoğrafta doğru yer (`toPhoto` / `toScreen`). Bu son dal gerçek telefonda denenmedi |
 | Faz 7 arayüzü (Mert) | Yerel `mert/faz7-kutuphane` dalında (2026-12-24): favoriler (`photo.flag`), favori ve düzenlendi rozetleri, Tümü/Favoriler çipleri, boş favori ekranı, seçimde Favori ve Ayarları yapıştır. Albümler ve Son düzenlenenler köprüyü bekliyor (6.4) ve görünmüyor |
+| Faz 9: lisanslar ekranı (Mert) | Yerel `mert/faz9-lisanslar` dalında (2026-12-25), `mert/faz5-presetler`'in üstünde: Ayarlar'dan açılan Lisanslar ve Lisans metni ekranları. Listelerin nasıl üretildiği ve lisans taraması Bölüm 8'de. Mert'in telefonunda elle denendi (2026-12-25) |
+| Faz 9: gizlilik politikası (Mert) | Aynı dalda (2026-12-25): iki dilde metin, Ayarlar'da bağlantısı ve yeni gizlilik notu. Kuralı Bölüm 8'de. Mert'in telefonunda elle denendi; bağlantılar dal `android`'e birleşince açılır |
 
 **Enes'in bilgisayarı:** Rust 1.100.1, Android hedefleri, NDK 28.2.13676358, `cargo-ndk`, `cargo-deny` ve `cargo-about` kurulu; `ANDROID_HOME` ve `ANDROID_NDK_HOME` ayarlı.
 SDK platformu `android-37.1`, build-tools 37.0.0 ve `platform-tools` 37.0.4 de kurulu. Gradle, Eclipse Temurin JDK 21 ile komut satırından
@@ -850,8 +852,9 @@ Sıra: önce "Dijital" presetler, sonra tarih damgası; ikisi ayrı dal ve PR.
 - **targetSdk 36:** Google Play, 31 Ağustos 2026'dan beri yeni uygulamalar ve güncellemeler için API 36 veya üstünü istiyor
   ([kaynak](https://developer.android.com/google/play/requirements/target-sdk)).
 - **Lisanslar:** Tablodaki AndroidX, Compose, Coroutines, AboutLibraries ve Coil paketlerinin POM dosyaları Apache-2.0 diyor. JNA
-  `LGPL-2.1-or-later` veya `Apache-2.0`; Apache-2.0 seçeneği kullanılacak. Dolaylı bağımlılıklar henüz taranmadı.
-- Bu sürümler Faz 1'de birlikte derlendi (DataStore, AboutLibraries ve Coil henüz projede yok).
+  `LGPL-2.1-or-later` veya `Apache-2.0`; Apache-2.0 seçeneği kullanılacak. Dolaylı bağımlılıkların taraması Bölüm 8'de.
+- Bu sürümler Faz 1'de birlikte derlendi (DataStore ve Coil projede yok). AboutLibraries'in yalnızca Gradle eklentisi kullanılıyor;
+  uygulamaya kitaplığı girmiyor.
 
 ## 8. Lisans ve güvenlik denetimi (`cargo-deny` 0.22.3, 2026-12-18)
 
@@ -884,11 +887,50 @@ biri, ama `serde_json` yükseltmesi onun değişmesini gerektirmedi.
 **2026-12-23:** Faz 2 köprüsü (`apps/colorcanyy-ffi`) üzerinden `cargo deny check`: güvenlik kayıtları, yasaklar, lisanslar ve kaynaklar geçti.
 `cargo check --workspace --locked`, `cargo xtask layers` ve `roots`, köprü testleri (65) ve clippy de geçti.
 
+### Lisanslar ekranı ve Kotlin taraması (2026-12-25)
+
+**Kotlin:** Release uygulamasına giren bütün kütüphaneler, dolaylı olanlar dahil, Apache-2.0. Tek çift lisanslı paket JNA; Apache-2.0
+seçeneğiyle kullanılıyor. JNA'nın `.so` dosyasının içinde MIT lisanslı `libffi` de var; POM'da yazmadığı için listeye elle eklendi
+(metni `android/licenses/libffi.txt`, JNA 5.19.1'in kaynağından).
+
+**Rust:** `cargo-about` 327 crate listeliyor (motorun kendi crate'leri hariç; onlar LightCraft satırında). Hepsi Bölüm 5'teki izinli
+listede ya da `deny.toml`'daki istisnalarda. `cargo-about` yalnızca crate'lerin lisansına bakar: motorun içindeki veriler için `NOTICE`
+geçerlidir (ör. CIE renk eşleme fonksiyonları, CC-BY-4.0) ve metni LightCraft satırında, craft-libs'inki `craft-*` satırlarında görünür.
+
+| Liste | Nasıl üretilir | Ne zaman hata verir |
+|---|---|---|
+| Android kütüphaneleri | AboutLibraries Gradle eklentisi, her derlemede, çevrimdışı | Apache-2.0 dışında bir lisans gelirse derleme durur (`aboutLibraries`, `android/app/build.gradle.kts`) |
+| Rust crate'leri | `cd android && ./gradlew updateRustLicenses`; çıktısı `android/app/src/main/res/raw/rust_libraries.json`, repoda durur | Liste uygulamaya giren crate'lerle aynı değilse paketleme durur (`verifyRustLicenses`) |
+| Diğerleri (Rust standart kütüphanesi, Material Symbols, `libffi`, Inter) | Elle, `Licenses.kt` | |
+
+- **Rust bağımlılığı değişince:** `updateRustLicenses` çalıştırılır ve JSON dosyası aynı commit'e girer. `cargo-about` yalnızca bunun için
+  gerekir; normal derleme ve CI onsuz çalışır. Yeni bir lisans istisnası gelirse `deny.toml` ile `android/licenses/about.toml` birlikte
+  değişir.
+- **Kotlin bağımlılığı değişince:** AboutLibraries bütün POM dosyalarını okur, bu yüzden `verification-metadata.xml` onları da içerir:
+  `./gradlew --write-verification-metadata sha256 :app:prepareLibraryDefinitionsRelease`.
+- Eklenti yalnızca Gradle'ın eklenti deposunda var. `settings.gradle.kts` o depoyu yalnızca bu eklentiye açar. Dosyaya eklenen 141
+  sağlama toplamının hepsi resmi depolardan ayrıca indirilip karşılaştırıldı.
+
+### Gizlilik politikası (2026-12-25)
+
+Metin iki dilde ve aslı bu iki dosyadır: `docs/gizlilik-politikasi.md` ve `docs/privacy-policy.md`. Uygulama, Ayarlar'daki "Gizlilik politikası" satırından
+GitHub'daki `android` dalında duran metni açar; bu yüzden dosyaların adı ve yeri değişmez.
+
+**Kural:** Yeni bir özellik yeni bir bilgi kullanır ya da saklarsa, veya izin isterse, iki dildeki politika da **aynı PR'da** güncellenir
+(üstteki tarih dahil). Bu, köprüdeki ve motordaki değişiklikler için de geçerlidir: dışa aktarılan dosyaya yazılan bilgiler, silinen
+fotoğraftan kalan kayıtlar, geçici dosyalar.
+
+**Bekleyen iş, silme (Enes, köprü; karar 2026-12-25):** Silinen fotoğrafın küçük resimleri `library/thumbs`'ta, kayıtları (dosya adı,
+düzenlemeler, konum) `library/catalog.log`'da kalıyor. Motor günlüğü ancak 2000 kayıtta, 16 MB'ta ya da `Editor` kapanınca toparlıyor;
+uygulama `Editor`'ü hiç kapatmıyor. Köprü, silme sırasında ikisini de temizleyecek. **Aynı PR'da** iki politikanın "Tek bir fotoğraf" /
+"One photo" maddesindeki "bir süre daha kalabilir" / "may stay in the private folder for a while" cümlesi ve onu izleyen "hemen silmek
+için" / "To delete them right away" cümlesi de çıkacak. Paylaşım için hazırlanan kopyayı (`cache/share`) uygulama fotoğrafla birlikte siler
+(`Exporter.photosRemoved`).
+
 ## 9. Yapılmayan denetimler
 
 - `serde_json` yükseltmesinden sonra `cargo check --workspace --locked` ve preset testleri geçti (158 test; 1 performans ölçümü atlandı).
   Testlerin geri kalanı çalıştırılmadı.
-- Kotlin kütüphanelerinin dolaylı bağımlılık lisansları taranmadı.
 - Motor Faz 1'de telefonda çalıştı (Bölüm 11, G6). Emülatörde henüz denenmedi.
 
 ## 10. Sır denetimi: yerel pre-commit hook'u

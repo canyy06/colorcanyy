@@ -75,7 +75,7 @@ class LibraryScreenTest {
     private val ids = mutableMapOf<String, ULong>()
 
     private fun newViewModel() =
-        LibraryViewModel(host, PhotoImporter(PickedFiles(context.contentResolver, File(dir, "cache")), host), EditQueue(CoroutineScope(SupervisorJob())), copied)
+        LibraryViewModel(host, PhotoImporter(PickedFiles(context.contentResolver, File(dir, "cache")), host), EditQueue(CoroutineScope(SupervisorJob())), {}, copied)
 
     /** With the photos one.png, two.png, …; [prepare] changes them before the library is read. */
     private fun show(wrap: (EditorInterface) -> EditorInterface = { it }, photos: List<String> = listOf("one.png"), language: String = "en", prepare: (EditorInterface) -> Unit = {}) {

@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# cargo-about settings for the licences screen (COLORCANYY.md section 5). Used by: cd android && ./gradlew updateRustLicenses
+# Keep `accepted` and the crates below in step with deny.toml; do not move a licence from a crate to `accepted`.
+# Of two licences to choose from, the first one here is taken. Apache-2.0 leads: unlike MIT it needs no copyright line,
+# which is missing where a package has no licence file.
+accepted = ["Apache-2.0", "BSD-3-Clause", "MIT", "BSD-2-Clause", "ISC", "Zlib", "Unicode-3.0", "OFL-1.1", "CC0-1.0"]
+# what a release ships
+targets = ["aarch64-linux-android"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+[uniffi]
+accepted = ["MPL-2.0"]
+[uniffi_core]
+accepted = ["MPL-2.0"]
+[uniffi_internal_macros]
+accepted = ["MPL-2.0"]
+[uniffi_macros]
+accepted = ["MPL-2.0"]
+[uniffi_meta]
+accepted = ["MPL-2.0"]
+[uniffi_pipeline]
+accepted = ["MPL-2.0"]
+[option-ext]
+accepted = ["MPL-2.0"]
+[webpki-roots]
+accepted = ["CDLA-Permissive-2.0"]
+[jpeg-encoder]
+accepted = ["IJG"]

@@ -252,12 +252,23 @@
     <string name="settings_export_note">Dışa aktarma sayfası bunlarla açılır.</string>
     <string name="export_format">Biçim</string>
     <string name="settings_version">Sürüm %1$s</string>
-    <string name="settings_privacy">Fotoğrafların bu telefondan çıkmaz. ColorCanyy\'nin internet izni yok.</string>
+    <string name="settings_privacy">ColorCanyy fotoğraflarını hiçbir yere göndermez. İnternet izni yok.</string>
+    <string name="privacy_policy">Gizlilik politikası</string>
+    <string name="privacy_policy_address">https://github.com/canyy06/colorcanyy/blob/android/docs/gizlilik-politikasi.md</string>
     <string name="source_code">ColorCanyy kaynak kodu</string>
     <string name="source_code_lightcraft">LightCraft kaynak kodu</string>
     <string name="error_no_browser">Bu telefonda bağlantıyı açabilecek bir uygulama yok.</string>
     <string name="settings_about">Hakkında</string>
     <string name="settings_engine_version">Motor sürümü %1$s</string>
+    <string name="settings_licenses">Açık kaynak lisansları</string>
+    <string name="licenses_search">Ara</string>
+    <string name="licenses_search_clear">Aramayı temizle</string>
+    <string name="licenses_none">Eşleşme yok.</string>
+    <string name="licenses_app">Uygulama</string>
+    <string name="licenses_rust">Rust kütüphaneleri</string>
+    <string name="licenses_android">Android kütüphaneleri</string>
+    <string name="licenses_fonts">Yazı tipleri</string>
+    <string name="license_source">Kaynak kod</string>
 
     <!-- The Crop tool -->
     <string name="tool_crop">Kırp</string>

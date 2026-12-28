@@ -47,6 +47,8 @@ class LibraryViewModel(
     private val editor: EditorHost,
     private val importer: PhotoImporter,
     private val edits: EditQueue,
+    /** Photos have left the library. */
+    private val onRemoved: (Collection<ULong>) -> Unit,
     /** The engine has copied settings: from any photo, until the app ends. */
     copied: MutableStateFlow<Boolean> = MutableStateFlow(false),
 ) : ViewModel() {
@@ -100,7 +102,17 @@ class LibraryViewModel(
     }
 
     // the edits run before it: removing a photo ends a drag in the engine, the one that shows a photo without its crop too
-    fun removeSelected() = withSelected(null, notSaved = Notice::RemovalNotSaved) { editor, ids -> editor.deletePhotos(ids) }
+    fun removeSelected() = withSelected(null, notSaved = Notice::RemovalNotSaved) { editor, ids ->
+        val failure = try {
+            editor.deletePhotos(ids)
+            null
+        } catch (e: EditorException) {
+            e
+        }
+        // when that is not saved, they have left the library all the same
+        onRemoved(if (failure == null) ids else ids - editor.photos().map { it.id }.toSet())
+        failure?.let { throw it }
+    }
 
     fun setSelectedFavorite(favorite: Boolean) =
         withSelected(if (favorite) R.string.favorite_added else R.string.favorite_removed) { editor, ids -> editor.setFavorite(ids, favorite) }
