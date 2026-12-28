@@ -14,6 +14,7 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | Faz 6 köprüsü (Enes) | Kırmızı maske katmanı, `toPhoto` ve `toScreen`, `mask.rename`, `mask.component`; sözleşmesi 6.2 "Maskeler" (Mert onayladı, 2026-12-24) |
 | Faz 5 köprüsü (Enes) | Preset listesi, küçük resim, Miktar ile uygulama, kendi preseti, dosyadan içe aktarma; sözleşmesi 6.2 "Presetler" (Mert taslağı onayladı, 2026-12-24). Kod yazıldı ve telefonda denendi (S24 FE, 2026-12-25) |
 | Faz 7 köprüsü (Enes) | Albüm listesi ve fotoğrafları, albüm adını değiştirme ve silme, son düzenleme zamanı; sözleşmesi 6.2 "Albümler ve son düzenlenenler" (Mert taslağı onayladı, 2026-12-24). Kod yazıldı ve telefonda denendi (S24 FE, 2026-12-26) |
+| Silinen fotoğrafın izleri (Enes) | Küçük resimler ve günlük kayıtları silmeyle birlikte gidiyor; 6.2 "Silme" (2026-12-28). Köprü testleri geçti; telefonda 300 yapay fotoğraflık kütüphanede denendi (S24 FE, 2026-12-28, `DeleteBenchmark`): silme 55-250 ms. Gerçek fotoğraf ve RAW ile denenmedi |
 | "Dijital" presetler ve tarih damgası (Enes) | Sözleşmesi 6.11 (Mert onayladı, 2026-12-26). İkisinin de kodu yazıldı ve telefonda testle denendi (S24 FE, 2026-12-26). Gerçek fotoğrafta denenmedi |
 | Faz 2 arayüzü (Mert) | Birinci parça `mert/faz2-kutuphane` dalında: gezinme, Photo Picker ile ekleme, ızgara, silme, tam ekran fotoğraf. İkinci parça `mert/faz2-disa-aktar` dalında: dışa aktarma sayfası, galeriye kaydetme, paylaşma. İkisi de sahte motorla yazıldı; `mert/faz2-kopru` dalında sahte motor silindi, uygulama gerçek köprüyle çalışıyor. Emülatörde Android 9 ve 15'te test edildi; Android 8, gerçek telefon ve RAW dosyalar henüz denenmedi |
 | Faz 3 arayüzü (Mert) | Birinci parça `mert/faz3-ayarlar` dalında (2026-12-24, push edildi): ortak slider, araç paneli ve sekmeler, Işık, Canlılık, Doygunluk, Efektler ve Detay slider'ları gerçek motorla. İkinci parça `mert/faz3-renk` dalında: parametrik Eğri, Karıştırıcı, Derecelendirme ve Parlaklık. Üçüncü parça `mert/faz3-menu` dalında: ⋮ menüsü (ayarları kopyala ve yapıştır, geçmiş, tümünü sıfırla, favori). Faz 8'in bir kısmı `mert/faz8-ayarlar` dalında: Ayarlar ekranı (tema, vurgu rengi, dinamik renk, panel yüksekliği, titreşim, dışa aktarma varsayılanları, Hakkında). Dil seçimi ve lisanslar ekranı yeni kütüphane kararı bekliyor. Dördüncü parça `mert/faz3-kalan` dalında: slider'lar `controls()`'tan okunuyor; beyaz dengesi ve damlalık, geri al ve yinele, önce/sonra, siyah-beyaz ve gri tonu karıştırıcısı, `renderRegion` ile yakınlaştırma. Nokta eğrisi henüz yok |
@@ -348,6 +349,7 @@ sealed class EditorException(message: String) : Exception(message) {
   (6.9'daki tablo) ve en fazla 150 milyon. RAW'da kırpılmış boyuta değil, sensörün tamamına bakılır.
 - Başka bir programda düzenlenmiş RAW, ayarlarını dosyanın içinde getirir ve köprü onları alır. Sınırlardan biri aşılırsa fotoğraf **hiçbir lekesi
   ve maskesi olmadan** eklenir, öbür ayarları kalır ve `spotsAndMasksLeftOut = true` döner; arayüz bunu kullanıcıya söyler (alanı Mert onayladı).
+  Noktası olmayan lekeler her zaman atılır; bir şey çizmedikleri için `spotsAndMasksLeftOut` onları saymaz.
   Atılanlar geçmişte de yoktur, özgün dosya değişmez. Uygulama tam o sırada kapansa da ağır hâli kütüphanede kalmaz. Fotoğraf zaten
   kütüphanedeyse alan `false` gelir.
 - Fotoğrafın sınırları (geçici, `limits.rs`): toplam 200 leke ve maske bileşeni (presetteki gibi; lekelerin noktaları da sayıldığı için tek noktalı
@@ -382,6 +384,10 @@ sealed class EditorException(message: String) : Exception(message) {
 - Silme `NotSaved` dönerse fotoğraf listeden çıkmıştır, kopyası durur: kayıt diskten silinmeden dosya silinmez, yoksa uygulama kapanınca
   fotoğraf dosyasız geri gelirdi. Kayıt yazılınca kopya da silinir (sonraki komut, ekleme, silme ya da kapanış). O zamana kadar aynı
   fotoğrafı eklemek `Internal` verir. Açılışta kayıtsız dosya aranmaz.
+- Silme, fotoğrafın `library/thumbs`'taki küçük resimlerini ve önizlemelerini, `library/catalog.log`'daki kayıtlarını (dosya adı,
+  düzenlemeler, konum) da kaldırır. Kalan fotoğrafların kütüphanede (512 px) ve düzenleyicide şu an görünen resimleri durur; eski
+  hâllerininkiler de gider ve istenirse yeniden çizilir. Disk doluysa ya da uygulama o anda kapanırsa bu temizlik bir sonraki açılışta
+  tamamlanır; uygulamaya hata dönmez.
 
 **Önizleme**
 
@@ -456,6 +462,9 @@ sealed class EditorException(message: String) : Exception(message) {
 - İkisi de süren render'ı, içe ya da dışa aktarmayı beklemez ve fotoğraf seçmez. Liste alırlar: bir fırça yolu tek çağrıda çevrilir.
 - `toPhoto` yalnızca noktaları çevirir. `spot.add` içindeki `source` ile `spot.update` içindeki `source`, `move` ve `moveSource` nokta değil
   **farktır** (`[dx, dy]`): iki ucu da `RETOUCH` ile çevir, farkı gönder (`source` için kaynak eksi hedef).
+- `source` verilmeyen `spot.add` ile `spot.refreshSource`, kaynağı çizginin tamamına bakarak seçer (`spots.rs`): kaynak görünen fotoğrafın içinde
+  ve çizginin dışındadır. Motor yalnızca ilk noktaya bakıyordu; kenardan başlayan çizgide yer bulamıyor, ortadakinde de kusuru çoğu zaman yine
+  kusurla kapatıyordu. Çevresinde yer olan tek dokunuşta seçim motorundur. Uygun yer yoksa komut motora olduğu gibi gider: `spot.add` yine ekler.
 - Bilinen sınır: motor kırmızı gözü lens düzeltmesinden önceki fotoğrafta arar. Lens düzeltmeli RAW'da kenara yakın bir gözde düzeltme gözün
   yanına düşebilir; hangi `PointSpace` verilirse verilsin değişmez.
 - Fırçanın `size` değeri çapı değil **yarıçapıdır**. O da radyalin `rx` ve `ry` değerleri de kırpılmamış fotoğrafın uzun kenarının oranıdır.
@@ -484,6 +493,11 @@ sealed class EditorException(message: String) : Exception(message) {
   yenisi gelene kadar eskisi durur; aynı kalanlar önbellekten gelir.
 - **Miktar:** sürüklerken `renderPreview(preset = PresetAmount(id, amount), draft = true)`, parmak kalkınca bir kez `applyPreset`. `preset`
   fotoğrafı değiştirmeden, `applyPreset`ten sonra görünecek hâli verir; `renderRegion`da da çalışır. `before = true` iken etkisizdir.
+- Miktar, renk derecelendirmede (`grading`: `shadows`, `midtones`, `highlights`, `global`) `hue` ve `sat`ı birlikte, renk olarak karıştırır (kural
+  Mert'in, 2026-12-28). %100'e kadar fotoğrafın ve presetin rengi vektör olarak karışır; %100'ün üstünde `hue` presetinki, `sat` presetin `sat`ı x Miktar olur,
+  en çok 100. Renkler birbirini tam götürürse `hue` presetinkidir. `lum` motordaki gibi ölçeklenir, %0 hiçbir şeyi değiştirmez. Örnek: turuncu (40, `sat` 30)
+  üstüne mavi (215, `sat` 20) %50'de (50, 5), %100'de (215, 20), %200'de (215, 40). Kaydedilmiş presette renksiz bölge `hue` 0 ve `sat` 0'dır;
+  o bölgede fotoğrafın rengi yalnızca solar, kırmızıya dönmez. Motor iki sayıyı ayrı ölçeklediği için bunu köprü yapar.
 - `applyPreset` hep presetten önceki ayarların üstüne uygular, başka bir preset öncekinin yerine geçer. Dokunma ve ardından gelen Miktar
   değişiklikleri geçmişte tek adımdır, geri al presetten öncesine döner. Uygulanmış preset aynı miktarla yeniden uygulanınca hiçbir şey değişmez.
   Süren bir sürükleme önce biter ve kendi adımı olur. 200'den büyük miktar, bilinmeyen fotoğraf ya da preset `InvalidRequest`.
@@ -506,6 +520,7 @@ sealed class EditorException(message: String) : Exception(message) {
 - Başka uzantı, klasör ve fırça ayarı taşıyan XMP `Unsupported`; okunamayan ya da içinde preset olmayan dosya `Corrupt`; sınırı aşan `TooLarge`;
   olmayan dosya `InvalidRequest`. Dosyadaki bir preset bile bozuksa hiçbiri eklenmez. Kaydedilemeyecek kadar büyük sayılar taşıyan bir preset
   bazen ancak uygulanırken anlaşılır: o zaman `applyPreset` `Corrupt` verir ve fotoğraf değişmez.
+- Dosyadaki noktası olmayan lekeler alınmaz: motor onlar için bir şey çizmez, `incomplete` de saymaz. `develop.get` presetten böyle bir leke getirmez.
 - Şimdiki sınırlar (geçici, `limits.rs`): dosya 4 MiB, dosyada 1000 preset, bir presette toplam 200 leke ve maske bileşeni (boyanmış çizgilerin 50
   noktası bir tane sayılır). Motor bunları tek tek çizer: sınırın hemen altındaki en ağır presetin küçük resmi bilgisayarda 6-16 saniye sürdü. Uzun adlar
   100 karaktere kısaltılır.
@@ -734,8 +749,9 @@ enum class StampCorner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
 - Bellek ölçüldü (2026-12-26, bilgisayarda, kalite 90 JPEG): 24 MP'de en yüksek an damgasız 916, damgalı 916 MiB; 50 MP'de ikisinde de 1914 MiB.
   En büyük damga (boyut 0,15, fotoğraf eninde) en çok 2 MiB ekliyor. Bu yüzden `maxExportLongEdge` değişmedi.
 - Damga, telefonda 1080×2400 taslak kareye yaklaşık 4 ms ekliyor (97 yerine 101 ms).
-- Damganın resmi, dışa aktarma sürerken `outputDir` içinde `.stamp.png` olarak durur ve sonunda silinir. Motor son damganın açılmış hâlini
-  bellekte tutar: her zamanki boyutta 1-2 MiB, en büyüğünde 13 MiB.
+- Damganın resmi, dışa aktarma sürerken `outputDir` içinde `.stamp.png` olarak durur ve sonunda silinir. Motor yeni damgayı dosyanın
+  değişme zamanından tanır; köprü her damgaya ayrı bir zaman yazar, yoksa çok hızlı iki dışa aktarmanın ikincisine eski damga basılabilirdi.
+  Motor son damganın açılmış hâlini bellekte tutar: her zamanki boyutta 1-2 MiB, en büyüğünde 13 MiB.
 
 **Yazı tipleri**
 
@@ -784,8 +800,8 @@ kütüphane açılmadan önce ekler. `builtIn = true` olur: adları değiştiril
 - Kullanılan ayarlar: `light`, `curve`, `color`, `vignette`, `grain`, `detail` ve radyal maske. Her presetten aynı fotoğrafta önce/sonra örneği
   PR'a eklenir; görünüşe birlikte karar verilir.
 - Soğuk ton `wb` ile değil, kırmızı ve mavi kanalın eğrisiyle verilir. `wb.temp` RAW'da kelvindir ve kullanıcının beyaz dengesini ezer; akşam ışığında çekilmiş
-  RAW ile JPEG'de aynı preset farklı görünürdü. `grading` da kullanılmaz: motor Miktar'ı renk açısına (`hue`) da uygular, mavi %50'de ve
-  %200'de başka bir renge döner. **Bilinen sınır:** motorun `grading` kullanan 19 hazır presetinde bu olur, düzeltmek `crates/*`'ı değiştirmek demektir.
+  RAW ile JPEG'de aynı preset farklı görünürdü. `grading` da kullanılmaz: presetler yazılırken Miktar onun renk açısını kaydırıyordu (artık
+  kaydırmıyor, 6.2 "Presetler").
 
 **Arayüzde görülecekler ve sınırlar**
 
@@ -911,12 +927,11 @@ GitHub'daki `android` dalında duran metni açar; bu yüzden dosyaların adı ve
 (üstteki tarih dahil). Bu, köprüdeki ve motordaki değişiklikler için de geçerlidir: dışa aktarılan dosyaya yazılan bilgiler, silinen
 fotoğraftan kalan kayıtlar, geçici dosyalar.
 
-**Bekleyen iş, silme (Enes, köprü; karar 2026-12-25):** Silinen fotoğrafın küçük resimleri `library/thumbs`'ta, kayıtları (dosya adı,
-düzenlemeler, konum) `library/catalog.log`'da kalıyor. Motor günlüğü ancak 2000 kayıtta, 16 MB'ta ya da `Editor` kapanınca toparlıyor;
-uygulama `Editor`'ü hiç kapatmıyor. Köprü, silme sırasında ikisini de temizleyecek. **Aynı PR'da** iki politikanın "Tek bir fotoğraf" /
-"One photo" maddesindeki "bir süre daha kalabilir" / "may stay in the private folder for a while" cümlesi ve onu izleyen "hemen silmek
-için" / "To delete them right away" cümlesi de çıkacak. Paylaşım için hazırlanan kopyayı (`cache/share`) uygulama fotoğrafla birlikte siler
-(`Exporter.photosRemoved`).
+**Silinen fotoğraf (2026-12-28):** Köprü, silme sırasında fotoğrafın kopyasını, `library/thumbs`'taki resimlerini ve `library/catalog.log`'daki
+kayıtlarını birlikte kaldırır (6.2 "Silme"). Paylaşım için hazırlanan kopyayı (`cache/share`) uygulama siler (`Exporter.photosRemoved`).
+**Dikkat:** Motor, kayıt biçimi değişen bir sürüme geçince ya da bozuk bir günlük bulunca eski dosyaların kopyasını saklar
+(`catalog.snap.v*`, `catalog.log.v*`, `catalog.log.damaged-*`; `docs/catalog-persistence.md`). Köprü bunları temizlemiyor. Bugün böyle bir
+kopya oluşturan sürüm geçişi yok; motor güncellenirken bakılacak.
 
 ## 9. Yapılmayan denetimler
 

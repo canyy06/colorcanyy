@@ -10,6 +10,8 @@ use lightcraft_codecs::{ChromaSubsampling, DecodeOptions, EncodeImage, EncodeMet
 use lightcraft_engine::catalog::PhotoId;
 use lightcraft_meta::{DateTime, Metadata, write_exif};
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime};
 
 const GREY: u8 = 90;
 const CORNERS: [StampCorner; 4] = [StampCorner::TopLeft, StampCorner::TopRight, StampCorner::BottomLeft, StampCorner::BottomRight];
@@ -100,6 +102,33 @@ fn the_exported_file_has_the_stamp_where_the_preview_showed_it() {
             assert!((bottom - top + 1).abs_diff((603.0 * 0.05) as u32) <= 2, "{font:?}: {} high", bottom - top + 1);
         }
     }
+}
+
+/// The engine tells a new stamp from the last one by the time of its file, and on a phone the clock can stand still
+/// between two quick exports.
+#[test]
+fn each_stamp_file_has_a_time_of_its_own() {
+    struct Time(PathBuf, Arc<Mutex<Vec<SystemTime>>>);
+    impl ExportListener for Time {
+        fn on_stage(&self, stage: ExportStage) -> bool {
+            if stage == ExportStage::Rendering {
+                self.1.lock().unwrap().push(std::fs::metadata(&self.0).unwrap().modified().unwrap());
+            }
+            true
+        }
+    }
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let photo = import(&editor, &dir, (64, 48), None).id;
+    let out = out_dir(&dir);
+    let times = Arc::new(Mutex::new(Vec::new()));
+    for text in ["1", "2"] {
+        let settings = settings(Some(stamp(text, StampFont::Segment, StampCorner::TopLeft)));
+        let listener = Time(out.join(".stamp.png"), times.clone());
+        editor.export_photo(photo, settings, out.to_str().unwrap().into(), Box::new(listener)).unwrap();
+    }
+    let times = times.lock().unwrap();
+    assert!(times[1].duration_since(times[0]).unwrap() >= Duration::from_secs(1), "{times:?}");
 }
 
 #[test]

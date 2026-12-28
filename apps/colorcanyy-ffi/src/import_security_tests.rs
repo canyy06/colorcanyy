@@ -449,6 +449,25 @@ fn dng_with_settings(settings: &serde_json::Value) -> Vec<u8> {
     dng_edited(64, 48, 0.1, &edits, "", |x, y| (64 + (x * 7 + y * 13) % 3000) as u16)
 }
 
+/// The app finds a spot by its first point.
+#[test]
+fn a_spot_without_points_in_the_photos_own_file_is_left_out() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let settings = json!({"light": {"exposure": 0.5}, "spots": [{"points": []}, {"points": [{"x": 0.5, "y": 0.6}]}, {}]});
+    let imported = import(&editor, &source(&dir, "a.dng", &dng_with_settings(&settings))).unwrap();
+    assert!(!imported.spots_and_masks_left_out, "nothing that could be seen is missing");
+    let photo = imported.photo.id;
+    let left = develop(&editor, photo);
+    assert_eq!(left.light.exposure, 0.5);
+    assert_eq!(left.spots.iter().map(|s| s.points.len()).collect::<Vec<_>>(), [1]);
+
+    // no step of the history brings them back
+    run(&editor, photo, "develop.set", json!({"control": "light.contrast", "value": 10.0}));
+    run(&editor, photo, "history.restore", json!({"index": 0}));
+    assert_eq!(develop(&editor, photo), left);
+}
+
 /// A number too large for its field is written as nothing, which cannot be read back: the library would not open again.
 #[test]
 fn no_photo_keeps_the_library_from_opening_again() {
