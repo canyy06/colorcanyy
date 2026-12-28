@@ -146,6 +146,10 @@ yaz ve onayımı bekle. Her fazda `docs/android.md` içindeki **Durum** bölüm�
    - `target-lexicon` (`Apache-2.0 WITH LLVM-exception`, 2026-12-20): yalnızca derleme aracında (`colorcanyy-bindgen`), APK'ya girmez.
    - `jpeg-encoder` (IJG): "This software is based in part on the work of the Independent JPEG Group." cümlesi `NOTICE`'ta kalacak ve
      lisanslar ekranına eklenecek.
+
+   **Veri istisnası** (2026-12-28, Mert Can ve Enes): CC-BY-4.0 yalnızca veri için ve kaynak gösterilerek kabul edilir. Bugün kapsamı motordaki
+   CIE renk verisidir (CIE 1931 renk eşleme fonksiyonları); kaynağı `NOTICE`'ta ve lisanslar ekranında yazılı kalacak. Kod, crate,
+   görsel ve font için geçerli değildir; `deny.toml`'a eklenmez. Bu lisansla başka bir veri gelirse dur ve sor.
 8. `cargo-about` ile Rust bağımlılıklarının lisans listesini, AboutLibraries ile Kotlin bağımlılıklarının listesini üret. İkisi birlikte
    uygulamadaki "Açık kaynak lisansları" ekranında görünsün. Inter ve diğer OFL fontların lisans metinleri dahil.
 9. Yeni eklenen her asset (ikon, font, görsel) `assets/ATTRIBUTION.md`'ye eklensin.

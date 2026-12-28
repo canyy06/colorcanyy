@@ -5,6 +5,8 @@ use ab_glyph::{Font, FontRef, GlyphId, PxScale, point};
 use lightcraft_codecs::{EncodeImage, EncodeMeta, Samples, encode_png};
 use lightcraft_engine::export::{Anchor, Watermark};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum StampFont {
@@ -206,6 +208,11 @@ impl DateStamp {
         let image = EncodeImage { width: stamp.width as u32, height: stamp.height as u32, channels: 4, samples: Samples::U8(&rgba) };
         let png = encode_png(&image, &EncodeMeta::default()).map_err(|e| EditorError::Internal(e.to_string()))?;
         std::fs::write(path, png)?;
+        // The engine keeps the picture it decoded last for each path, and knows a new one by its time only. Two quick
+        // exports can get the same one from the clock. A name for each export would keep every picture in memory.
+        static WRITTEN: AtomicU64 = AtomicU64::new(1);
+        let time = SystemTime::UNIX_EPOCH + Duration::from_secs(WRITTEN.fetch_add(1, Ordering::Relaxed));
+        std::fs::File::options().write(true).open(path)?.set_modified(time)?;
         Ok(Watermark {
             image: path.to_str().ok_or_else(|| EditorError::InvalidRequest("non-UTF-8 output folder".into()))?.into(),
             image_width: stamp.width as f32 / width as f32,
