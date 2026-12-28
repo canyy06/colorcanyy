@@ -343,6 +343,7 @@ sealed class EditorException(message: String) : Exception(message) {
   (6.9'daki tablo) ve en fazla 150 milyon. RAW'da kırpılmış boyuta değil, sensörün tamamına bakılır.
 - Başka bir programda düzenlenmiş RAW, ayarlarını dosyanın içinde getirir ve köprü onları alır. Sınırlardan biri aşılırsa fotoğraf **hiçbir lekesi
   ve maskesi olmadan** eklenir, öbür ayarları kalır ve `spotsAndMasksLeftOut = true` döner; arayüz bunu kullanıcıya söyler (alanı Mert onayladı).
+  Noktası olmayan lekeler her zaman atılır; bir şey çizmedikleri için `spotsAndMasksLeftOut` onları saymaz.
   Atılanlar geçmişte de yoktur, özgün dosya değişmez. Uygulama tam o sırada kapansa da ağır hâli kütüphanede kalmaz. Fotoğraf zaten
   kütüphanedeyse alan `false` gelir.
 - Fotoğrafın sınırları (geçici, `limits.rs`): toplam 200 leke ve maske bileşeni (presetteki gibi; lekelerin noktaları da sayıldığı için tek noktalı
@@ -730,8 +731,9 @@ enum class StampCorner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
 - Bellek ölçüldü (2026-12-26, bilgisayarda, kalite 90 JPEG): 24 MP'de en yüksek an damgasız 916, damgalı 916 MiB; 50 MP'de ikisinde de 1914 MiB.
   En büyük damga (boyut 0,15, fotoğraf eninde) en çok 2 MiB ekliyor. Bu yüzden `maxExportLongEdge` değişmedi.
 - Damga, telefonda 1080×2400 taslak kareye yaklaşık 4 ms ekliyor (97 yerine 101 ms).
-- Damganın resmi, dışa aktarma sürerken `outputDir` içinde `.stamp.png` olarak durur ve sonunda silinir. Motor son damganın açılmış hâlini
-  bellekte tutar: her zamanki boyutta 1-2 MiB, en büyüğünde 13 MiB.
+- Damganın resmi, dışa aktarma sürerken `outputDir` içinde `.stamp.png` olarak durur ve sonunda silinir. Motor yeni damgayı dosyanın
+  değişme zamanından tanır; köprü her damgaya ayrı bir zaman yazar, yoksa çok hızlı iki dışa aktarmanın ikincisine eski damga basılabilirdi.
+  Motor son damganın açılmış hâlini bellekte tutar: her zamanki boyutta 1-2 MiB, en büyüğünde 13 MiB.
 
 **Yazı tipleri**
 
