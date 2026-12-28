@@ -1,7 +1,6 @@
 package com.mertcan.colorcanyy
 
 import android.app.UiAutomation
-import android.os.ParcelFileDescriptor
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.test.core.app.ActivityScenario
@@ -22,12 +21,11 @@ import org.junit.Test
 class DialogsTest {
     private val long = "Summer holiday in Rome, Florence and Venice with the whole family, by the sea and in the evening sun".take(100)
 
-    private fun shell(command: String) =
-        ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)).use { it.readBytes() }
+    private val fontScale = Setting("system", "font_scale")
 
     @After
     fun restore() {
-        shell("settings put system font_scale 1.0")
+        fontScale.restore()
         Language.set(null)
     }
 
@@ -44,7 +42,7 @@ class DialogsTest {
     fun theButtonsStayInSightAndTheTextScrolls() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         Language.set("en")
-        shell("settings put system font_scale 2.0")
+        fontScale.set("2.0")
         // one after the other: Android can drop a turn that comes while the size of the text changes
         Screen.awaitThat("large text") { true.takeIf { instrumentation.targetContext.applicationContext.resources.configuration.fontScale == 2f } }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->

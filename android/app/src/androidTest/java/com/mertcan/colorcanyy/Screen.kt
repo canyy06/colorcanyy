@@ -35,6 +35,24 @@ object Language {
     }
 }
 
+/** One of Android's own settings, read before a test changes it: the phone gets back what it had, which can be no value at all. */
+class Setting(private val table: String, private val name: String) {
+    private val before = run("get $table $name")
+
+    fun set(value: String) {
+        run("put $table $name $value")
+    }
+
+    fun restore() {
+        run(if (before == "null") "delete $table $name" else "put $table $name $before")
+    }
+
+    private fun run(command: String): String {
+        val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("settings $command")
+        return ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }.decodeToString().trim()
+    }
+}
+
 /** What a screen reader finds on the screen, and the presses it can make. */
 object Screen {
     class Node(private val info: AccessibilityNodeInfo) {
