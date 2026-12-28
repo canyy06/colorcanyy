@@ -10,14 +10,40 @@ import com.mertcan.colorcanyy.data.CROP_ANGLE
 import com.mertcan.colorcanyy.data.Control
 import com.mertcan.colorcanyy.data.Crop
 import com.mertcan.colorcanyy.data.CropEdit
+import com.mertcan.colorcanyy.data.CropRect
 import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.History
+import com.mertcan.colorcanyy.data.LocalEdit
+import com.mertcan.colorcanyy.data.MASK_ERASE_LABEL
+import com.mertcan.colorcanyy.data.MASK_PAINT_LABEL
+import com.mertcan.colorcanyy.data.MASK_SHAPE
+import com.mertcan.colorcanyy.data.MASK_SHAPE_LABEL
+import com.mertcan.colorcanyy.data.MaskKind
+import com.mertcan.colorcanyy.data.MaskOp
+import com.mertcan.colorcanyy.data.MaskPart
+import com.mertcan.colorcanyy.data.MaskShape
+import com.mertcan.colorcanyy.data.Masks
+import com.mertcan.colorcanyy.data.Painted
+import com.mertcan.colorcanyy.data.PhotoPoint
 import com.mertcan.colorcanyy.data.Ratio
+import com.mertcan.colorcanyy.data.RedEye
+import com.mertcan.colorcanyy.data.Retouch
+import com.mertcan.colorcanyy.data.RetouchMode
+import com.mertcan.colorcanyy.data.Spot
 import com.mertcan.colorcanyy.data.Thumbnails
+import com.mertcan.colorcanyy.data.addEye
+import com.mertcan.colorcanyy.data.addMask
+import com.mertcan.colorcanyy.data.addPart
+import com.mertcan.colorcanyy.data.addSpot
 import com.mertcan.colorcanyy.data.beginDrag
 import com.mertcan.colorcanyy.data.copySettings
 import com.mertcan.colorcanyy.data.crop
+import com.mertcan.colorcanyy.data.deleteEye
+import com.mertcan.colorcanyy.data.deleteMask
+import com.mertcan.colorcanyy.data.deletePart
+import com.mertcan.colorcanyy.data.renameMask
+import com.mertcan.colorcanyy.data.deleteSpot
 import com.mertcan.colorcanyy.data.editLabel
 import com.mertcan.colorcanyy.data.endDrag
 import com.mertcan.colorcanyy.data.engineControls
@@ -25,19 +51,27 @@ import com.mertcan.colorcanyy.data.engineValues
 import com.mertcan.colorcanyy.data.flip
 import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.isBlackAndWhite
+import com.mertcan.colorcanyy.data.isLocal
+import com.mertcan.colorcanyy.data.isOfMask
 import com.mertcan.colorcanyy.data.levelAngle
+import com.mertcan.colorcanyy.data.masks
 import com.mertcan.colorcanyy.data.mirrored
+import com.mertcan.colorcanyy.data.newShape
 import com.mertcan.colorcanyy.data.pasteSettings
 import com.mertcan.colorcanyy.data.pickNeutral
 import com.mertcan.colorcanyy.data.redo
+import com.mertcan.colorcanyy.data.refreshSource
 import com.mertcan.colorcanyy.data.resetAll
 import com.mertcan.colorcanyy.data.resetCrop
 import com.mertcan.colorcanyy.data.restoreStep
+import com.mertcan.colorcanyy.data.retouch
 import com.mertcan.colorcanyy.data.rotate
 import com.mertcan.colorcanyy.data.setBlackAndWhite
 import com.mertcan.colorcanyy.data.setControls
 import com.mertcan.colorcanyy.data.setCrop
 import com.mertcan.colorcanyy.data.setFavorite
+import com.mertcan.colorcanyy.data.setShape
+import com.mertcan.colorcanyy.data.setSpotMode
 import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.data.toBitmap
 import com.mertcan.colorcanyy.data.turned
@@ -59,6 +93,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
@@ -100,7 +135,26 @@ data class EditorState(
     val crop: CropView? = null,
     /** How often the lines in the photo have levelled it: the screen reader is not at the slider. */
     val leveled: Int = 0,
-)
+    /** Kept when the Retouch tool closes, for the next time. */
+    val retouch: Retouch = Retouch(),
+    /** And these when the Mask tool does. */
+    val masks: Masks = Masks(),
+    /** A finger is on a slider for the size of the next stroke. */
+    val sizing: Boolean = false,
+) {
+    /** With the sliders of what is selected on the photo. */
+    fun withLocal() = copy(controls = controls.filterKeys { !isLocal(it) } + retouch.controls + masks.controls)
+
+    /** With other [values] of those. */
+    fun withLocal(values: Map<String, Double>) =
+        (if (values.keys.all(::isOfMask)) copy(masks = masks.with(values)) else copy(retouch = retouch.with(values))).withLocal()
+
+    fun localEdit(controls: Set<String>): LocalEdit? = when {
+        controls.all(::isOfMask) -> masks.localEdit(controls)
+        controls.all(::isLocal) -> retouch.localEdit()
+        else -> null
+    }
+}
 
 /** The photo before its crop, and the crop. Both are null until they are read. */
 data class CropView(
@@ -139,11 +193,12 @@ class EditorViewModel(
     /** [edit] counts the edits, so that each asks for a new preview. */
     private data class Request(val width: Int, val height: Int, val attempt: Int = 0, val edit: Int = 0, val draft: Boolean = false)
 
-    private class Drag(val controls: Set<String>, val from: Map<String, Control>) {
+    private class Drag(val controls: Set<String>, val from: Map<String, Control>, val local: LocalEdit?) {
         val engineControls = controls.flatMap(::engineControls)
+        val isLocal = controls.all(::isLocal)
 
-        /** The newest value the engine does not have yet. Null when no edit is waiting to take it. */
-        val next = AtomicReference<Map<String, Double>?>(null)
+        /** The newest change the engine does not have yet; it is told the number of the drag. Null when no edit is waiting to take it. */
+        val next = AtomicReference<((EditorInterface, Long?) -> Unit)?>(null)
 
         // these two are used by the edits only, which run one after the other
         var number: Long? = null
@@ -169,9 +224,34 @@ class EditorViewModel(
     /** Commands on their way that change any adjustment. Until the sliders show what came of it, an edit would start from old values. */
     private val replacing = AtomicInteger()
 
+    /** Those of them after which a spot can be another one than before, as after an undo: what is selected is not known until then. */
+    private val shuffling = AtomicInteger()
+
+    /** The edits after the last of these. */
+    @Volatile
+    private var shuffledAt = 0
+
+    /** The Retouch or the Mask tool while it is open. */
+    @Volatile
+    private var marking: Tool? = null
+
+    /** And what it shows on the photo is this photo's. */
+    @Volatile
+    private var marksRead = false
+
+    /** They could not be read, so [retry] has to. */
+    @Volatile
+    private var marksMissed = false
+
+    /** The sliders, the history and the photo's own facts are there. */
+    @Volatile
+    private var loaded = false
+
     /** The edits after the last command that can have changed the crop too, and those the [EditorState.image] has. */
     @Volatile
     private var replacedAt = 0
+
+    @Volatile
     private var shownEdit = 0
 
     /** An edit went wrong and the sliders have not been brought back yet. Used by the edits only. */
@@ -207,6 +287,8 @@ class EditorViewModel(
             combine(look, request.filterNotNull(), state.map { it.comparing }.distinctUntilChanged(), ::Triple).collectLatest { (look, request, before) -> showDetail(look.part, request, before) }
         }
         viewModelScope.launch { request.filterNotNull().collect { render(it) } }
+        // also when another mask is the selected one, whatever did that
+        viewModelScope.launch { state.map { it.masks.overlay }.distinctUntilChanged().drop(1).collect { preview(draft = false) } }
     }
 
     /** Asks for a preview that fits [width] x [height] pixels. */
@@ -246,7 +328,7 @@ class EditorViewModel(
         withContext(NonCancellable) {
             _state.update { it.copy(detailing = true) }
             try {
-                val size = RegionRequest(photoId, part.left, part.top, part.right, part.bottom, part.width.toUInt(), part.height.toUInt(), before)
+                val size = RegionRequest(photoId, part.left, part.top, part.right, part.bottom, part.width.toUInt(), part.height.toUInt(), before, maskOverlay = overlay.takeUnless { before })
                 val detail = editor.call { it.renderRegion(size).run { Detail(image.toBitmap(), left, top, right, bottom, reduced, part, request.edit) } }
                 _state.update {
                     when {
@@ -312,47 +394,59 @@ class EditorViewModel(
      * A slider moves, or a color wheel with its two [values]. All of it up to [endDrag] is one step in the history; meanwhile
      * the other sliders stand still: false, as while all adjustments are replaced.
      */
-    fun drag(values: Map<String, Double>): Boolean {
+    fun drag(values: Map<String, Double>, label: String = editLabel(values.keys)): Boolean {
         if (values.keys == cut) return false
         if (CROP_ANGLE in values) return moveCrop(CropEdit.Straighten) { it.straightened(values.getValue(CROP_ANGLE), size(it)) }
-        if (replacing.get() > 0 || values.keys.any { it !in state.value.controls }) return false
-        val label = editLabel(values.keys)
-        val drag = drag ?: Drag(values.keys.toSet(), state.value.controls).also { drag = it }
-        if (drag.controls != values.keys) return false
-        endCompare()
-        val moved = engineValues(values, drag.from)
-        waiting.incrementAndGet()
-        show(moved)
-        // an edit that is waiting takes this value along instead of the one it was made for
-        if (drag.next.getAndSet(moved) != null) {
-            waiting.decrementAndGet()
+        if (drag == null && forNextSpot(values)) {
+            _state.update { it.copy(sizing = values.keys.any(::isOfTip)) }
             return true
         }
+        if (isHeld(values.keys)) return false
+        val drag = hold(values.keys) ?: return false
+        val moved = engineValues(values, drag.from)
+        move(drag, label, { show(moved) }) { editor, number -> editor.put(drag.local, moved, number) }
+        return true
+    }
+
+    /** Begins to drag [controls] or goes on with it. Null while something else is held. */
+    private fun hold(controls: Set<String>): Drag? =
+        (drag ?: Drag(controls.toSet(), state.value.controls, state.value.localEdit(controls)).also { drag = it }).takeIf { it.controls == controls }
+
+    /** Shows the next of a [drag] at once. The engine gets each [change] or, when it is slower, the newest of them. */
+    private fun move(drag: Drag, label: String, show: () -> Unit, change: (EditorInterface, Long?) -> Unit) {
+        endCompare()
+        waiting.incrementAndGet()
+        show()
+        // an edit that is waiting takes this change along instead of the one it was made for
+        if (drag.next.getAndSet(change) != null) {
+            waiting.decrementAndGet()
+            return
+        }
         add {
-            val newest = drag.next.getAndSet(null) ?: moved
+            val newest = drag.next.getAndSet(null) ?: change
             val failure = attempt { editor ->
                 fun begin() = editor.beginDrag(photoId, label).also { drag.number = it }
                 val running = drag.number
                 if (running == null) begin()
                 try {
-                    editor.setControls(photoId, newest, running)
+                    newest(editor, running)
                 } catch (e: EditorException.InvalidRequest) {
                     // removing another photo ends the drag; without a new one every move would be a step of its own
                     if (running == null) throw e
                     begin()
-                    editor.setControls(photoId, newest)
+                    newest(editor, null)
                 }
             }
             if (failure != null) drag.failed = true
             preview(draft = true)
         }
-        return true
     }
 
     fun drag(control: String, value: Double) = drag(mapOf(control to value))
 
     /** Lets go of the slider or wheel for [controls], or of whatever is held. */
     fun endDrag(controls: Set<String>? = null) {
+        if (controls == null || controls.any(::isOfTip)) _state.update { it.copy(sizing = false) }
         if (controls != null && controls == cut) cut = null
         if (controls == null) endCrop() else if (controls == setOf(CROP_ANGLE)) endCrop(CropEdit.Straighten)
         val drag = drag?.takeIf { controls == null || it.controls == controls } ?: return
@@ -379,7 +473,7 @@ class EditorViewModel(
     /** Brings [controls] back in one step. False while a slider is held or all adjustments are replaced. */
     fun reset(controls: Set<String>): Boolean {
         if (controls == setOf(CROP_ANGLE)) return changeCrop(CropEdit.Straighten) { it.straightened(0.0, size(it)) }
-        if (drag != null || replacing.get() > 0) return false
+        if (drag != null || isHeld(controls)) return false
         val defaults = controls.associateWith { state.value.controls[it]?.spec?.default ?: return false }
         change(defaults, editLabel(controls, reset = true))
         return true
@@ -449,19 +543,49 @@ class EditorViewModel(
     }
 
     /** Runs a [command] after which any adjustment can be another. */
-    private fun replace(@StringRes done: Int?, quiet: Boolean = false, command: (EditorInterface) -> Unit) {
+    private fun replace(
+        @StringRes done: Int?,
+        quiet: Boolean = false,
+        shuffles: Boolean = true,
+        /** It changes the photo. */
+        preview: Boolean = true,
+        /** What of it is known before it is done. */
+        show: (EditorState) -> EditorState = { it },
+        command: (EditorInterface) -> Unit,
+    ) {
         cutDrag()
         endCompare()
         replacing.incrementAndGet()
+        if (shuffles) shuffling.incrementAndGet()
         waiting.incrementAndGet()
+        _state.update(show)
         add {
             if (attempt(command) == null && done != null) _state.update { it.copy(done = Done(done, quiet)) }
             forgetCrop()
-            settle(reload = true)
+            settle(reload = true) { if (preview) preview(draft = false) }
             replacedAt = request.value?.edit ?: 0
             replacing.decrementAndGet()
+            if (shuffles) {
+                shuffledAt = replacedAt
+                shuffling.decrementAndGet()
+                placeMarks()
+            }
         }
     }
+
+    /** These adjustments cannot be moved now: something changes them all, or they are not there. */
+    private fun isHeld(controls: Set<String>) =
+        (if (controls.all(::isLocal)) shuffling.get() > 0 || !marksRead else replacing.get() > 0) || controls.any { it !in state.value.controls }
+
+    /** With nothing selected the sliders of the Retouch tool change nothing in the photo. */
+    private fun forNextSpot(values: Map<String, Double>): Boolean {
+        if (!values.keys.all(::isLocal) || state.value.localEdit(values.keys) != null || values.keys.any { it !in state.value.controls }) return false
+        show(values)
+        return true
+    }
+
+    private fun EditorInterface.put(local: LocalEdit?, values: Map<String, Double>, drag: Long? = null) =
+        if (local == null) setControls(photoId, values, drag) else local.change(this, photoId, values, drag)
 
     fun noticeShown(notice: EditorException) = _state.update { if (it.notice == notice) it.copy(notice = null) else it }
 
@@ -473,7 +597,8 @@ class EditorViewModel(
 
     private fun change(values: Map<String, Double>, label: String = editLabel(values.keys)) {
         val now = state.value.controls
-        if (drag != null || replacing.get() > 0 || values.keys.any { it !in now } || values.all { (control, value) -> now[control]?.value == value }) return
+        if (drag != null || forNextSpot(values) || isHeld(values.keys) || values.all { (control, value) -> now[control]?.value == value }) return
+        val local = state.value.localEdit(values.keys)
         endCompare()
         val changed = engineValues(values, now)
         waiting.incrementAndGet()
@@ -484,7 +609,7 @@ class EditorViewModel(
                 // and then this is a step without a name
                 it.beginDrag(photoId, label)
                 try {
-                    it.setControls(photoId, changed)
+                    it.put(local, changed)
                 } finally {
                     it.endDrag(photoId)
                 }
@@ -499,6 +624,7 @@ class EditorViewModel(
     }
 
     private fun show(values: Map<String, Double>) = _state.update {
+        if (values.keys.all(::isLocal)) return@update it.withLocal(values)
         val changed = values.mapNotNull { (control, value) -> it.controls[control]?.let { shown -> control to shown.copy(value = value) } }
         it.copy(controls = (it.controls + changed).withBrightness())
     }
@@ -516,12 +642,16 @@ class EditorViewModel(
      * has. Only the engine knows that after a failure: it keeps an edit it could not save, but choosing the photo for the edit
      * can fail with the same error, and then there was no edit.
      */
-    private suspend fun settle(reload: Boolean, preview: Boolean = true) {
+    private suspend fun settle(reload: Boolean, show: () -> Unit = { preview(draft = false) }) {
         if (reload) astray = true
         try {
             val (photo, history) = editor.call { it.photo(photoId) to it.history(photoId) }
             // with more edits to come the engine's values are old already; the last of them brings the sliders back
-            val (controls, blackAndWhite) = if (astray && waiting.get() == 1) editor.call { it.sliders(photoId) to it.isBlackAndWhite(photoId) } else null to false
+            val (controls, blackAndWhite, marks) = if (astray && waiting.get() == 1) {
+                editor.call { Triple(it.sliders(photoId), it.isBlackAndWhite(photoId), it.marks()) }
+            } else {
+                Triple(null, false, null)
+            }
             var isBack = false
             _state.update {
                 val current = controls?.takeIf { waiting.get() == 1 }
@@ -532,15 +662,207 @@ class EditorViewModel(
                     photo = photo, canUndo = history.canUndo, canRedo = history.canRedo,
                     controls = if (current == null) it.controls else (current + held).withBrightness(),
                     blackAndWhite = if (current == null) it.blackAndWhite else blackAndWhite,
-                ).withCropAngle()
+                    // what a finger holds stays as it shows, like the sliders
+                ).run { if (current == null || marks == null || drag?.isLocal == true) this else marks(this) }.withCropAngle().withLocal()
             }
-            if (isBack) astray = false
+            // the marks a finger holds one of are read when it lets go
+            if (isBack && (marking == null || drag?.isLocal != true)) astray = false
         } catch (_: EditorException) {
             // it was told already, or the preview will
         }
-        // with the frame the photo behind it stays the same
-        if (preview || cropMissed || !cropping || cropNow == null) preview(draft = false)
+        show()
     }
+
+    /** With the frame the photo behind it stays the same. */
+    private fun previewBehindFrame() {
+        if (cropMissed || !cropping || cropNow == null) preview(draft = false)
+    }
+
+    /** Opens the Retouch or the Mask tool; any other [tool] closes it. */
+    fun openMarks(tool: Tool) {
+        val opened = tool.takeIf { it == Tool.Retouch || it == Tool.Mask }
+        if (opened == marking) return
+        endDrag()
+        marking = opened
+        marksRead = false
+        // it can have been turned or cropped since, and with it everything on it
+        _state.update { it.copy(retouch = it.retouch.copy(selected = null, placed = false), masks = it.masks.copy(placed = false, shown = false)).withLocal() }
+        if (opened != null) readMarks(opened)
+    }
+
+    private fun readMarks(opened: Tool) = edits.add {
+        marksMissed = null != attempt { editor ->
+            val marks = editor.marks()
+            // another tool can be open by now
+            if (marks == null || marking != opened) return@attempt
+            _state.update { marks(it).withLocal() }
+            marksRead = true
+            placeMarks()
+        }
+    }
+
+    /** Reads what the open tool has on the photo, to be put into the state. */
+    private fun EditorInterface.marks(): ((EditorState) -> EditorState)? = when (marking) {
+        Tool.Retouch -> retouch(photoId).let { read -> { it.copy(retouch = it.retouch.reloaded(read)) } }
+        Tool.Mask -> masks(photoId).let { read -> { it.copy(masks = it.masks.reloaded(read)) } }
+        else -> null
+    }
+
+    /** The photo on the screen is the one the marks were read from, not the one before an undo or without the crop. */
+    private fun areMarksPlaced(state: EditorState) =
+        marking != null && marksRead && state.opened && state.crop == null && shuffling.get() == 0 && shownEdit >= shuffledAt
+
+    /** After each thing that can have made it so. */
+    private fun placeMarks() = _state.update {
+        if (!areMarksPlaced(it)) return@update it
+        it.copy(retouch = it.retouch.copy(placed = marking == Tool.Retouch), masks = it.masks.copy(placed = marking == Tool.Mask))
+    }
+
+    /** False while the masks are not known. */
+    private val masksRead get() = marking == Tool.Mask && marksRead && shuffling.get() == 0
+
+    /** In the middle of [seen], the part of the photo that is on the screen. */
+    fun addMask(kind: MaskKind, seen: CropRect) {
+        if (!masksRead) return
+        val shape = newShape(kind, state.value.masks.frame, seen)
+        edit(R.string.mask_added, { it.copy(masks = it.masks.plus(shape)) }) {
+            it.addMask(photoId, kind, shape)
+        }
+    }
+
+    /** To the selected mask. */
+    fun addMaskPart(op: MaskOp, kind: MaskKind, seen: CropRect) {
+        val masks = state.value.masks
+        val mask = masks.mask?.takeIf { masksRead } ?: return
+        val shape = newShape(kind, masks.frame, seen)
+        edit(R.string.mask_part_added, { it.copy(masks = it.masks.plus(MaskPart(shape, op))) }) {
+            it.addPart(photoId, mask.id, mask.parts.size, op, kind, shape)
+        }
+    }
+
+    fun selectMask(id: Long) = select(id, null)
+    fun selectMaskPart(index: Int) = select(state.value.masks.mask?.id, index)
+
+    private fun select(mask: Long?, part: Int?) {
+        val before = state.value.masks
+        val after = before.copy(chosen = mask, chosenPart = part)
+        if (after.mask === before.mask && after.partIndex == before.partIndex) return
+        // a finger that still holds something would go on with that of the other one
+        cutDrag()
+        _state.update { it.copy(masks = it.masks.copy(chosen = mask, chosenPart = part, erasing = false)).withLocal() }
+    }
+
+    /** Paints red what the selected mask takes in. */
+    fun showMask(on: Boolean) {
+        endCompare()
+        _state.update { it.copy(masks = it.masks.copy(shown = on)) }
+    }
+
+    fun deleteMask() {
+        val id = state.value.masks.mask?.id?.takeIf { masksRead } ?: return
+        edit(R.string.mask_deleted, { it.copy(masks = it.masks.withoutMask()) }) { it.deleteMask(photoId, id) }
+    }
+
+    /** The selected one of the shapes the mask is made of. */
+    fun deleteMaskPart() {
+        val masks = state.value.masks
+        val id = masks.mask?.id?.takeIf { masksRead && masks.canDeletePart } ?: return
+        edit(R.string.mask_part_deleted, { it.copy(masks = it.masks.withoutPart()) }) { it.deletePart(photoId, id, masks.partIndex) }
+    }
+
+    /** False while it is not known which mask has this [id]. */
+    fun renameMask(id: Long, name: String): Boolean {
+        if (!masksRead || state.value.masks.all.none { it.id == id }) return false
+        edit(R.string.mask_renamed, { it.copy(masks = it.masks.renamed(id, name)) }, preview = false) { it.renameMask(photoId, id, name) }
+        return true
+    }
+
+    /** A finger or key changes the shape of the mask. All of it up to [endShape] is one step in the history. */
+    fun moveShape(shape: MaskShape): Boolean {
+        val masks = state.value.masks
+        val mask = masks.mask
+        if (cut == Shape || mask == null || !masks.placed || !areMarksPlaced(state.value)) return false
+        val drag = hold(Shape) ?: return false
+        val label = if (shape !is Painted) MASK_SHAPE_LABEL else if (masks.erases) MASK_ERASE_LABEL else MASK_PAINT_LABEL
+        move(drag, label, { _state.update { it.copy(masks = it.masks.with(shape)) } }) { editor, number ->
+            editor.setShape(photoId, mask.id, masks.partIndex, shape, number)
+        }
+        return true
+    }
+
+    fun endShape() = endDrag(Shape)
+
+    fun setErasing(erasing: Boolean) = _state.update { it.copy(masks = it.masks.copy(erasing = erasing)) }
+
+    fun setRetouchMode(mode: RetouchMode) {
+        val (retouch, selected) = state.value.retouch.let { it to it.selected }
+        if (mode == retouch.mode || shuffling.get() > 0) return
+        // spots can be made into each other
+        if (selected == null || retouch.spot == null || mode == RetouchMode.RedEye) {
+            cutDrag()
+            return _state.update { it.copy(retouch = it.retouch.copy(mode = mode, selected = null)).withLocal() }
+        }
+        editSpots(null, { it.copy(mode = mode, spots = it.spots.mapIndexed { index, spot -> if (index == selected) spot.copy(mode = mode) else spot }) }) {
+            it.setSpotMode(photoId, selected, mode)
+        }
+    }
+
+    /** One of the spots, or of the eyes in their mode; null for none. */
+    fun select(index: Int?) {
+        if (shuffling.get() > 0) return
+        // a finger that still holds a slider would go on with that of the other one
+        cutDrag()
+        _state.update {
+            val retouch = it.retouch.copy(selected = index)
+            it.copy(retouch = retouch.copy(mode = retouch.spot?.mode ?: retouch.mode)).withLocal()
+        }
+    }
+
+    /** Repairs where a finger was on the photo. False while that is about to look different. */
+    fun repair(points: List<PhotoPoint>): Boolean {
+        val retouch = state.value.retouch
+        if (!retouch.placed || !areMarksPlaced(state.value) || points.isEmpty()) return false
+        val spot = retouch.brush.run { Spot(retouch.mode, points, size, feather, opacity) }
+        editSpots(R.string.spot_added, { it.copy(spots = it.spots + spot, selected = it.spots.size) }) { it.addSpot(photoId, spot) }
+        return true
+    }
+
+    fun repairEye(eye: RedEye): Boolean {
+        if (!state.value.retouch.placed || !areMarksPlaced(state.value)) return false
+        editSpots(R.string.eye_added, { it.copy(eyes = it.eyes + eye, selected = it.eyes.size) }) { it.addEye(photoId, eye) }
+        return true
+    }
+
+    fun deleteSelected() {
+        val retouch = state.value.retouch
+        val index = retouch.selected?.takeIf { shuffling.get() == 0 } ?: return
+        val isEye = retouch.eye != null
+        editSpots(R.string.spot_deleted, {
+            if (isEye) it.copy(eyes = it.eyes.without(index), selected = null) else it.copy(spots = it.spots.without(index), selected = null)
+        }) { if (isEye) it.deleteEye(photoId, index) else it.deleteSpot(photoId, index) }
+    }
+
+    private fun <T> List<T>.without(index: Int) = filterIndexed { at, _ -> at != index }
+
+    fun refreshSource() {
+        val index = state.value.retouch.selected?.takeIf { shuffling.get() == 0 && state.value.retouch.spot != null } ?: return
+        editSpots(null, { it }) {
+            val done = try {
+                it.refreshSource(photoId, index)
+                Done(R.string.source_changed, quiet = true)
+            } catch (_: EditorException.InvalidRequest) {
+                Done(R.string.no_other_source)
+            }
+            _state.update { state -> state.copy(done = done) }
+        }
+    }
+
+    private fun editSpots(@StringRes done: Int?, change: (Retouch) -> Retouch, command: (EditorInterface) -> Unit) =
+        edit(done, { it.copy(retouch = change(it.retouch)) }, command = command)
+
+    /** Shows [change] at once: what comes next counts the spots and masks as the engine will have them after the [command]. */
+    private fun edit(@StringRes done: Int?, change: (EditorState) -> EditorState, preview: Boolean = true, command: (EditorInterface) -> Unit) =
+        replace(done, quiet = true, shuffles = false, preview, show = { change(it).withLocal() }, command)
 
     /** Opens or closes the Crop tool. */
     fun openCrop(open: Boolean) {
@@ -580,7 +902,7 @@ class EditorViewModel(
         showCrop(now)
         if (now.rect != held.from.rect || now.angle != held.from.angle) {
             waiting.incrementAndGet()
-            add { settle(reload = !cropStep(held.from, now) { it.setCrop(photoId, now, held.edit) }, preview = false) }
+            add { settle(reload = !cropStep(held.from, now) { it.setCrop(photoId, now, held.edit) }, ::previewBehindFrame) }
         } else if (now.ratio != held.from.ratio) {
             // nothing to see in the photo, so no step: the next one takes it along
             edits.add { engineCrop = engineCrop?.copy(ratio = now.ratio) }
@@ -632,7 +954,7 @@ class EditorViewModel(
                 }
             }
             if (failure != null) forgetCrop()
-            settle(reload = !right, preview = false)
+            settle(reload = !right, ::previewBehindFrame)
             replacing.decrementAndGet()
         }
     }
@@ -685,7 +1007,7 @@ class EditorViewModel(
         add {
             val right = cropStep(before, after) { command(it, before) }
             // turned, the photo has another size on the screen
-            settle(reload = !right, preview = turnsImage)
+            settle(reload = !right) { if (turnsImage) preview(draft = false) else previewBehindFrame() }
         }
         return true
     }
@@ -720,16 +1042,18 @@ class EditorViewModel(
         true
     }
 
+    private val overlay get() = state.value.masks.overlay?.toUInt()
+
     private fun preview(draft: Boolean) = request.update { it?.copy(edit = it.edit + 1, draft = draft) }
 
     private suspend fun render(request: Request) {
         if (!request.draft) _state.update { it.copy(loading = true, error = null) }
         try {
-            if (state.value.controls.isEmpty()) load()
+            if (!loaded) load()
             if (cropping && renderCrop(request)) return
             // half the size is enough for what moves
             val scale = if (request.draft) 2 else 1
-            val size = PreviewRequest(photoId, request.width.dividedBy(scale), request.height.dividedBy(scale), request.draft)
+            val size = PreviewRequest(photoId, request.width.dividedBy(scale), request.height.dividedBy(scale), request.draft, maskOverlay = overlay)
             val (image, photo) = editor.call { it.renderPreview(size).toBitmap() to it.photo(photoId) }
             val full = IntSize(photo.outputWidth.toInt(), photo.outputHeight.toInt())
             shownEdit = request.edit
@@ -739,12 +1063,18 @@ class EditorViewModel(
                     opened = true, loading = false, error = null, crop = it.crop.takeIf { cropping },
                 )
             }
+            placeMarks()
         } catch (_: EditorException.InvalidRequest) {
             // the size is never what is wrong, see fit()
             _state.update { it.copy(loading = false, gone = true) }
         } catch (e: EditorException) {
             _state.update { it.copy(loading = false, error = e) }
         }
+    }
+
+    private companion object {
+        /** What is held when a finger is on the shape of a mask. */
+        val Shape = setOf(MASK_SHAPE)
     }
 
     private fun Int.dividedBy(scale: Int) = ((this + scale - 1) / scale).toUInt()
@@ -755,6 +1085,8 @@ class EditorViewModel(
         val photo = editor.call { it.photo(photoId) }
         _state.update { it.copy(photo = photo, image = it.image ?: thumbnails.cached(photo)) }
         val (controls, history, blackAndWhite) = editor.call { Triple(it.sliders(photoId), it.history(photoId), it.isBlackAndWhite(photoId)) }
-        _state.update { it.copy(controls = controls, blackAndWhite = blackAndWhite, canUndo = history.canUndo, canRedo = history.canRedo) }
+        _state.update { it.copy(controls = controls, blackAndWhite = blackAndWhite, canUndo = history.canUndo, canRedo = history.canRedo).withLocal() }
+        loaded = true
+        if (marksMissed) marking?.let(::readMarks)
     }
 }

@@ -113,9 +113,15 @@ abstract class EditorOnScreen {
 
     /** With [thumbnail] the photo is known from the library, and this does not wait until it is open. */
     protected fun open(section: Section, photo: Bitmap = halves(), textSize: Float = 1f, thumbnail: Boolean = false, prepare: () -> Unit = {}) {
-        sections = listOf(section)
         val source = File(dir, "photo.png")
         source.outputStream().use { photo.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        open(section, source, textSize, thumbnail, prepare)
+    }
+
+    protected fun openRaw(section: Section, photo: ByteArray, prepare: () -> Unit = {}) = open(section, File(dir, "photo.dng").apply { writeBytes(photo) }, prepare = prepare)
+
+    private fun open(section: Section, source: File, textSize: Float = 1f, thumbnail: Boolean = false, prepare: () -> Unit) {
+        sections = listOf(section)
         id = runBlocking { host.call { it.importPhoto(source.path) } }.photo.id
         prepare()
         scenario = ActivityScenario.launch(MainActivity::class.java)

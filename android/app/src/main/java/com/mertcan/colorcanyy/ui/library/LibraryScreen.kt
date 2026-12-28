@@ -94,6 +94,9 @@ fun LibraryScreen(viewModel: LibraryViewModel, thumbnails: Thumbnails, onOpenPho
     // Android can give the question back without the selection it was about
     if (selection == null) LaunchedEffect(Unit) { confirmRemoval = false }
 
+    // photos can be on their way out while the next ones are being selected
+    LaunchedEffect(shown) { shown?.let { photos -> viewModel.keepSelected(photos.map { it.id }.toSet()) } }
+
     // what is added is no favorite yet: show it
     LaunchedEffect(state.importing != null) { if (state.importing != null) filter = Filter.All }
 

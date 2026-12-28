@@ -2,8 +2,11 @@ package com.mertcan.colorcanyy
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.LocaleManager
 import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
+import android.os.LocaleList
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -12,10 +15,24 @@ import android.view.accessibility.AccessibilityWindowInfo
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.test.platform.app.InstrumentationRegistry
 
+/** Which language Android has this app speak, a setting since Android 13. */
+object Language {
+    private val manager by lazy { InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(LocaleManager::class.java) }
+
+    /** Before a test changed it. Most tests look for English words: on a phone in another language it has to be English already. */
+    private val before by lazy { manager.applicationLocales }
+
+    /** Null for what it was. */
+    fun set(tag: String?) {
+        if (Build.VERSION.SDK_INT >= 33) manager.applicationLocales = before.let { if (tag == null) it else LocaleList.forLanguageTags(tag) }
+    }
+}
+
 /** What a screen reader finds on the screen, and the presses it can make. */
 object Screen {
     class Node(private val info: AccessibilityNodeInfo) {
         val texts = listOfNotNull(info.text?.toString(), info.contentDescription?.toString(), info.stateDescriptionOrNull())
+        val state get() = info.refresh().let { info.stateDescriptionOrNull() }
         /** Asked again: Android's copy of the node can be from before it could be pressed. */
         val enabled get() = info.refresh() && info.isEnabled
         @Suppress("DEPRECATION") // the new one needs Android 16
@@ -41,8 +58,13 @@ object Screen {
 
         fun perform(action: AccessibilityNodeInfo.AccessibilityAction) = action in info.actionList && info.performAction(action.id)
 
-        /** Runs one of the actions TalkBack offers in its menu. */
-        fun act(name: String) = info.performAction(checkNotNull(info.actionList.firstOrNull { it.label?.toString() == name }) { "no action $name" }.id)
+        /** Runs one of the actions TalkBack offers in its menu. Android's copy of the node can be without them for a moment. */
+        fun act(name: String) = info.performAction(
+            awaitThat("the action $name") {
+                info.refresh()
+                info.actionList.firstOrNull { it.label?.toString() == name }
+            }.id,
+        )
 
         fun type(text: String) = info.performAction(
             AccessibilityNodeInfo.ACTION_SET_TEXT,
@@ -122,13 +144,19 @@ object Screen {
     }
 
     /** Two fingers that are down at the same time, each at x to y. */
-    class TwoFingers(first: Pair<Float, Float>, second: Pair<Float, Float>) {
+    /** The first one moves by [nudge] before the second one comes, as it does when they do not land together. */
+    class TwoFingers(first: Pair<Float, Float>, second: Pair<Float, Float>, nudge: Float = 0f) {
         private val downTime = SystemClock.uptimeMillis()
         private val x = floatArrayOf(first.first, second.first)
         private val y = floatArrayOf(first.second, second.second)
 
         init {
             send(MotionEvent.ACTION_DOWN, 0)
+            if (nudge != 0f) repeat(10) {
+                y[0] += nudge / 10
+                SystemClock.sleep(8)
+                send(MotionEvent.ACTION_MOVE, 0)
+            }
             send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 0, 1)
         }
 
@@ -163,6 +191,9 @@ object Screen {
 
     fun tap(x: Int, y: Int) = Finger(x.toFloat(), y.toFloat()).lift()
 
+    /** A row, to its beginning. */
+    fun scrollBack() = nodes().any { it.perform(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT) }
+
     /** Moves the list that scrolls up and down by a page; false at its end. */
     fun scroll(forward: Boolean): Boolean {
         val action = if (forward) AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN else AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP
@@ -191,6 +222,9 @@ object Screen {
     }
 
     fun await(text: String): Node = awaitThat("\"$text\"") { find(text) }
+
+    /** Again when what was found is gone before the click gets there, as it can be while the screen changes. */
+    fun click(text: String) = awaitThat("\"$text\" to click") { find(text)?.click()?.takeIf { it } ?: null.also { lookAgain() } }
 
     fun awaitGone(text: String, timeout: Long = 8000) {
         awaitThat("no \"$text\"", timeout) { if (find(text) == null) true else null }

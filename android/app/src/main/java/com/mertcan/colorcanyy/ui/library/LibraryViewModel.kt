@@ -87,6 +87,9 @@ class LibraryViewModel(
 
     fun endSelection() = _state.update { it.copy(selection = null) }
 
+    /** Takes out what is not [shown] any more: nobody would see that it is removed or changed too. */
+    fun keepSelected(shown: Set<ULong>) = _state.update { it.copy(selection = it.selection?.intersect(shown)) }
+
     /** Adds the photo to the selection or takes it out, starting a selection if there is none. */
     fun toggle(id: ULong) = _state.update {
         val selection = it.selection.orEmpty()

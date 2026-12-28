@@ -1,13 +1,11 @@
 package com.mertcan.colorcanyy
 
-import android.app.LocaleManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
-import android.os.LocaleList
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.compose.setContent
@@ -96,15 +94,9 @@ class CropScreenTest {
     @After
     fun close() {
         scenario?.close()
-        if (Build.VERSION.SDK_INT >= 33) speak(null)
+        Language.set(null)
         engine.close()
         dir.deleteRecursively()
-    }
-
-    private fun speak(language: String?) {
-        if (Build.VERSION.SDK_INT < 33) return
-        context.getSystemService(LocaleManager::class.java).applicationLocales =
-            if (language == null) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(language)
     }
 
     /** Left half red, right half blue. */
@@ -119,7 +111,7 @@ class CropScreenTest {
     }
 
     private fun open(language: String = "en", frame: String = "Crop frame", photo: Bitmap = halves(), prepare: () -> Unit = {}) {
-        speak(language)
+        Language.set(language)
         id = import(photo)
         prepare()
         scenario = ActivityScenario.launch(MainActivity::class.java)

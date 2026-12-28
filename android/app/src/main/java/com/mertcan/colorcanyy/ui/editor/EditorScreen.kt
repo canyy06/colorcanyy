@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -62,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.CROP_ANGLE
 import com.mertcan.colorcanyy.data.CropEdit
+import com.mertcan.colorcanyy.data.CropRect
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.ui.IconAction
 import com.mertcan.colorcanyy.ui.SwitchRow
@@ -91,11 +93,15 @@ fun EditorScreen(
     var exporting by rememberSaveable { mutableStateOf(false) }
     /** The slider whose number is being typed. */
     var typing by rememberSaveable { mutableStateOf<String?>(null) }
+    /** The mask that is getting a name. */
+    var naming by rememberSaveable { mutableStateOf<Long?>(null) }
     /** The band or region that is open in a section with a choice of them. */
     var chosen by rememberSaveable { mutableStateOf(mapOf<Section, Int>()) }
     var guides by rememberSaveable { mutableStateOf(Guides.Thirds) }
     /** The next touch on the photo says what is grey. */
     var picking by rememberSaveable { mutableStateOf(false) }
+    /** The photo is shown without the marks of the Retouch tool. */
+    var marksHidden by rememberSaveable { mutableStateOf(false) }
     /** What was done to the photo, for a screen reader that is not at it. */
     var said by remember { mutableStateOf("") }
     val zoom = rememberPhotoZoom(state.full)
@@ -179,6 +185,15 @@ fun EditorScreen(
         LaunchedEffect(section == Section.Crop, state.crop?.image == null) { if (section == Section.Crop) zoom.reset() }
         LaunchedEffect(section) { if (section != Section.Color) picking = false }
         BackHandler(picking) { picking = false }
+        LaunchedEffect(viewModel, section.tool) { viewModel.openMarks(section.tool) }
+        // opened again, the tool says "tap a spot": then that has to do something
+        LaunchedEffect(section) { if (section != Section.Retouch) marksHidden = false }
+        BackHandler(section == Section.Retouch && state.retouch.selected != null) { viewModel.select(null) }
+        val tools: (@Composable (Modifier) -> Unit)? = when {
+            section == Section.Retouch && !marksHidden -> ({ RetouchCanvas(state.retouch, state.sizing, zoom, viewModel, it) })
+            section == Section.MaskShape && state.masks.shape?.kind.isDrawn -> ({ MaskCanvas(state.masks, state.sizing, zoom, viewModel, it) })
+            else -> null
+        }
         val help = stringResource(R.string.pick_neutral_help)
         val onPick: ((Double, Double) -> Unit)? = if (!picking || section != Section.Color) null else { x, y ->
             if (viewModel.pickNeutral(x, y)) picking = false
@@ -188,9 +203,20 @@ fun EditorScreen(
             ToolPanel(
                 section, state.controls, actions, onSection = { onSections(sections.open(it)) }, modifier,
                 state.blackAndWhite, chosen = chosen[section] ?: 0, onChosen = { chosen = chosen + (section to it) },
+                top = {
+                    if (section.tool == Tool.Mask) {
+                        MaskList(state.masks, viewModel::selectMask, viewModel::showMask, onAdd = { kind ->
+                            viewModel.addMask(kind, zoom.seen())
+                            onSections(sections.open(if (kind.isDrawn) Section.MaskShape else Section.MaskAdjust))
+                        })
+                    }
+                },
+                hasSections = section.tool != Tool.Mask || state.masks.mask != null,
                 above = {
                     if (section == Section.Crop) CropRatios(state.crop, viewModel, say)
                     if (section.tool == Tool.Detail) DetailHeader(zoom, say)
+                    if (section == Section.Retouch) RetouchHeader(state.retouch, viewModel)
+                    if (section == Section.MaskShape) MaskShapePanel(state.masks, viewModel)
                     if (section == Section.Color) {
                         Box(Modifier.padding(horizontal = Spacing.medium)) {
                             SwitchRow(R.string.black_and_white, state.blackAndWhite, enabled = state.opened, onChange = viewModel::setBlackAndWhite)
@@ -204,7 +230,11 @@ fun EditorScreen(
                         })
                     }
                 },
-                below = { if (section == Section.Crop) CropButtons(state.crop, viewModel, say, guides, onGuides = { guides = it }) },
+                below = {
+                    if (section == Section.Crop) CropButtons(state.crop, viewModel, say, guides, onGuides = { guides = it })
+                    if (section == Section.Retouch) RetouchFooter(marksHidden, onHidden = { marksHidden = it })
+                    if (section == Section.MaskShape && state.masks.mask != null) MaskActions(state.masks, viewModel, onName = { naming = state.masks.mask?.id }, onAdd = { op, kind -> viewModel.addMaskPart(op, kind, zoom.seen()) })
+                },
                 said = said,
             )
         }
@@ -217,7 +247,7 @@ fun EditorScreen(
                         // a color wheel and room to scroll beside it at least
                         val width = min(size.width, (maxWidth / 2).coerceAtLeast(160.dp))
                         Row {
-                            Photo(state, snackbars, viewModel, guides, zoom, onPick, Modifier.weight(1f).fillMaxHeight())
+                            Photo(state, snackbars, viewModel, guides, zoom, onPick, tools, Modifier.weight(1f).fillMaxHeight())
                             panel(Modifier.width(width).fillMaxHeight())
                         }
                     }
@@ -227,10 +257,11 @@ fun EditorScreen(
                 val screen = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
                 Column {
                     BoxWithConstraints(Modifier.weight(1f)) {
-                        // two sliders under the section buttons at least
-                        val height = (screen * size.heightShare).coerceAtLeast(200.dp).coerceAtMost(maxHeight / 2)
+                        // two sliders under the section buttons at least; the Mask tool has its list and a heading there too
+                        val least = if (section.tool == Tool.Mask) 284.dp else 200.dp
+                        val height = (screen * size.heightShare).coerceAtLeast(least).coerceAtMost(maxHeight / 2)
                         Column {
-                            Photo(state, snackbars, viewModel, guides, zoom, onPick, Modifier.weight(1f).fillMaxWidth())
+                            Photo(state, snackbars, viewModel, guides, zoom, onPick, tools, Modifier.weight(1f).fillMaxWidth())
                             panel(Modifier.height(height).fillMaxWidth())
                         }
                     }
@@ -240,6 +271,12 @@ fun EditorScreen(
         }
     }
 
+    val named = state.masks.all.firstOrNull { it.id == naming }
+    // the number of a mask that is gone can be another one's later
+    LaunchedEffect(naming, named == null) { if (named == null) naming = null }
+    named?.let { mask ->
+        MaskNameDialog(mask.name ?: stringResource(R.string.mask_name, mask.id), onDone = { viewModel.renameMask(mask.id, it) }, onClose = { naming = null })
+    }
     typing?.let { id ->
         val control = state.controls[id]
         if (control != null) NumberDialog(control, onDone = { viewModel.set(id, it) }, onClose = { typing = null })
@@ -293,6 +330,8 @@ private fun Photo(
     zoom: PhotoZoom,
     /** Takes a point of the photo, from 0 to 1, while one is asked for. */
     onPick: ((x: Double, y: Double) -> Unit)?,
+    /** What a tool has on the photo: it takes the touches too. */
+    tools: (@Composable (Modifier) -> Unit)?,
     modifier: Modifier,
 ) {
     val part = zoom.takeIf { it.isClose }?.run { area?.part(now) }
@@ -326,6 +365,8 @@ private fun Photo(
                 Modifier.fillMaxSize(),
             )
             if (onPick != null) PointPicker(it, zoom, onPick, Modifier.fillMaxSize())
+            // the photo before its edits has no spots
+            if (tools != null && !state.comparing) tools(Modifier.fillMaxSize())
         }
         if (state.loading && !state.opened) Loading(isRaw = state.photo?.isRaw == true)
         if ((state.loading && state.opened) || (state.comparing && before == null) || state.detailing) Refreshing(Modifier.align(Alignment.TopCenter))
@@ -377,3 +418,7 @@ private fun ErrorDialog(error: EditorException, onRetry: () -> Unit, onBack: () 
         dismissButton = { TextButton(onBack) { Text(stringResource(R.string.back)) } },
     )
 }
+
+/** The part of the photo that is on the screen. */
+private fun PhotoZoom.seen() =
+    (area?.visible(now) ?: Rect(0f, 0f, 1f, 1f)).run { CropRect(left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble()) }

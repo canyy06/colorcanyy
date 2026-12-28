@@ -1,9 +1,7 @@
 package com.mertcan.colorcanyy
 
-import android.app.LocaleManager
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.LocaleList
 import androidx.activity.compose.setContent
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -55,7 +53,6 @@ import org.junit.runner.RunWith
 class ExportSheetTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val dir = File(context.filesDir, "sheet-test").apply { mkdirs() }
-    private val languages = context.getSystemService(LocaleManager::class.java)
     private var open by mutableStateOf(true)
     private var scenario: ActivityScenario<MainActivity>? = null
 
@@ -65,18 +62,18 @@ class ExportSheetTest {
     @After
     fun close() {
         scenario?.close()
-        languages.applicationLocales = LocaleList.getEmptyLocaleList()
+        Language.set(null)
         opened?.close()
         dir.deleteRecursively()
     }
 
-    /** Opens the sheet for a photo of 1200 x 600 pixels on a phone with [ram] bytes of memory. */
-    private fun show(language: String = "en", ram: Long = 4L shl 30, settings: Settings = Settings(), wrap: (EditorInterface) -> EditorInterface = { it }): ExportViewModel {
-        languages.applicationLocales = LocaleList.forLanguageTags(language)
+    /** Opens the sheet for a photo of [width] x 600 pixels on a phone with [ram] bytes of memory. */
+    private fun show(language: String = "en", ram: Long = 4L shl 30, settings: Settings = Settings(), width: Int = 1200, wrap: (EditorInterface) -> EditorInterface = { it }): ExportViewModel {
+        Language.set(language)
         opened?.close()
         val host = EditorHost { wrap(Editor.open(dir.path, ram.toULong()).also { opened = it }) }
         val source = File(dir, "sheet.jpg")
-        source.outputStream().use { Bitmap.createBitmap(1200, 600, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        source.outputStream().use { Bitmap.createBitmap(width, 600, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it) }
         val photo = runBlocking { host.call { it.importPhoto(source.path) } }.photo
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val exporter = Exporter(scope, host, EditQueue(scope), Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) }
@@ -169,6 +166,23 @@ class ExportSheetTest {
         pressWhenReady("Paylaş")
         Screen.await("Bu boyutta dışa aktarmak için bellek yetmedi. Daha küçük bir boyut seç.")
         assertTrue("the sheet can be used again", Screen.await("Galeriye kaydet").control().enabled)
+    }
+
+    /** The engine calls a photo that is too large to add the same, but this one is open. */
+    @Test
+    fun aPhotoTooLargeForTheFileTypeGetsAnotherOneSuggested() {
+        for ((language, share, message) in listOf(
+            Triple("en", "Share", "The photo is too large for this file type. Choose a smaller size or JPEG."),
+            Triple("tr", "Paylaş", "Fotoğraf bu dosya türü için çok büyük. Daha küçük bir boyut ya da JPEG seç."),
+        )) {
+            scenario?.close()
+            open = true
+            show(language, width = 16_400)
+            Screen.await("WebP").click()
+            pressWhenReady(share)
+            Screen.await(message)
+            assertTrue("another file type can be chosen", Screen.await("JPEG").control().enabled)
+        }
     }
 
     /** Cancel closes the sheet at once; opened again, it waits for the engine and then becomes usable by itself. */

@@ -46,11 +46,17 @@ enum class CopyGroup(val id: String, @StringRes val label: Int) {
     Grain("grain", R.string.section_grain),
     Detail("detail", R.string.tool_detail),
     Crop("crop", R.string.tool_crop),
+    Masks("masks", R.string.tool_masks),
+    Retouch("spots", R.string.tool_retouch),
+    RedEye("redEye", R.string.retouch_eye),
 }
+
+/** These fit another photo only when that looks the same: they are not chosen from the start. */
+private val PlaceOnPhoto = setOf(CopyGroup.Crop, CopyGroup.Masks, CopyGroup.Retouch, CopyGroup.RedEye)
 
 @Composable
 fun CopySheet(onCopy: (Set<CopyGroup>) -> Unit, onClose: () -> Unit) {
-    var chosen by rememberSaveable { mutableStateOf(CopyGroup.entries.toSet() - CopyGroup.Crop) }
+    var chosen by rememberSaveable { mutableStateOf(CopyGroup.entries.toSet() - PlaceOnPhoto) }
     Sheet(onClose) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Text(
