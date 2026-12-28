@@ -61,15 +61,15 @@ class LanguageTest {
     }
 
     private fun choice(name: String) = Screen.awaitThat("the choice $name") {
+        // one look for all chips: one for each can take a slow computer longer than the wait
+        val seen = Screen.nodes().map { it to it.control().bounds }
+        // the words of a chip are in it or below it
+        val row = seen.filter { it.first.checkable }.map { (chip) -> chip to seen.filter { it.second == chip.bounds }.flatMap { it.first.texts } }
         // the theme has a "System" too; this one is with the two languages
-        val row = Screen.nodes().filter { it.checkable }.map { it to it.nodeTexts() }
         val english = row.indexOfFirst { "English" in it.second }
         val at = row.indexOfFirst { name in it.second && english >= 0 && row.indexOf(it) >= english - 1 }
         row.getOrNull(at)?.first ?: null.also { Screen.scroll(forward = true) }
     }
-
-    /** The words of a chip are in it or below it. */
-    private fun Screen.Node.nodeTexts() = Screen.nodes().filter { it.control().bounds == bounds }.flatMap { it.texts }
 
     private fun awaitChosen(name: String) = Screen.awaitThat("$name is chosen") {
         Screen.lookAgain()
