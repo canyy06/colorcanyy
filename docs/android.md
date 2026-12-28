@@ -501,6 +501,7 @@ sealed class EditorException(message: String) : Exception(message) {
 - Başka uzantı, klasör ve fırça ayarı taşıyan XMP `Unsupported`; okunamayan ya da içinde preset olmayan dosya `Corrupt`; sınırı aşan `TooLarge`;
   olmayan dosya `InvalidRequest`. Dosyadaki bir preset bile bozuksa hiçbiri eklenmez. Kaydedilemeyecek kadar büyük sayılar taşıyan bir preset
   bazen ancak uygulanırken anlaşılır: o zaman `applyPreset` `Corrupt` verir ve fotoğraf değişmez.
+- Dosyadaki noktası olmayan lekeler alınmaz: motor onlar için bir şey çizmez, `incomplete` de saymaz. `develop.get` presetten böyle bir leke getirmez.
 - Şimdiki sınırlar (geçici, `limits.rs`): dosya 4 MiB, dosyada 1000 preset, bir presette toplam 200 leke ve maske bileşeni (boyanmış çizgilerin 50
   noktası bir tane sayılır). Motor bunları tek tek çizer: sınırın hemen altındaki en ağır presetin küçük resmi bilgisayarda 6-16 saniye sürdü. Uzun adlar
   100 karaktere kısaltılır.
