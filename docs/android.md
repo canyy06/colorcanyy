@@ -24,8 +24,8 @@ Bu dosya Faz 0'ın çıktısıdır ve her fazda güncellenir. Kurallar `COLORCAN
 | Faz 9: lisanslar ekranı (Mert) | Yerel `mert/faz9-lisanslar` dalında (2026-12-25), `mert/faz5-presetler`'in üstünde: Ayarlar'dan açılan Lisanslar ve Lisans metni ekranları. Listelerin nasıl üretildiği ve lisans taraması Bölüm 8'de. Mert'in telefonunda elle denendi (2026-12-25) |
 | Faz 9: gizlilik politikası (Mert) | Aynı dalda (2026-12-25): iki dilde metin, Ayarlar'da bağlantısı ve yeni gizlilik notu. Kuralı Bölüm 8'de. Mert'in telefonunda elle denendi; bağlantılar dal `android`'e birleşince açılır |
 | Faz 8: uygulama dili (Mert) | Yerel `mert/dil-secimi` dalında (2026-12-26), `mert/faz9-lisanslar`'ın üstünde: Ayarlar'da Sistem / English / Türkçe. `MainActivity` ve temalar artık AppCompat'ın; davranışı `docs/arayuz-tasarimi.md` Bölüm 6'da. Dil seçimi ve uygulamayı kapatıp açma Mert'in telefonunda elle denendi (TECNO CK9n, Android 14, 2026-12-26) |
-| Tarih damgası arayüzü (Mert) | `mert/tarih-damgasi` dalında (2026-12-27), `mert/faz7-albumler`'in üstünde, `enes/tarih-damgasi` ile: Düzenle'de Damga sekmesi, dışa aktarma sayfasında damga satırı, üç yazı tipinin lisansı. Davranışı `docs/arayuz-tasarimi.md` 4.9'da. Damga ayarı motorda değil, uygulamanın kendi kaydında (`data/Stamp.kt`) durur ve fotoğraf silinince silinir. Gerçek telefonda denenmedi |
-| Hata avı (Mert) | `mert/hata-avi` dalında (2026-12-28), `mert/tarih-damgasi`'nın üstünde: aceleyle iki kez basınca iki albüm ya da preset oluşması ve seçicinin iki kez açılması, yan ekranda büyük yazıyla düğmesi görünmeyen soru pencereleri, telefon doluyken galeriye kaydetmede yanlış mesaj. Her düzeltmenin testi var. Cihaz testleri Android 8.0 emülatöründe ilk kez koştu: 373/373. Gerçek telefonda denenmedi |
+| Tarih damgası arayüzü (Mert) | `mert/tarih-damgasi` dalında (2026-12-27), `mert/faz7-albumler`'in üstünde, `enes/tarih-damgasi` ile: Düzenle'de Damga sekmesi, dışa aktarma sayfasında damga satırı, üç yazı tipinin lisansı. Davranışı `docs/arayuz-tasarimi.md` 4.9'da. Damga ayarı motorda değil, uygulamanın kendi kaydında (`data/Stamp.kt`) durur ve fotoğraf silinince silinir. Mert telefonda denedi (TECNO CK9n, Android 14, 2026-12-28): açma, yazı tipleri, kendi yazısı, renk, boyut, köşe, önce/sonra, yakınlaştırma, galeriye kaydetme ve WhatsApp'a paylaşma çalışıyor |
+| Hata avı (Mert) | `mert/hata-avi` dalında (2026-12-28), `mert/tarih-damgasi`'nın üstünde: aceleyle iki kez basınca iki albüm ya da preset oluşması ve seçicinin iki kez açılması, yan ekranda büyük yazıyla düğmesi görünmeyen soru pencereleri, telefon doluyken galeriye kaydetmede yanlış mesaj. Her düzeltmenin testi var. Cihaz testleri Android 8.0 emülatöründe ilk kez koştu: 373/373. Telefonda yalnızca albüm adında iki kez basma denendi, tek albüm oluştu |
 
 **Enes'in bilgisayarı:** Rust 1.100.1, Android hedefleri, NDK 28.2.13676358, `cargo-ndk`, `cargo-deny` ve `cargo-about` kurulu; `ANDROID_HOME` ve `ANDROID_NDK_HOME` ayarlı.
 SDK platformu `android-37.1`, build-tools 37.0.0 ve `platform-tools` 37.0.4 de kurulu. Gradle, Eclipse Temurin JDK 21 ile komut satırından
@@ -969,7 +969,7 @@ fi
 | Bağlama üreticisi | Ayrı küçük crate: `apps/colorcanyy-bindgen` | Köprü crate'inin içinde olsaydı motor bir de Windows için derlenirdi |
 | Derleyici seçimi | Köprü en az Rust 1.98 ister (eski sürümler Android'de dosya kilitleyemiyor). Araç zinciri için repoda ayar yok; gereken bilgisayarda `RUSTUP_TOOLCHAIN` ortam değişkeni | Enes'te MSVC yok, Mert'te olabilir |
 | `Editor.close()` | Yazılmayacak | UniFFI her nesneye kendi `close()` fonksiyonunu üretiyor, adlar çakışır |
-| `allowBackup` | `false` | Fotoğraflar telefondan çıkmaz. Kütüphane yedeği Faz 7'de yeniden sorulacak |
+| `allowBackup` | `false` | Fotoğraflar telefondan çıkmaz. Kütüphane yedeklenmez, ilk sürümde böyle kalıyor (karar: Mert ve Enes, 2026-12-28) |
 
 ### Gözden kaçabilecek durumlar
 
