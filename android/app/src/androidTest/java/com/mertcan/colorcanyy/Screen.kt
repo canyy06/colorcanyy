@@ -140,14 +140,14 @@ object Screen {
     /** Holds the phone on its side for [block], with the keyboard on the screen even where a real one is connected, as on an emulator. */
     fun turned(block: () -> Unit) {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes() }
-        shell("settings put secure show_ime_with_hard_keyboard 1")
+        val keyboard = Setting("secure", "show_ime_with_hard_keyboard")
+        keyboard.set("1")
         automation.setRotation(UiAutomation.ROTATION_FREEZE_90)
         try {
             block()
         } finally {
             automation.setRotation(UiAutomation.ROTATION_UNFREEZE)
-            shell("settings delete secure show_ime_with_hard_keyboard")
+            keyboard.restore()
         }
     }
 
