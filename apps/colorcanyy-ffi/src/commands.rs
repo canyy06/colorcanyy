@@ -21,6 +21,8 @@ pub(crate) const ALLOWED: &[(&str, Needs)] = &[
     ("album.create", Needs::Nothing),
     ("album.addPhotos", Needs::Photos),
     ("album.removePhotos", Needs::Photos),
+    ("album.rename", Needs::Nothing),
+    ("album.delete", Needs::Nothing),
     ("photo.flag", Needs::Photos),
     ("photo.rotateLeft", Needs::Photos),
     ("photo.rotateRight", Needs::Photos),
@@ -72,6 +74,8 @@ pub(crate) const ALLOWED: &[(&str, Needs)] = &[
 pub(crate) const TAKES_ID: &[&str] = &[
     "album.addPhotos",
     "album.removePhotos",
+    "album.rename",
+    "album.delete",
     "preset.favorite",
     "preset.rename",
     "preset.delete",

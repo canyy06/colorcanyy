@@ -1,7 +1,7 @@
 //! Preset files are untrusted: what the list takes of a good one, and that a damaged or hostile one harms nothing.
 
 use crate::delete_security_tests::import;
-use crate::history_tests::{develop, exec, history};
+use crate::history_tests::{develop, exec, history, run};
 use crate::import_security_tests::source;
 use crate::import_tests::xmp;
 use crate::tests::Scratch;
@@ -162,6 +162,30 @@ fn a_file_that_holds_no_preset_is_refused_with_the_reason() {
     assert_eq!(editor.presets().unwrap(), before);
 }
 
+/// The engine draws nothing for a spot without points, but the app looks for the first one.
+#[test]
+fn a_spot_without_points_is_left_out() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let a = import(&editor, &dir, "a.png", 1);
+    let b = import(&editor, &dir, "b.png", 2);
+    run(&editor, a, "spot.add", json!({"points": [[0.2, 0.3]], "source": [0.1, 0.1]}));
+    let points = |photo: u64| develop(&editor, photo).spots.iter().map(|s| s.points.clone()).collect::<Vec<_>>();
+    let own = points(a);
+    let apply = |photo: u64, spots: Value| {
+        let file = settings(json!({"light": {"exposure": 0.5}, "spots": spots}));
+        let result = import_file(&editor, &dir, "a.lcpreset", &file).unwrap();
+        assert!(result.incomplete.is_empty(), "{result:?}");
+        editor.apply_preset(photo, result.imported[0].id.clone(), 100).unwrap();
+        assert_eq!(develop(&editor, photo).light.exposure, 0.5);
+        points(photo)
+    };
+    assert_eq!(apply(a, json!([{}, {"points": []}, []])), own, "an empty list would take the photo's own spots away");
+
+    let kept = apply(b, json!([{"points": []}, {"points": [{"x": 0.5, "y": 0.6}]}, {}]));
+    assert_eq!(kept.iter().map(|points| (points.len(), points[0].x, points[0].y)).collect::<Vec<_>>(), [(1, 0.5, 0.6)]);
+}
+
 /// Each part is drawn on its own: a small file could hold so many that showing the preset would take hours.
 #[test]
 fn a_file_with_more_than_a_phone_can_show_is_refused() {
@@ -242,7 +266,8 @@ fn settings_far_out_of_bounds_harm_nothing() {
                 Err(e) => panic!("{group}: {e:?}"),
             };
             let preset = Some(PresetAmount { preset_id: id.clone(), amount: 100 });
-            let view = PreviewRequest { photo_id: a, max_width: 64, max_height: 64, draft: false, before: false, mask_overlay: None, preset };
+            let view =
+                PreviewRequest { photo_id: a, max_width: 64, max_height: 64, draft: false, before: false, mask_overlay: None, preset, stamp: None };
             let [left, top, right, bottom] = [0.2, 0.3, 0.7, 0.8];
             let (max_width, max_height, preset) = (64, 64, view.preset.clone());
             let zoomed = RegionRequest {
@@ -257,6 +282,7 @@ fn settings_far_out_of_bounds_harm_nothing() {
                 draft: false,
                 mask_overlay: None,
                 preset,
+                stamp: None,
             };
             let done = editor
                 .preset_thumbnail(a, id.clone(), 64)
@@ -376,6 +402,7 @@ fn no_damage_to_a_file_gets_past_the_import() {
                         before: false,
                         mask_overlay: None,
                         preset: None,
+                        stamp: None,
                     })
                     .unwrap();
                 taken += 1;

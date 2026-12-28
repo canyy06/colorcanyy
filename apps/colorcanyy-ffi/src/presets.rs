@@ -8,7 +8,7 @@ use crate::import::{read_file, solve_upright, upright_is_open};
 use crate::{Editor, EditorError, PixelImage, catch, check_photo, commands, digital, limits, unsaved};
 use lightcraft_engine::catalog::{Op, Photo, PhotoId};
 use lightcraft_engine::cmd::mask_effect_files::is_local_xmp;
-use lightcraft_engine::develop::{ColorGrading, DevelopSettings, MaskShape, Preset, Upright};
+use lightcraft_engine::develop::{ColorGrading, DevelopSettings, MaskShape, Preset, Spot, Upright};
 use lightcraft_engine::export::output_size;
 use lightcraft_engine::media::SourceLevel;
 use lightcraft_engine::pipeline::SourceInfo;
@@ -229,6 +229,17 @@ fn needs_more(d: &DevelopSettings) -> bool {
         || profile(&d.profile.id).is_none()
 }
 
+/// Take out the spots without a point: the engine draws nothing for them, and the app counts on a first one.
+fn leave_out_pointless_spots(settings: &mut Value) {
+    let Some(spots) = settings.get_mut("spots").and_then(Value::as_array_mut) else { return };
+    let before = spots.len();
+    spots.retain(|spot| !serde_json::from_value::<Spot>(spot.clone()).is_ok_and(|spot| spot.points.is_empty()));
+    // an empty list would take the photo's own spots away
+    if spots.is_empty() && before > 0 {
+        settings.as_object_mut().map(|all| all.remove("spots"));
+    }
+}
+
 /// A name out of a file, made one the app could have given.
 fn given_name(name: &str) -> String {
     let name: String = name.trim().chars().take(commands::MAX_NAME).collect();
@@ -265,6 +276,7 @@ fn presets_in(name: &str, bytes: &[u8]) -> Result<Vec<(Preset, bool)>, EditorErr
                 found.unmapped.retain(|what| what != "Look");
                 found.unmapped.extend(profile_refs::report(&look, &resolved));
             }
+            leave_out_pointless_spots(&mut preset.settings);
             let (made, left_out) = apply_preset_to_photo_reporting(preset, &DevelopSettings::default(), None, 1.0, &SourceInfo::default());
             let saved = Op::SetDevelop { id: PhotoId(0), settings: Arc::new(made.clone()), label: String::new(), edited: None };
             if left_out.merge_failed || !reads_back(&saved) {

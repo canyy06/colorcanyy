@@ -159,6 +159,8 @@ fn a_file_another_record_uses_stays_until_the_last_one_goes() {
 pub(crate) struct Flaky {
     files: MemStore,
     pub(crate) fail: Arc<AtomicBool>,
+    /// Only waiting for the writes fails, as when the log's own thread took a record and then met a full disk.
+    pub(crate) fail_flush: Arc<AtomicBool>,
 }
 
 impl Flaky {
@@ -181,6 +183,9 @@ impl Store for Flaky {
     }
     fn truncate(&mut self, name: &str, len: u64) -> std::io::Result<()> {
         self.files.truncate(name, len)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        if self.fail_flush.load(Ordering::SeqCst) { Err(std::io::Error::other("disk full")) } else { Ok(()) }
     }
     fn describe(&self) -> String {
         "flaky".into()

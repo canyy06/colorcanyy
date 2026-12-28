@@ -1,7 +1,7 @@
 //! Writing a photo out as a JPEG, PNG or WebP file.
 
 use crate::preview::trim;
-use crate::{Editor, EditorError, catch, check_photo, limits};
+use crate::{DateStamp, Editor, EditorError, catch, check_photo, limits};
 use lightcraft_engine::Session;
 use lightcraft_engine::catalog::{MediaKind, PhotoId};
 use lightcraft_engine::export::{ExportOptions, MetadataPolicy, Resize, output_size, prepare_export};
@@ -29,7 +29,7 @@ pub enum ExportStage {
     Saving,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct ExportSettings {
     pub format: ExportFormat,
     /// 1–100.
@@ -39,6 +39,9 @@ pub struct ExportSettings {
     pub metadata: ExportMetadata,
     #[uniffi(default = true)]
     pub remove_location: bool,
+    /// Drawn into the photo: it stays readable whatever `metadata` leaves out.
+    #[uniffi(default = None)]
+    pub stamp: Option<DateStamp>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -78,7 +81,14 @@ fn options(settings: &ExportSettings) -> ExportOptions {
 }
 
 pub(crate) fn size_only(long_edge: Option<u32>) -> ExportOptions {
-    options(&ExportSettings { format: ExportFormat::Jpeg, quality: 90, long_edge, metadata: ExportMetadata::None, remove_location: true })
+    options(&ExportSettings {
+        format: ExportFormat::Jpeg,
+        quality: 90,
+        long_edge,
+        metadata: ExportMetadata::None,
+        remove_location: true,
+        stamp: None,
+    })
 }
 
 impl Editor {
@@ -135,6 +145,7 @@ impl Editor {
             if !(1..=100).contains(&settings.quality) || settings.long_edge == Some(0) {
                 return Err(EditorError::InvalidRequest("quality is 1 to 100 and the long edge is not zero".into()));
             }
+            settings.stamp.as_ref().map_or(Ok(()), DateStamp::check)?;
             let folder = PathBuf::from(&output_dir);
             if !folder.is_absolute() || !folder.is_dir() {
                 return Err(EditorError::InvalidRequest("the output folder must be an existing absolute path".into()));
@@ -146,24 +157,33 @@ impl Editor {
                 if listener.on_stage(stage) { Ok(()) } else { Err(EditorError::Cancelled("export cancelled".into())) }
             };
 
-            // refused before the listener hears of a stage
-            let o = options(&settings);
-            let prepared = {
-                let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
-                check_photo(&session, photo_id)?;
-                let (w, h) = session.catalog.photo(PhotoId(photo_id)).map(|p| output_size(p, &o)).unwrap_or_default();
-                if settings.format == ExportFormat::Webp && w.max(h) > limits::MAX_WEBP_EDGE {
-                    return Err(EditorError::TooLarge(format!("a WebP file has at most {} pixels a side", limits::MAX_WEBP_EDGE)));
-                }
-                if !self.export_fits(&mut session, PhotoId(photo_id), &o)? {
-                    return Err(EditorError::OutOfMemory("not enough memory for this size; choose a smaller one".into()));
-                }
-                // what the photos looked at before left in memory would come on top
-                trim(&mut session);
-                prepare_export(&mut session, PhotoId(photo_id), &o, 1).map_err(EditorError::Corrupt)?
+            let mut o = options(&settings);
+            let stamp_file = folder.join(".stamp.png");
+            let mut render = || {
+                // refused before the listener hears of a stage
+                let prepared = {
+                    let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+                    check_photo(&session, photo_id)?;
+                    let (w, h) = session.catalog.photo(PhotoId(photo_id)).map(|p| output_size(p, &o)).unwrap_or_default();
+                    if settings.format == ExportFormat::Webp && w.max(h) > limits::MAX_WEBP_EDGE {
+                        return Err(EditorError::TooLarge(format!("a WebP file has at most {} pixels a side", limits::MAX_WEBP_EDGE)));
+                    }
+                    if !self.export_fits(&mut session, PhotoId(photo_id), &o)? {
+                        return Err(EditorError::OutOfMemory("not enough memory for this size; choose a smaller one".into()));
+                    }
+                    o.watermark = settings.stamp.as_ref().map(|stamp| stamp.watermark(w, h, &stamp_file)).transpose()?;
+                    // what the photos looked at before left in memory would come on top
+                    trim(&mut session);
+                    prepare_export(&mut session, PhotoId(photo_id), &o, 1).map_err(EditorError::Corrupt)?
+                };
+                go_on(ExportStage::Rendering)?;
+                prepared.run().map_err(EditorError::Corrupt)
             };
-            go_on(ExportStage::Rendering)?;
-            let exported = prepared.run().map_err(EditorError::Corrupt)?;
+            let exported = render();
+            if settings.stamp.is_some() {
+                let _ = std::fs::remove_file(&stamp_file);
+            }
+            let exported = exported?;
             go_on(ExportStage::Saving)?;
 
             let path = folder.join(&exported.file_name);

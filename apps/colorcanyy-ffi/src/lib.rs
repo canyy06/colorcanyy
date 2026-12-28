@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+mod albums;
 #[cfg(feature = "bench")]
 mod bench;
 mod commands;
@@ -18,7 +19,9 @@ mod points;
 mod presets;
 mod preview;
 mod region;
+mod stamp;
 
+pub use albums::AlbumInfo;
 use commands::Needs;
 pub use controls::ControlInfo;
 pub use error::EditorError;
@@ -32,6 +35,7 @@ pub use presets::{PresetAmount, PresetImportResult, PresetInfo};
 pub use preview::{PixelImage, PreviewRequest};
 pub use region::{RegionImage, RegionRequest};
 use serde_json::{Map, Value, json};
+pub use stamp::{DateStamp, StampCorner, StampFont};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
@@ -158,18 +162,26 @@ impl Editor {
             if photo_id.is_some() && params.contains_key("ids") {
                 return Err(EditorError::InvalidRequest(format!("`{command}`: give either a photo id or `ids`")));
             }
-            if matches!(command.as_str(), "mask.add" | "mask.rename" | "preset.create" | "preset.rename") {
+            if matches!(command.as_str(), "album.create" | "album.rename" | "mask.add" | "mask.rename" | "preset.create" | "preset.rename") {
                 for key in ["name", "group"] {
                     if let Some(Value::String(name)) = params.get_mut(key) {
                         *name = commands::clean_name(name)?;
                     }
                 }
             }
+            // The engine would take them for albums, and the check of `ids` below for photos.
+            if command == "album.delete" && params.contains_key("ids") {
+                return Err(EditorError::InvalidRequest(format!("`{command}`: name one album in `id`")));
+            }
             // These masks need a model the app does not ship; the engine would only fail with a plain message.
             if command.starts_with("mask.") && matches!(params.get("kind").and_then(Value::as_str), Some("object" | "prompt")) {
                 return Err(EditorError::Unsupported(format!("`{command}`: the app has no model for this kind of mask")));
             }
             let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+            if command.starts_with("album.") && commands::TAKES_ID.contains(&command.as_str()) {
+                let id = params.get("id").and_then(Value::as_u64);
+                albums::check_album(&session, id.ok_or_else(|| EditorError::InvalidRequest(format!("`{command}`: `id` must be an album id")))?)?;
+            }
             let ids = named_photos(&session, &params, &command)?;
             let selected = match photo_id {
                 Some(id) => select_one(&mut session, id),
@@ -242,6 +254,8 @@ impl Drop for Editor {
 }
 
 #[cfg(test)]
+mod albums_tests;
+#[cfg(test)]
 mod controls_tests;
 #[cfg(test)]
 mod delete_security_tests;
@@ -273,5 +287,7 @@ mod preview_tests;
 mod region_tests;
 #[cfg(test)]
 mod security_tests;
+#[cfg(test)]
+mod stamp_tests;
 #[cfg(test)]
 mod tests;

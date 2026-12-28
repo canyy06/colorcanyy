@@ -55,7 +55,7 @@ fn commands_that_delete_import_download_select_or_undo_are_refused() {
         "library.selectAll",
         "photo.delete",
         "photo.deletePermanently",
-        "album.delete",
+        "album.createSmart",
         "edit.undo",
         "edit.redo",
         "app.gpu",
