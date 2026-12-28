@@ -196,7 +196,7 @@ class StampScreenTest : EditorOnScreen() {
     @Test
     fun theClockSaysThatItHasNoLettersAndTerminalWritesThem() {
         val text = "Şile, Iğdır, İzmir, Göçük, Üçtepe"
-        val warning = "Digital clock can’t write letters"
+        val warning = "Digital clock can’t write this"
         fun awaitOk(enabled: Boolean) = Screen.awaitThat("OK, enabled: $enabled") { true.takeIf { Screen.find("OK")?.control()?.enabled == enabled } }
         fun awaitTyped() = Screen.awaitThat("what was typed, without the emoji") { true.takeIf { text in field().texts } }
         openDated()
@@ -252,9 +252,9 @@ class StampScreenTest : EditorOnScreen() {
         awaitStamp(StampCorner.BOTTOM_RIGHT)
         press("Kendi yazım")
         field().type("Çeşme")
-        Screen.await("Dijital saat harf yazamaz")
+        Screen.await("Dijital saat bunu yazamaz")
         Screen.click("Terminal ile yaz")
-        Screen.awaitGone("Dijital saat harf yazamaz")
+        Screen.awaitGone("Dijital saat bunu yazamaz")
         Screen.awaitThat("the button") { Screen.find("Tamam")?.control()?.takeIf { it.enabled } }.click()
         awaitText("Çeşme")
     }

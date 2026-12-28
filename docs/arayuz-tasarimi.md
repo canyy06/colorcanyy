@@ -690,7 +690,7 @@ seçer (`docs/android.md` Bölüm 6). Açmayı engelleyen hatalar pencereyle, ge
 | Preset içe aktarma: dosyaya ulaşılamıyor | "The file couldn't be opened." | "Dosya açılamadı." | Snackbar |
 | Preset uygulanırken `Corrupt` | "This preset is damaged and can't be used." | "Bu preset bozuk, kullanılamıyor." | Snackbar; fotoğraf değişmez |
 | Damga: Dijital saat yazıyı yazamıyor | "Digital clock can't write this text. Change the text or choose another font." | "Dijital saat bu yazıyı yazamaz. Yazıyı değiştir ya da başka bir yazı tipi seç." | Panelde satır içi, "Yazıyı değiştir" |
-| Damga: "Kendi yazım" penceresinde Dijital saatin yazamadığı karakter | "Digital clock can't write letters" | "Dijital saat harf yazamaz" | Kutunun altında, "Terminal ile yaz" / "Write with Terminal" |
+| Damga: "Kendi yazım" penceresinde Dijital saatin yazamadığı karakter | "Digital clock can't write this" | "Dijital saat bunu yazamaz" | Kutunun altında, "Terminal ile yaz" / "Write with Terminal" |
 | Gökyüzü / konu bulunamadı | "No sky found in this photo." / "No subject found in this photo." | "Bu fotoğrafta gökyüzü bulunamadı." / "Bu fotoğrafta konu bulunamadı." | Snackbar |
 | Dışarıdan desteklenmeyen içerik | "ColorCanyy can only open photos." | "ColorCanyy yalnızca fotoğraf açabilir." | Kütüphane'de snackbar |
 | Kaynak dosyaya artık ulaşılamıyor | "The photo couldn't be copied from the gallery." | "Fotoğraf galeriden kopyalanamadı." | Snackbar |

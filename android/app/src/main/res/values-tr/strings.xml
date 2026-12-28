@@ -211,7 +211,7 @@
     <string name="stamp_date_of_your_own">Bu fotoğrafta çekim tarihi yok. Damga senin seçtiğin tarihi yazar.</string>
     <string name="stamp_today">Bugünün tarihi</string>
     <string name="stamp_no_letters">Dijital saat bu yazıyı yazamaz. Yazıyı değiştir ya da başka bir yazı tipi seç.</string>
-    <string name="stamp_clock_no_letters">Dijital saat harf yazamaz</string>
+    <string name="stamp_clock_no_letters">Dijital saat bunu yazamaz</string>
     <string name="stamp_use_terminal">Terminal ile yaz</string>
     <string name="stamp_rule">En çok %1$d karakter, emoji yazılamaz</string>
     <string name="stamp_rule_segment">En çok %1$d karakter: rakam, boşluk, nokta, iki nokta ve tire</string>
