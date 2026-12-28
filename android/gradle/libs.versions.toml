@@ -3,6 +3,7 @@ agp = "9.5.3"
 kotlin = "2.5.0"
 composeBom = "2026.12.00"
 activityCompose = "1.13.0"
+appcompat = "1.8.0"
 navigationCompose = "2.10.2"
 jna = "5.19.1"
 aboutLibraries = "15.3.0"
@@ -14,6 +15,7 @@ kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", v
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
+appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
 navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigationCompose" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 test-runner = { module = "androidx.test:runner", version.ref = "testRunner" }

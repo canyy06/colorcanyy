@@ -4,12 +4,12 @@
     <color name="paper">#F5F6F8</color>
 
     <!-- Only what shows before Compose draws; the app's own theme is in ui/theme/Theme.kt. -->
-    <style name="Theme.ColorCanyy" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.ColorCanyy" parent="Theme.AppCompat.NoActionBar">
         <item name="android:windowBackground">@color/smoke</item>
     </style>
 
     <!-- The same for the light theme and for the system's, from Android 12: see MainActivity. -->
-    <style name="Theme.ColorCanyy.Light" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.ColorCanyy.Light" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:windowBackground">@color/paper</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>

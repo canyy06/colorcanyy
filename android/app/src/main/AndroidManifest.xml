@@ -15,8 +15,10 @@
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
-        android:theme="@style/Theme.ColorCanyy">
+        android:theme="@style/Theme.ColorCanyy"
+        tools:targetApi="33">
 
         <activity
             android:name=".MainActivity"
@@ -37,6 +39,16 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/share_paths" />
         </provider>
+
+        <!-- Never runs: only its value is read. Before Android 13 AppCompat then keeps the language that the user chose for the app. -->
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
 
         <!-- A library's hook for adb tools. Only the launcher activity may be reachable from outside the app.
              Lint looks for the class of a node that is being removed, which is not on the compile classpath. -->

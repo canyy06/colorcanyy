@@ -40,12 +40,16 @@ android {
     }
 
     buildFeatures { compose = true }
+
+    // Play would deliver only the phone's languages, and the app can be set to another one
+    bundle { language { enableSplit = false } }
 }
 
 dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)
+    implementation(libs.appcompat)
     implementation(libs.navigation.compose)
     implementation(variantOf(libs.jna) { artifactType("aar") })
 

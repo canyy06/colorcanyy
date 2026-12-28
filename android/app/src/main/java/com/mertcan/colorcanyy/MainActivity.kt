@@ -3,10 +3,10 @@ package com.mertcan.colorcanyy
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,7 +16,8 @@ import com.mertcan.colorcanyy.ui.FollowHaptics
 import com.mertcan.colorcanyy.ui.settings.LocalSettings
 import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
 
-class MainActivity : ComponentActivity() {
+/** Of AppCompat for the language of the app, see AppLanguage. */
+class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // no scrim behind either; the color of the icons follows the theme, see SystemBars
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
