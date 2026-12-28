@@ -3,7 +3,6 @@ package com.mertcan.colorcanyy
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.media.ExifInterface
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.engine.AlbumInfo
@@ -338,10 +337,7 @@ class BridgeTest {
         val source = File(dir, "picked/dated.jpg")
         source.parentFile!!.mkdirs()
         source.outputStream().use { Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it) }
-        ExifInterface(source.path).apply {
-            setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2026:07:04 12:30:05")
-            saveAttributes()
-        }
+        source.addExif(takenAt = "2026:07:04 12:30:05")
         open().use { editor ->
             assertNull(editor.photo(importGray(editor)).capturedAt)
             val taken = editor.importPhoto(source.path).photo.capturedAt

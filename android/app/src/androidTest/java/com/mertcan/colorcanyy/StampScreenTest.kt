@@ -44,10 +44,7 @@ class StampScreenTest : EditorOnScreen() {
     private fun openDated(photo: Bitmap = halves(), textSize: Float = 1f) {
         val file = File(dir, "dated.jpg")
         file.outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-        ExifInterface(file.path).run {
-            setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2026:12:26 14:31:05")
-            saveAttributes()
-        }
+        file.addExif(takenAt = "2026:12:26 14:31:05")
         open(Section.Stamp, file, textSize) {}
     }
 
