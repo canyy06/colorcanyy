@@ -458,10 +458,11 @@ sealed class EditorException(message: String) : Exception(message) {
   yenisi gelene kadar eskisi durur; aynı kalanlar önbellekten gelir.
 - **Miktar:** sürüklerken `renderPreview(preset = PresetAmount(id, amount), draft = true)`, parmak kalkınca bir kez `applyPreset`. `preset`
   fotoğrafı değiştirmeden, `applyPreset`ten sonra görünecek hâli verir; `renderRegion`da da çalışır. `before = true` iken etkisizdir.
-- Miktar renk derecelendirmenin (`grading`) renk açısını değiştirmez: presetin `hue` verdiği her bölgede (`shadows`, `midtones`, `highlights`,
-  `global`) açı %1'den %200'e kadar presetinkidir, yalnızca `sat` ve `lum` ölçeklenir. Motor açıyı da ölçeklediği için bunu köprü düzeltir; hazır,
-  kullanıcının ve dosyadan gelen presetlerde aynıdır. %0 hiçbir şeyi değiştirmez. Fotoğrafın o bölgede kendi rengi varsa açısı hemen presetinkine
-  geçer, `sat` ve `lum` ise fotoğrafın değerinden presetinkine Miktar kadar yaklaşır: turuncu (40, `sat` 30) üstüne mavi (215, `sat` 20) %50'de mavi, `sat` 25 olur.
+- Miktar, renk derecelendirmede (`grading`: `shadows`, `midtones`, `highlights`, `global`) `hue` ve `sat`ı birlikte, renk olarak karıştırır (kural
+  Mert'in, 2026-12-28). %100'e kadar fotoğrafın ve presetin rengi vektör olarak karışır; %100'ün üstünde `hue` presetinki, `sat` presetin `sat`ı x Miktar olur,
+  en çok 100. Renkler birbirini tam götürürse `hue` presetinkidir. `lum` motordaki gibi ölçeklenir, %0 hiçbir şeyi değiştirmez. Örnek: turuncu (40, `sat` 30)
+  üstüne mavi (215, `sat` 20) %50'de (50, 5), %100'de (215, 20), %200'de (215, 40). Kaydedilmiş presette renksiz bölge `hue` 0 ve `sat` 0'dır;
+  o bölgede fotoğrafın rengi yalnızca solar, kırmızıya dönmez. Motor iki sayıyı ayrı ölçeklediği için bunu köprü yapar.
 - `applyPreset` hep presetten önceki ayarların üstüne uygular, başka bir preset öncekinin yerine geçer. Dokunma ve ardından gelen Miktar
   değişiklikleri geçmişte tek adımdır, geri al presetten öncesine döner. Uygulanmış preset aynı miktarla yeniden uygulanınca hiçbir şey değişmez.
   Süren bir sürükleme önce biter ve kendi adımı olur. 200'den büyük miktar, bilinmeyen fotoğraf ya da preset `InvalidRequest`.

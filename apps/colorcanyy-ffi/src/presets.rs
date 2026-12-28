@@ -8,7 +8,7 @@ use crate::import::{read_file, solve_upright, upright_is_open};
 use crate::{Editor, EditorError, PixelImage, catch, check_photo, commands, digital, limits, unsaved};
 use lightcraft_engine::catalog::{Op, Photo, PhotoId};
 use lightcraft_engine::cmd::mask_effect_files::is_local_xmp;
-use lightcraft_engine::develop::{DevelopSettings, MaskShape, Preset, Upright};
+use lightcraft_engine::develop::{ColorGrading, DevelopSettings, MaskShape, Preset, Upright};
 use lightcraft_engine::export::output_size;
 use lightcraft_engine::media::SourceLevel;
 use lightcraft_engine::pipeline::SourceInfo;
@@ -78,14 +78,38 @@ fn base(photo: &Photo) -> &Arc<DevelopSettings> {
     before.map_or(&photo.develop, |step| &step.settings)
 }
 
-/// Give the colours the preset grades with their own hue. The engine scales it by the amount like any other number, and
-/// half of a blue is a green.
-fn keep_hues(next: &mut DevelopSettings, preset: &Preset) {
-    let g = &mut next.grading;
-    for (name, wheel) in [("shadows", &mut g.shadows), ("midtones", &mut g.midtones), ("highlights", &mut g.highlights), ("global", &mut g.global)] {
-        if let Some(hue) = preset.settings.pointer(&format!("/grading/{name}/hue")).and_then(Value::as_f64) {
-            wheel.hue = hue.clamp(0.0, 360.0);
+/// Grade with the photo's colours `was` and the preset's as colours. The engine moves hue and saturation like any two
+/// numbers, and half of a blue is a green. Up to 100 % the two are mixed, a hue counting as much as it is saturated: a
+/// preset the user saved has hue 0 where it has no colour. Above, the preset's own colour gets stronger.
+fn blend_grading(next: &mut ColorGrading, was: &ColorGrading, preset: &Preset, amount: f64) {
+    for (name, was, wheel) in [
+        ("shadows", was.shadows, &mut next.shadows),
+        ("midtones", was.midtones, &mut next.midtones),
+        ("highlights", was.highlights, &mut next.highlights),
+        ("global", was.global, &mut next.global),
+    ] {
+        let named = |key: &str| preset.settings.pointer(&format!("/grading/{name}/{key}")).and_then(Value::as_f64);
+        let (hue, sat) = (named("hue"), named("sat"));
+        if hue.is_none() && sat.is_none() {
+            continue;
         }
+        let own_hue = hue.unwrap_or(was.hue).clamp(0.0, 360.0);
+        let own_sat = sat.unwrap_or(was.sat).clamp(0.0, 100.0);
+        if amount >= 1.0 {
+            wheel.hue = own_hue;
+            if sat.is_some() {
+                wheel.sat = (own_sat * amount).min(100.0);
+            }
+            continue;
+        }
+        let part = |hue: f64, sat: f64| (sat * hue.to_radians().cos(), sat * hue.to_radians().sin());
+        let (a, b) = (part(was.hue, was.sat * (1.0 - amount)), part(own_hue, own_sat * amount));
+        let (x, y) = (a.0 + b.0, a.1 + b.1);
+        // the way through sine and cosine leaves a rest far below what a slider can be set to
+        let round = |value: f64| (value * 1e6).round() / 1e6;
+        wheel.sat = round(x.hypot(y));
+        // two colours that cancel out have no hue
+        wheel.hue = if wheel.sat > 0.0 { round(y.atan2(x).to_degrees().rem_euclid(360.0)) } else { own_hue };
     }
 }
 
@@ -99,7 +123,7 @@ fn compose(photo: &Photo, info: &SourceInfo, preset: &Preset, amount: u32) -> De
     let added = photo.import_look.as_ref().map(|_| photo.import_defaults());
     let mut next = apply_preset_to_photo(preset, &base, added.as_ref(), f64::from(amount) / 100.0, info);
     if amount > 0 {
-        keep_hues(&mut next, preset);
+        blend_grading(&mut next.grading, &added.as_ref().unwrap_or(&base).grading, preset, f64::from(amount) / 100.0);
     }
     // What an automatic perspective worked out holds for one photo and one kind of it: a preset can bring another's.
     if !matches!(next.geometry.upright, Upright::Off | Upright::Guided) {
