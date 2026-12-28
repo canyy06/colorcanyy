@@ -452,6 +452,9 @@ sealed class EditorException(message: String) : Exception(message) {
 - İkisi de süren render'ı, içe ya da dışa aktarmayı beklemez ve fotoğraf seçmez. Liste alırlar: bir fırça yolu tek çağrıda çevrilir.
 - `toPhoto` yalnızca noktaları çevirir. `spot.add` içindeki `source` ile `spot.update` içindeki `source`, `move` ve `moveSource` nokta değil
   **farktır** (`[dx, dy]`): iki ucu da `RETOUCH` ile çevir, farkı gönder (`source` için kaynak eksi hedef).
+- `source` verilmeyen `spot.add` ile `spot.refreshSource`, kaynağı çizginin tamamına bakarak seçer (`spots.rs`): kaynak görünen fotoğrafın içinde
+  ve çizginin dışındadır. Motor yalnızca ilk noktaya bakıyordu; kenardan başlayan çizgide yer bulamıyor, ortadakinde de kusuru çoğu zaman yine
+  kusurla kapatıyordu. Çevresinde yer olan tek dokunuşta seçim motorundur. Uygun yer yoksa komut motora olduğu gibi gider: `spot.add` yine ekler.
 - Bilinen sınır: motor kırmızı gözü lens düzeltmesinden önceki fotoğrafta arar. Lens düzeltmeli RAW'da kenara yakın bir gözde düzeltme gözün
   yanına düşebilir; hangi `PointSpace` verilirse verilsin değişmez.
 - Fırçanın `size` değeri çapı değil **yarıçapıdır**. O da radyalin `rx` ve `ry` değerleri de kırpılmamış fotoğrafın uzun kenarının oranıdır.
