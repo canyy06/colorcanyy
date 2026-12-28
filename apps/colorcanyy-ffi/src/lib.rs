@@ -19,6 +19,7 @@ mod points;
 mod presets;
 mod preview;
 mod region;
+mod spots;
 mod stamp;
 
 pub use albums::AlbumInfo;
@@ -218,6 +219,7 @@ impl Editor {
                 params.insert("ids".into(), json!(changed));
             }
             let (command, params) = controls::for_engine(&session, command, params);
+            let (command, params) = spots::for_engine(&mut session, command, params);
             let mut answer = if nothing_to_paste {
                 json!({ "changed": 0 })
             } else if is_history_step && !commands::has_step(&session, &command) {
@@ -287,6 +289,8 @@ mod preview_tests;
 mod region_tests;
 #[cfg(test)]
 mod security_tests;
+#[cfg(test)]
+mod spots_tests;
 #[cfg(test)]
 mod stamp_tests;
 #[cfg(test)]

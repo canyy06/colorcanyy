@@ -35,8 +35,7 @@ fn preset(id: &str, name: &str, settings: Value) -> Preset {
     Preset { id: format!("cc.digital.{id}"), name: name.into(), group: GROUP.into(), settings, favorite: false, builtin: true }
 }
 
-/// A colour channel's curve. The cold tone is made with these and not with colour grading: the engine scales every
-/// number by the amount, the hue of a colour too, so at 200 % blue would come out as another colour.
+/// A colour channel's curve. The cold tone is made with these: the amount scales them and leaves the colour.
 fn curve(black: f64, middle: f64, white: f64) -> Value {
     json!([{"x": 0.0, "y": black}, {"x": 0.5, "y": middle}, {"x": 1.0, "y": white}])
 }
