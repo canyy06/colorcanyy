@@ -382,6 +382,10 @@ sealed class EditorException(message: String) : Exception(message) {
 - Silme `NotSaved` dönerse fotoğraf listeden çıkmıştır, kopyası durur: kayıt diskten silinmeden dosya silinmez, yoksa uygulama kapanınca
   fotoğraf dosyasız geri gelirdi. Kayıt yazılınca kopya da silinir (sonraki komut, ekleme, silme ya da kapanış). O zamana kadar aynı
   fotoğrafı eklemek `Internal` verir. Açılışta kayıtsız dosya aranmaz.
+- Silme, fotoğrafın `library/thumbs`'taki küçük resimlerini ve önizlemelerini, `library/catalog.log`'daki kayıtlarını (dosya adı,
+  düzenlemeler, konum) da kaldırır. Kalan fotoğrafların kütüphanede (512 px) ve düzenleyicide şu an görünen resimleri durur; eski
+  hâllerininkiler de gider ve istenirse yeniden çizilir. Disk doluysa ya da uygulama o anda kapanırsa bu temizlik bir sonraki açılışta
+  tamamlanır; uygulamaya hata dönmez.
 
 **Önizleme**
 

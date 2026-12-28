@@ -1,7 +1,7 @@
 //! What a permanent delete may remove: the named photos, and only their copies under `library/Originals`.
 
 use crate::tests::Scratch;
-use crate::{Editor, EditorError};
+use crate::{Editor, EditorError, PreviewRequest};
 use lightcraft_codecs::{EncodeImage, EncodeMeta, Samples, encode_png};
 use lightcraft_engine::catalog::{MemStore, PhotoId, Source, Store};
 use lightcraft_engine::library::LibraryStores;
@@ -221,4 +221,110 @@ fn a_new_photo_never_takes_the_id_of_a_deleted_one() {
     drop(editor);
     let third = import(&dir.open(), &dir, "c.png", 3);
     assert!(third != first && third != second);
+}
+
+/// Every file below `dir`.
+fn files_in(dir: &Path) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path());
+    entries.flat_map(|path| if path.is_dir() { files_in(&path) } else { vec![path] }).collect()
+}
+
+fn thumbnails(library: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<_> = files_in(&library.join("thumbs")).into_iter().filter(|p| p.extension().is_some_and(|e| e == "lcthumb")).collect();
+    found.sort();
+    found
+}
+
+/// The pictures once there are `count`: the engine writes some of them on a thread of its own.
+fn await_thumbnails(library: &Path, count: usize) -> Vec<PathBuf> {
+    for _ in 0..500 {
+        if thumbnails(library).len() == count {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let found = thumbnails(library);
+    assert_eq!(found.len(), count);
+    found
+}
+
+/// The files of the library that hold `text`.
+fn holding(library: &Path, text: &str) -> Vec<PathBuf> {
+    files_in(library).into_iter().filter(|p| std::fs::read(p).is_ok_and(|b| b.windows(text.len()).any(|at| at == text.as_bytes()))).collect()
+}
+
+fn command(editor: &Editor, id: u64, command: &str, params: Value) {
+    let mut session = editor.session.lock().unwrap();
+    session.execute("library.select", &json!({"ids": [id]})).unwrap();
+    session.execute(command, &params).unwrap();
+}
+
+#[test]
+fn a_deleted_photo_leaves_no_small_picture_and_no_record_behind() {
+    let dir = Scratch::new();
+    let library = dir.path().join("library");
+    let editor = dir.open();
+    let b = import(&editor, &dir, "b.png", 2);
+    let by_import = thumbnails(&library);
+    let shown = |id: u64| {
+        editor.thumbnail(id, 512).unwrap();
+        let request =
+            PreviewRequest { photo_id: id, max_width: 8, max_height: 8, draft: false, before: false, mask_overlay: None, preset: None, stamp: None };
+        editor.render_preview(request).unwrap();
+    };
+    shown(b);
+    let of_b: Vec<PathBuf> = await_thumbnails(&library, by_import.len() + 2).into_iter().filter(|p| !by_import.contains(p)).collect();
+
+    let a = import(&editor, &dir, "Qzxname.png", 1);
+    command(&editor, a, "photo.setMeta", json!({"ids": [a], "city": "Qzxcity", "gps": [41.0151, 28.9795]}));
+    shown(a);
+    command(&editor, a, "develop.set", json!({"control": "light.exposure", "value": 1.0}));
+    shown(a);
+    editor.session.lock().unwrap().flush_log().unwrap();
+    await_thumbnails(&library, 2 * by_import.len() + 6);
+    for text in ["Qzxname", "Qzxcity", "28.9795"] {
+        assert!(!holding(&library, text).is_empty(), "{text}: the test looks for the wrong thing");
+    }
+
+    editor.delete_photos(vec![a]).unwrap();
+    assert_eq!(thumbnails(&library), of_b, "the other photo keeps its own");
+    for text in ["Qzxname", "Qzxcity", "28.9795"] {
+        assert_eq!(holding(&library, text), Vec::<PathBuf>::new(), "{text}");
+    }
+    // the cache still takes new ones
+    editor.thumbnail(b, 128).unwrap();
+    assert_eq!(thumbnails(&library).len(), 3);
+}
+
+#[test]
+fn a_render_that_ends_after_the_delete_does_not_bring_the_small_picture_back() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let a = import(&editor, &dir, "a.png", 1);
+    let job = editor.session.lock().unwrap().thumb_job(PhotoId(a), 512).unwrap();
+    editor.delete_photos(vec![a]).unwrap();
+    let _ = job.run();
+    assert_eq!(thumbnails(&dir.path().join("library")), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn the_next_start_finishes_a_delete_that_was_cut_short() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let a = import(&editor, &dir, "Qzxname.png", 1);
+    let killed = dir.path().join("killed").join("library");
+    let name = "ab".repeat(16);
+    let picture = killed.join("thumbs").join("ab").join(format!("{name}.lcthumb"));
+    std::fs::create_dir_all(picture.parent().unwrap()).unwrap();
+    std::fs::write(&picture, b"x").unwrap();
+    editor.session.lock().unwrap().flush_log().unwrap();
+    drop(dir.open_as_after_a_kill());
+    assert!(picture.exists(), "nothing was deleted, so nothing is looked for");
+
+    // the removal is on the disk, and the app ends there
+    command(&editor, a, "photo.deletePermanently", json!({"ids": [a]}));
+    editor.session.lock().unwrap().flush_log().unwrap();
+    let editor = dir.open_as_after_a_kill();
+    assert!(ids(&editor).is_empty() && !picture.exists());
+    assert_eq!(holding(&killed, "Qzxname"), Vec::<PathBuf>::new());
 }
