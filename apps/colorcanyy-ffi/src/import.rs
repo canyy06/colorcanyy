@@ -79,18 +79,23 @@ fn can_be_recorded(import: &Value, probes: HashMap<String, ProbeInfo>) -> Result
     Ok(trial.catalog.photos().all(|p| reads_back(&Op::AddPhoto { photo: Box::new((**p).clone()) })))
 }
 
-/// Take the spots, masks and painted lines off a photo that came with too many to draw; whether it did.
+/// Take the spots without a point off a new photo: nothing is drawn for them, and the app counts on a first one. Take the
+/// spots, masks and painted lines off one that came with too many to draw; whether it did.
 fn leave_out_excess(session: &mut Session, id: PhotoId) -> Result<bool, EngineError> {
     let Some((mut settings, edited)) = session.catalog.photo(id).map(|p| ((*p.develop).clone(), p.edited.clone())) else { return Ok(false) };
-    if pieces_with(&settings, 0) <= limits::MAX_PRESET_PIECES && mask_points(&settings) <= limits::MAX_PHOTO_MASK_POINTS {
+    let before = settings.spots.len();
+    settings.spots.retain(|spot| !spot.points.is_empty());
+    let excess = pieces_with(&settings, 0) > limits::MAX_PRESET_PIECES || mask_points(&settings) > limits::MAX_PHOTO_MASK_POINTS;
+    if excess {
+        settings.spots.clear();
+        settings.masks.clear();
+        settings.lens_blur.focus_strokes.clear();
+        settings.lens_blur.blur_strokes.clear();
+    } else if settings.spots.len() == before {
         return Ok(false);
     }
-    settings.spots.clear();
-    settings.masks.clear();
-    settings.lens_blur.focus_strokes.clear();
-    settings.lens_blur.blur_strokes.clear();
     session.commit("Import", Op::SetDevelop { id, settings: Arc::new(settings), label: "Import".into(), edited })?;
-    Ok(true)
+    Ok(excess)
 }
 
 /// The name and the content of the file at `path`.

@@ -40,6 +40,9 @@ android {
     }
 
     buildFeatures { compose = true }
+
+    // Play would deliver only the phone's languages, and the app can be set to another one
+    bundle { language { enableSplit = false } }
 }
 
 dependencies {

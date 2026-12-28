@@ -1,6 +1,6 @@
 # ColorCanyy gizlilik politikası
 
-Son güncelleme: 27 Aralık 2026 · [English](privacy-policy.md)
+Son güncelleme: 28 Aralık 2026 · [English](privacy-policy.md)
 
 Bu metin, Mert Can Yıldırım ve Enes Küçükşahin’in geliştirdiği **ColorCanyy: Photo Editor** Android uygulamasını (paket adı `com.mertcan.colorcanyy`) kapsar.
 
@@ -18,7 +18,7 @@ Aşağıdakilerin hepsi yalnızca telefonunda işlenir. Bize ya da başka birine
 
 | Bilgi | Ne için | Nerede durur |
 | --- | --- | --- |
-| Seçtiğin fotoğrafların kopyası | Fotoğrafı açmak ve düzenlemek | Uygulamanın özel klasörü |
+| Seçtiğin fotoğrafların kopyası ve dosya adı | Fotoğrafı açmak, düzenlemek ve dışa aktarılan dosyayı adlandırmak | Uygulamanın özel klasörü |
 | Fotoğrafın içindeki bilgiler: çekim tarihi, kamera ve lens, varsa konum, başlık, açıklama, anahtar kelimeler, puan, fotoğrafçının adı ve telif bilgisi | Fotoğrafı doğru göstermek ve istersen dışa aktarılan dosyaya yazmak | Uygulamanın özel klasörü |
 | Düzenlemelerin, geçmişin, favorilerin, albümlerin ve presetlerin | Kaldığın yerden devam etmek | Uygulamanın özel klasörü |
 | Küçük önizlemeler | Kütüphaneyi hızlı açmak | Uygulamanın özel klasörü |
@@ -69,7 +69,7 @@ Bize fotoğraf göndermen gerekmez. Hatayı anlatmak için fotoğraf eklersen, i
 
 ## Verilerini silmek
 
-- **Tek bir fotoğraf:** Uygulamada sildiğinde uygulamadaki kopyası kalıcı olarak silinir ve fotoğraf geri gelmez. Galerindeki orijinale dokunulmaz. Küçük önizlemesi, dosya adı, düzenlemeleri ve varsa konumu gibi kayıtları özel klasörde bir süre daha kalabilir. Onları hemen silmek için aşağıdaki yolu kullan.
+- **Tek bir fotoğraf:** Uygulamada sildiğinde uygulamadaki kopyası, küçük önizlemeleri ve dosya adı, düzenlemeleri, varsa konumu gibi kayıtları kalıcı olarak silinir ve fotoğraf geri gelmez. Silme kaydedilemezse (ör. depolama alanı doluysa) uygulama bunu söyler; fotoğraf geri gelirse yeniden silmen gerekir. Galerindeki orijinale dokunulmaz.
 - **Her şey:** Android ayarlarında uygulamanın verilerini temizle ya da uygulamayı kaldır. Uygulamanın özel klasöründeki her şey silinir.
 - **Dışa aktardıkların:** Galerine kaydettiğin fotoğraflar sende kalır, istersen galeriden silersin.
 
