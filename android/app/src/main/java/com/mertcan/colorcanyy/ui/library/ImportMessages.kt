@@ -10,10 +10,10 @@ import com.mertcan.colorcanyy.data.ImportSummary
 fun ImportSummary.sentence(resources: Resources): String {
     fun count(id: Int, n: Int) = resources.getQuantityString(id, n, n)
 
-    if (added == 0 && failures.isEmpty()) return count(R.plurals.import_all_already_there, alreadyThere)
+    if (added == 0 && failures.isEmpty()) return count(if (inAlbum) R.plurals.import_all_already_in_album else R.plurals.import_all_already_there, alreadyThere)
     val parts = listOfNotNull(
         if (added > 0) count(R.plurals.import_added, added) else resources.getString(R.string.import_none_added),
-        if (alreadyThere > 0) count(R.plurals.import_already_there, alreadyThere) else null,
+        if (alreadyThere > 0) count(if (inAlbum) R.plurals.import_already_in_album else R.plurals.import_already_there, alreadyThere) else null,
         if (failures.isNotEmpty()) count(R.plurals.import_failed, failures.size) else null,
     )
     return listOfNotNull(

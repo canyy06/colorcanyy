@@ -9,13 +9,37 @@
 
     <string name="library_empty">No photos yet. Add some from your gallery; they stay on this phone.</string>
     <string name="favorites_empty">No favorites yet. Select photos and tap the heart to add them here.</string>
+    <string name="recent_empty">Photos you edit will show up here.</string>
+    <string name="albums_empty">No albums yet.</string>
+    <string name="album_empty">This album is empty.</string>
     <string name="filter_all">All</string>
     <string name="filter_favorites">Favorites</string>
+    <string name="filter_recent">Recently edited</string>
+    <string name="filter_albums">Albums</string>
     <string name="badge_favorite">Favorite</string>
     <string name="badge_edited">Edited</string>
     <string name="library_add">Add photos</string>
     <string name="library_adding">Adding photos</string>
     <string name="library_open_photo">Open</string>
+
+    <string name="album_new">New album</string>
+    <string name="album_name_label">Album name</string>
+    <plurals name="album_photos">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <string name="album_add">Add to album</string>
+    <string name="album_added">Added to “%1$s”</string>
+    <string name="album_already_there">Already in “%1$s”</string>
+    <string name="album_leave">Remove from album</string>
+    <plurals name="album_left">
+        <item quantity="one">%1$d photo removed from the album</item>
+        <item quantity="other">%1$d photos removed from the album</item>
+    </plurals>
+    <string name="album_rename">Rename album</string>
+    <string name="album_delete">Delete album</string>
+    <string name="album_delete_question">Delete the album “%1$s”?</string>
+    <string name="album_delete_explanation">Its photos stay in your library. This can\'t be undone.</string>
 
     <string name="select">Select</string>
     <string name="select_end">Cancel selection</string>
@@ -27,6 +51,7 @@
     </plurals>
 
     <string name="remove">Remove</string>
+    <string name="remove_from_library">Remove from library</string>
     <plurals name="remove_question">
         <item quantity="one">Remove %1$d photo from ColorCanyy?</item>
         <item quantity="other">Remove %1$d photos from ColorCanyy?</item>
@@ -57,6 +82,14 @@
     </plurals>
     <string name="import_part_separator">", "</string>
     <string name="import_sentence">%1$s.</string>
+    <plurals name="import_already_in_album">
+        <item quantity="one">%1$d was already in this album</item>
+        <item quantity="other">%1$d were already in this album</item>
+    </plurals>
+    <plurals name="import_all_already_in_album">
+        <item quantity="one">This photo is already in this album.</item>
+        <item quantity="other">These photos are already in this album.</item>
+    </plurals>
     <plurals name="import_all_already_there">
         <item quantity="one">This photo is already in your library.</item>
         <item quantity="other">These photos are already in your library.</item>

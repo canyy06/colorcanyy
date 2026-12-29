@@ -14,12 +14,17 @@ data class ImportSummary(
     val failures: List<ImportFailure>,
     /** The names of those of the [added] ones that came with more spots and masks than the engine takes, and are without any now. */
     val withoutMarks: List<String> = emptyList(),
+    /** They were for an album: [added] are new in there, and [alreadyThere] were in it before. */
+    val inAlbum: Boolean = false,
 )
 
 /** Brings picked photos into the library. */
 class PhotoImporter(private val files: PickedFiles, private val editor: EditorHost) {
-    /** Throws only when the library cannot be opened. A full disk ends the import, and the photos left count as failed. */
-    suspend fun import(uris: List<Uri>, onProgress: (done: Int) -> Unit): ImportSummary {
+    /**
+     * Throws only when the library cannot be opened. A full disk ends the import, and the photos left count as failed. With an [album]
+     * the photos go in there too, also those that are in the library already.
+     */
+    suspend fun import(uris: List<Uri>, album: ULong? = null, onProgress: (done: Int) -> Unit): ImportSummary {
         editor.call { } // opening removes what an earlier process left in the cache, so it comes before the first copy
         var added = 0
         var alreadyThere = 0
@@ -31,8 +36,14 @@ class PhotoImporter(private val files: PickedFiles, private val editor: EditorHo
             val mimeType = files.mimeType(uri)
             val name = safeFileName(files.displayName(uri), mimeType)
             val reason = if (full) FailureReason.StorageFull else try {
-                val result = files.withCopy(uri, name) { copy -> editor.call { it.importPhoto(copy.path) } }
-                if (result.alreadyInLibrary) alreadyThere++ else added++
+                val (result, isNew) = files.withCopy(uri, name) { copy ->
+                    editor.call {
+                        val result = it.importPhoto(copy.path)
+                        // at once, and not after the last one: the app can end before that
+                        result to if (album == null) !result.alreadyInLibrary else it.addToAlbum(album, listOf(result.photo.id)) > 0
+                    }
+                }
+                if (isNew) added++ else alreadyThere++
                 if (result.spotsAndMasksLeftOut) withoutMarks += name
                 null
             } catch (_: SourceUnavailable) {
@@ -43,7 +54,7 @@ class PhotoImporter(private val files: PickedFiles, private val editor: EditorHo
             if (reason != null) failures += ImportFailure(name, reason)
             full = reason == FailureReason.StorageFull
         }
-        return ImportSummary(added, alreadyThere, failures, withoutMarks)
+        return ImportSummary(added, alreadyThere, failures, withoutMarks, inAlbum = album != null)
     }
 
     private fun reason(e: EditorException, name: String, mimeType: String?): FailureReason {

@@ -146,14 +146,15 @@ class LibraryScreenTest {
 
     @Test
     fun aSelectedPhotoOffersToLeaveTheSelection() {
+        // Android's copy of the screen can have the new bar already and still the old photo
+        fun awaitOffer(name: String) = Screen.awaitThat("a photo that offers \"$name\"") { Screen.find("one.png")?.takeIf { it.control().clickLabel == name } }
         show()
-        assertEquals("Open", Screen.await("one.png").control().clickLabel)
+        awaitOffer("Open")
         Screen.await("Select").click()
         Screen.await("Select photos")
-        assertEquals("Select", Screen.await("one.png").control().clickLabel)
-        Screen.await("one.png").click()
+        awaitOffer("Select").click()
         Screen.await("1 selected")
-        assertEquals("Remove from selection", Screen.await("one.png").control().clickLabel)
+        awaitOffer("Remove from selection")
     }
 
     @Test

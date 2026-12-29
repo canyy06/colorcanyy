@@ -142,4 +142,4 @@ fun EditorInterface.setFavorite(photoIds: List<ULong>, favorite: Boolean) {
 
 private fun flag(favorite: Boolean) = JSONObject().put("flag", if (favorite) "pick" else "none")
 
-private fun List<ULong>.json() = JSONArray(map { it.toLong() })
+internal fun List<ULong>.json() = JSONArray(map { it.toLong() })

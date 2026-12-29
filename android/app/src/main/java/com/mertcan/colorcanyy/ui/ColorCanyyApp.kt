@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -27,6 +28,7 @@ import com.mertcan.colorcanyy.ui.editor.EditorViewModel
 import com.mertcan.colorcanyy.ui.editor.PresetsViewModel
 import com.mertcan.colorcanyy.ui.editor.Section
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
+import com.mertcan.colorcanyy.ui.library.AlbumScreen
 import com.mertcan.colorcanyy.ui.library.LibraryScreen
 import com.mertcan.colorcanyy.ui.library.LibraryViewModel
 import com.mertcan.colorcanyy.ui.settings.LicenseTextScreen
@@ -46,6 +48,8 @@ private const val ENTRY_ID = "entryId"
 private const val LICENSE = "$LICENSES/{$ENTRY_ID}"
 private const val PHOTO_ID = "photoId"
 private const val EDITOR = "editor/{$PHOTO_ID}"
+private const val ALBUM_ID = "albumId"
+private const val ALBUM = "library/album/{$ALBUM_ID}"
 
 @Composable
 fun ColorCanyyApp() {
@@ -53,6 +57,9 @@ fun ColorCanyyApp() {
     val navController = rememberNavController()
     // named, so that a second tap while the screen is leaving does not close the library too
     val backToLibrary: () -> Unit = { navController.popBackStack(LIBRARY, inclusive = false) }
+
+    val libraryOf = { album: ULong? -> LibraryViewModel(app.editor, app.importer, app.edits, { app.exporter.photosRemoved(it) }, app.copied, album) }
+    val openPhoto: (ULong) -> Unit = { id -> navController.navigate("editor/$id") { launchSingleTop = true } }
 
     // the same tool is open again for the next photo
     var sections by rememberSaveable { mutableStateOf(emptyList<Section>()) }
@@ -63,10 +70,22 @@ fun ColorCanyyApp() {
     NavHost(navController, startDestination = LIBRARY) {
         composable(LIBRARY) {
             LibraryScreen(
-                viewModel = viewModel { LibraryViewModel(app.editor, app.importer, app.edits, { app.exporter.photosRemoved(it) }, app.copied) },
+                viewModel = viewModel { libraryOf(null) },
                 thumbnails = app.thumbnails,
-                onOpenPhoto = { id -> navController.navigate("editor/$id") { launchSingleTop = true } },
+                onOpenPhoto = openPhoto,
                 onOpenSettings = { navController.navigate(SETTINGS) { launchSingleTop = true } },
+                onOpenAlbum = { id -> navController.navigate("library/album/$id") { launchSingleTop = true } },
+            )
+        }
+        composable(ALBUM, listOf(navArgument(ALBUM_ID) { type = NavType.LongType })) { entry ->
+            val id = checkNotNull(entry.arguments).getLong(ALBUM_ID).toULong()
+            AlbumScreen(
+                viewModel = viewModel { libraryOf(id) },
+                // the one below this screen, which stays when this is left
+                library = viewModel(remember(entry) { navController.getBackStackEntry(LIBRARY) }) { libraryOf(null) },
+                thumbnails = app.thumbnails,
+                onOpenPhoto = openPhoto,
+                onBack = backToLibrary,
             )
         }
         composable(EDITOR, listOf(navArgument(PHOTO_ID) { type = NavType.LongType })) { entry ->
@@ -79,7 +98,8 @@ fun ColorCanyyApp() {
                     presetsViewModel = viewModel { PresetsViewModel(id, app.editor, app.edits, app.presetPictures, app.presetImporter) },
                     sections = sections,
                     onSections = { sections = it },
-                    onBack = backToLibrary,
+                    // to the library or to the album it was opened from
+                    onBack = { navController.popBackStack(EDITOR, inclusive = true) },
                 )
             }
         }

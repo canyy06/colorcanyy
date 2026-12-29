@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,9 +39,9 @@ private sealed interface Picture {
     data object Broken : Picture
 }
 
-/** One photo of the grid. [selected] is null while nothing is being selected. */
+/** The small picture of [photo], cut to fill the box. */
 @Composable
-fun PhotoTile(photo: PhotoInfo, selected: Boolean?, thumbnails: Thumbnails, onClick: () -> Unit, onLongClick: () -> Unit) {
+fun BoxScope.Thumbnail(photo: PhotoInfo, thumbnails: Thumbnails) {
     // leaving the screen ends the effect, and with it a request that has not started yet
     val picture by produceState<Picture?>(thumbnails.cached(photo)?.let(Picture::Ready), photo) {
         value = try {
@@ -49,6 +50,21 @@ fun PhotoTile(photo: PhotoInfo, selected: Boolean?, thumbnails: Thumbnails, onCl
             Picture.Broken
         }
     }
+    when (val shown = picture) {
+        is Picture.Ready -> Image(shown.bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Picture.Broken -> Icon(
+            painterResource(R.drawable.ic_broken_image),
+            contentDescription = null,
+            modifier = Modifier.align(Alignment.Center),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        null -> Unit
+    }
+}
+
+/** One photo of the grid. [selected] is null while nothing is being selected. */
+@Composable
+fun PhotoTile(photo: PhotoInfo, selected: Boolean?, thumbnails: Thumbnails, onClick: () -> Unit, onLongClick: () -> Unit) {
     val badges = buildList {
         if (photo.favorite) add(R.drawable.ic_favorite_fill to stringResource(R.string.badge_favorite))
         if (photo.edited) add(R.drawable.ic_tune to stringResource(R.string.badge_edited))
@@ -69,16 +85,7 @@ fun PhotoTile(photo: PhotoInfo, selected: Boolean?, thumbnails: Thumbnails, onCl
                 if (selected != null) this.selected = selected
             },
     ) {
-        when (val shown = picture) {
-            is Picture.Ready -> Image(shown.bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Picture.Broken -> Icon(
-                painterResource(R.drawable.ic_broken_image),
-                contentDescription = null,
-                modifier = Modifier.align(Alignment.Center),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            null -> Unit
-        }
+        Thumbnail(photo, thumbnails)
         // named in the photo's own description
         Row(Modifier.align(Alignment.BottomStart).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for ((icon) in badges) Icon(

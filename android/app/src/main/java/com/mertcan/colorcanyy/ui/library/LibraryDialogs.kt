@@ -41,7 +41,7 @@ fun RemoveDialog(count: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
 
 /** Shows [notice] as a dialog when it needs attention and as a snackbar otherwise; [onShown] is called when it is gone, or its screen is. */
 @Composable
-fun NoticeHost(notice: Notice?, snackbars: SnackbarHostState, onShown: (Notice) -> Unit) {
+fun NoticeHost(notice: Notice?, snackbars: SnackbarHostState, onUndo: (Notice.LeftAlbum) -> Unit = {}, onShown: (Notice) -> Unit) {
     var details by rememberSaveable { mutableStateOf(false) }
     if (notice == null) {
         // Android can give the open list back without the import it was about
@@ -70,13 +70,21 @@ fun NoticeHost(notice: Notice?, snackbars: SnackbarHostState, onShown: (Notice) 
                         is Notice.RemovalNotSaved ->
                             snackbars.showSnackbar(resources.getQuantityString(R.plurals.remove_not_saved, notice.count), duration = SnackbarDuration.Long)
                         is Notice.Done -> snackbars.showSnackbar(resources.getString(notice.text))
+                        is Notice.InAlbum ->
+                            snackbars.showSnackbar(resources.getString(if (notice.added > 0) R.string.album_added else R.string.album_already_there, notice.name))
+                        is Notice.LeftAlbum -> snackbars.showSnackbar(
+                            message = resources.getQuantityString(R.plurals.album_left, notice.photos.size, notice.photos.size),
+                            actionLabel = resources.getString(R.string.undo),
+                            duration = SnackbarDuration.Long,
+                        )
                         is Notice.Imported -> snackbars.showSnackbar(
                             message = if (onlyFailure != null) resources.getString(onlyFailure.message) else notice.summary.sentence(resources),
                             actionLabel = if (onlyFailure != null || notice.summary.details(resources).isEmpty()) null else resources.getString(R.string.import_details),
                             duration = SnackbarDuration.Long,
                         )
                     }
-                    details = result == SnackbarResult.ActionPerformed
+                    val pressed = result == SnackbarResult.ActionPerformed
+                    if (pressed && notice is Notice.LeftAlbum) onUndo(notice) else details = pressed
                 } finally {
                     // also when the screen is left meanwhile: the message must not come back with it
                     if (!details) onShown(notice)
