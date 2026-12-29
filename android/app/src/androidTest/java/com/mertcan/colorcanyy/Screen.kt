@@ -7,7 +7,9 @@ import android.app.UiAutomation
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.LocaleList
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.InputDevice
@@ -16,6 +18,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.test.platform.app.InstrumentationRegistry
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertTrue
 
 /** Which language Android has this app speak, a setting since Android 13. */
@@ -28,6 +32,24 @@ object Language {
     /** Null for what it was. */
     fun set(tag: String?) {
         if (Build.VERSION.SDK_INT >= 33) manager.applicationLocales = before.let { if (tag == null) it else LocaleList.forLanguageTags(tag) }
+    }
+}
+
+/** One of Android's own settings, read before a test changes it: the phone gets back what it had, which can be no value at all. */
+class Setting(private val table: String, private val name: String) {
+    private val before = run("get $table $name")
+
+    fun set(value: String) {
+        run("put $table $name $value")
+    }
+
+    fun restore() {
+        run(if (before == "null") "delete $table $name" else "put $table $name $before")
+    }
+
+    private fun run(command: String): String {
+        val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("settings $command")
+        return ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }.decodeToString().trim()
     }
 }
 
@@ -118,14 +140,14 @@ object Screen {
     /** Holds the phone on its side for [block], with the keyboard on the screen even where a real one is connected, as on an emulator. */
     fun turned(block: () -> Unit) {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes() }
-        shell("settings put secure show_ime_with_hard_keyboard 1")
+        val keyboard = Setting("secure", "show_ime_with_hard_keyboard")
+        keyboard.set("1")
         automation.setRotation(UiAutomation.ROTATION_FREEZE_90)
         try {
             block()
         } finally {
             automation.setRotation(UiAutomation.ROTATION_UNFREEZE)
-            shell("settings delete secure show_ime_with_hard_keyboard")
+            keyboard.restore()
         }
     }
 
@@ -219,6 +241,30 @@ object Screen {
             check(InstrumentationRegistry.getInstrumentation().uiAutomation.injectInputEvent(event, true)) { "the touch did not arrive" }
             event.recycle()
         }
+    }
+
+    /**
+     * Two quick taps on it while the app is busy: it gets both before it can draw what the first one did. Not a double tap for the
+     * app, only an impatient finger.
+     */
+    fun tapTwice(node: Node) {
+        val at = awaitThat("where to tap") { node.bounds.takeIf { it.width() > 0 && it.height() > 0 } }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val busy = CountDownLatch(1)
+        Handler(Looper.getMainLooper()).post { busy.await(2, TimeUnit.SECONDS) }
+        repeat(2) {
+            val downTime = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, at.exactCenterX(), at.exactCenterY(), 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                // nobody waits for the app here: it is busy
+                check(instrumentation.uiAutomation.injectInputEvent(event, false)) { "the touch did not arrive" }
+                event.recycle()
+                SystemClock.sleep(40)
+            }
+        }
+        busy.countDown()
+        instrumentation.waitForIdleSync()
     }
 
     fun tap(x: Int, y: Int) = Finger(x.toFloat(), y.toFloat()).lift()

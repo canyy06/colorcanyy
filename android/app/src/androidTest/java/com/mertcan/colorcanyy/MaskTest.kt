@@ -1025,8 +1025,7 @@ class MaskTest : EditorOnScreen() {
         change { viewModel.set("mask.exposure", 2.0) }
         awaitSteps(3)
         val before = awaitImage("it is light in the middle") { it.light(0.5, 0.5) > it.light(0.02, 0.02) + 40 }.light(0.02, 0.02)
-        Screen.scroll(forward = true)
-        Screen.click("Delete mask")
+        Screen.awaitThat("the button below") { Screen.find("Delete mask")?.click()?.takeIf { it } ?: null.also { Screen.scroll(forward = true) } }
         awaitMasks(0)
         add("Linear gradient")
         assertEquals(1L, masks.mask?.id)

@@ -61,9 +61,7 @@ class EditorContractTest {
         for (y in 0 until height) for (x in 0 until width) bitmap.setPixel(x, y, if (x < width / 2) Color.RED else Color.BLUE)
         val file = File(incoming, name)
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-        orientation?.let {
-            ExifInterface(file.path).apply { setAttribute(ExifInterface.TAG_ORIENTATION, it.toString()) }.saveAttributes()
-        }
+        orientation?.let { file.addExif(it) }
         return file.path
     }
 

@@ -1,5 +1,9 @@
 package com.mertcan.colorcanyy
 
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
@@ -42,8 +46,8 @@ import com.mertcan.colorcanyy.ui.library.LibraryScreen
 import com.mertcan.colorcanyy.ui.library.LibraryViewModel
 import com.mertcan.colorcanyy.ui.theme.ColorCanyyTheme
 import java.io.File
-import java.util.concurrent.CountDownLatch
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -263,6 +267,8 @@ class AlbumsTest {
         Screen.await("Remove 1 photo from ColorCanyy?")
         Screen.await("Its edits are deleted too, and this can't be undone. The original in your gallery is not touched.")
         Screen.click("Remove")
+        // while the question is still open, the screen behind it can't be found and looks as if the photo were gone
+        Screen.awaitThat("the photo is removed") { true.takeIf { engine { it.photos() }.size == 2 } }
         Screen.awaitGone("one.png, Edited")
         assertEquals(listOf("three.png", "two.png"), photosOf("Trip"))
         assertEquals(listOf("three.png", "two.png"), engine { it.photos() }.map { it.fileName })
@@ -452,5 +458,64 @@ class AlbumsTest {
         Screen.click("Albümü sil")
         Screen.await("“Tatil” albümü silinsin mi?")
         Screen.await("Fotoğrafları kütüphanende kalır. Bu geri alınamaz.")
+    }
+
+    @Test
+    fun aHurriedSecondTapMakesNoSecondAlbum() {
+        show("one.png")
+        Screen.click("Albums")
+        Screen.click("New album")
+        Screen.await("Album name")
+        name("Trip")
+        Screen.awaitStill()
+        Screen.tapTwice(button("OK"))
+        Screen.await("This album is empty.")
+        assertEquals(listOf("Trip"), engine { editor -> editor.albums().map { it.name } })
+    }
+
+    @Test
+    fun aHurriedSecondTapDeletesAnAlbumOnlyOnce() {
+        show("one.png") { it.createAlbum("Trip") }
+        Screen.click("Albums")
+        Screen.click("Trip")
+        button("More options").click()
+        Screen.click("Delete album")
+        Screen.await("Delete the album “Trip”?")
+        Screen.awaitStill()
+        Screen.tapTwice(button("Delete album"))
+        Screen.await("No albums yet.")
+        assertNull("nothing went wrong", Screen.find("Close"))
+    }
+
+    @Test
+    fun aHurriedSecondTapAsksForPhotosOnlyOnce() {
+        var asked = 0
+        val filter = IntentFilter().apply {
+            listOf("android.provider.action.PICK_IMAGES", Intent.ACTION_OPEN_DOCUMENT, "androidx.activity.result.contract.action.PICK_IMAGES").forEach(::addAction)
+            addDataType("image/*")
+        }
+        val monitor = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                if (intent.action == null || !filter.hasAction(intent.action)) return null
+                asked++
+                return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
+            }
+        }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.addMonitor(monitor)
+        try {
+            show("one.png")
+            Screen.await("one.png")
+            Screen.awaitStill()
+            Screen.tapTwice(button("Add photos"))
+            Screen.awaitThat("the photo picker") { asked.takeIf { it > 0 } }
+            Screen.awaitStill()
+            assertEquals(1, asked)
+            // and it can be asked for again
+            button("Add photos").click()
+            Screen.awaitThat("the photo picker again") { true.takeIf { asked == 2 } }
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
     }
 }

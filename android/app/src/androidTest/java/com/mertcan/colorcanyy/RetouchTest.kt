@@ -543,7 +543,8 @@ class RetouchTest : EditorOnScreen() {
         Screen.click("Delete")
         assertEquals(RetouchMode.Heal, awaitSpots(1).single().mode)
         assertNull(retouch.selected)
-        assertEquals("retouch delete", engine.history(id).labels.last())
+        // the spot is gone a moment before its step is in the history
+        Screen.awaitThat("the step") { true.takeIf { engine.history(id).labels.last() == "retouch delete" } }
         // back lets go of a spot before it leaves the photo
         tap(spot(0.7f, 0.6f))
         Screen.awaitThat("selected") { true.takeIf { retouch.selected == 0 } }

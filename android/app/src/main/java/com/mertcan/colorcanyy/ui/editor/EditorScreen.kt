@@ -1,7 +1,6 @@
 package com.mertcan.colorcanyy.ui.editor
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -75,6 +76,7 @@ import com.mertcan.colorcanyy.ui.SwitchRow
 import com.mertcan.colorcanyy.ui.export.ExportHost
 import com.mertcan.colorcanyy.ui.export.ExportViewModel
 import com.mertcan.colorcanyy.ui.focusRing
+import com.mertcan.colorcanyy.ui.rememberPicker
 import com.mertcan.colorcanyy.ui.settings.LocalSettings
 import com.mertcan.colorcanyy.ui.text
 import com.mertcan.colorcanyy.ui.theme.Spacing
@@ -113,8 +115,8 @@ fun EditorScreen(
     val language = Locale.forLanguageTag(stringResource(R.string.language_tag))
     SideEffect { viewModel.speak(language) }
     // of any type: Android does not know these files, and shows them as unknown ones
-    val presetPicker = rememberLauncherForActivityResult(OpenMultipleDocuments(), presetsViewModel::import)
-    val pickPresets = { presetPicker.launch(arrayOf("*/*")) }
+    val presetPicker = rememberPicker(OpenMultipleDocuments(), presetsViewModel::import)
+    val pickPresets = { presetPicker(arrayOf("*/*")) }
     /** What was asked for with a preset, by its id. */
     var askedOfPreset by rememberSaveable { mutableStateOf<Pair<String, PresetAction>?>(null) }
     val onPreset = { preset: PresetInfo, action: PresetAction ->
@@ -333,7 +335,10 @@ fun EditorScreen(
         // after the phone was turned the photo can still be on its way
         state.stamp?.stamp?.let { stamp ->
             StampTextDialog(
-                stamp.own, stamp.style.font, onDone = { typed -> viewModel.changeStamp { it.copy(own = typed, isOwn = true) } }, onClose = { typingStamp = false },
+                stamp.own,
+                stamp.style.font,
+                onDone = { typed, font -> viewModel.changeStamp { it.copy(own = typed, isOwn = true, style = it.style.copy(font = font)) } },
+                onClose = { typingStamp = false },
             )
         }
     }
@@ -505,7 +510,7 @@ private fun ErrorDialog(error: EditorException, onRetry: () -> Unit, onBack: () 
     val final = error is EditorException.Corrupt || error is EditorException.TooLarge || error is EditorException.Unsupported
     AlertDialog(
         onDismissRequest = onBack,
-        text = { Text(stringResource(error.text)) },
+        text = { Text(stringResource(error.text), Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = { if (!final) TextButton(onRetry) { Text(stringResource(R.string.try_again)) } },
         dismissButton = { TextButton(onBack) { Text(stringResource(R.string.back)) } },
     )

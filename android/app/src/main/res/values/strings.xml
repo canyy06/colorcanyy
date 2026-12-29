@@ -222,6 +222,8 @@
     <string name="stamp_date_of_your_own">This photo doesn’t say when it was taken. The stamp has the date you chose.</string>
     <string name="stamp_today">Today’s date</string>
     <string name="stamp_no_letters">Digital clock can’t write this text. Change the text or choose another font.</string>
+    <string name="stamp_clock_no_letters">Digital clock can’t write this</string>
+    <string name="stamp_use_terminal">Write with Terminal</string>
     <string name="stamp_rule">Up to %1$d characters, no emoji</string>
     <string name="stamp_rule_segment">Up to %1$d characters: digits, spaces, periods, colons and hyphens</string>
     <string name="stamp_color">Color</string>

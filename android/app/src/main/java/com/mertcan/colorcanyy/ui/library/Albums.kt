@@ -22,11 +22,9 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -47,6 +45,7 @@ import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.data.sortedFor
 import com.mertcan.colorcanyy.engine.AlbumInfo
 import com.mertcan.colorcanyy.engine.PhotoInfo
+import com.mertcan.colorcanyy.ui.QuestionDialog
 import com.mertcan.colorcanyy.ui.Sheet
 import com.mertcan.colorcanyy.ui.focusRing
 import com.mertcan.colorcanyy.ui.theme.Spacing
@@ -160,15 +159,10 @@ private fun AlbumRow(name: String, count: Int?, onClick: () -> Unit) = Row(
 }
 
 @Composable
-fun DeleteAlbumDialog(name: String, onDelete: () -> Unit, onClose: () -> Unit) = AlertDialog(
-    onDismissRequest = onClose,
-    title = { Text(stringResource(R.string.album_delete_question, name), maxLines = 4, overflow = TextOverflow.Ellipsis) },
-    text = { Text(stringResource(R.string.album_delete_explanation)) },
-    confirmButton = {
-        TextButton({
-            onClose()
-            onDelete()
-        }) { Text(stringResource(R.string.album_delete)) }
-    },
-    dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
+fun DeleteAlbumDialog(name: String, onDelete: () -> Unit, onClose: () -> Unit) = QuestionDialog(
+    question = stringResource(R.string.album_delete_question, name),
+    explanation = stringResource(R.string.album_delete_explanation),
+    action = R.string.album_delete,
+    onConfirm = onDelete,
+    onClose = onClose,
 )

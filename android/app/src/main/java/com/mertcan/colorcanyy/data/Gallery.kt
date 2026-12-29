@@ -3,6 +3,7 @@ package com.mertcan.colorcanyy.data
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
+import android.database.sqlite.SQLiteFullException
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -32,6 +33,9 @@ class Gallery(
         if (Build.VERSION.SDK_INT >= 29) savePending(file, name, mimeType, proceed) else saveFile(file, name, mimeType, proceed)
     } catch (e: IOException) {
         throw if (e.isDiskFull()) EditorException.StorageFull("no space left") else EditorException.Internal("could not write to the gallery")
+    } catch (_: SQLiteFullException) {
+        // there is not even room for the photo's entry in the gallery
+        throw EditorException.StorageFull("no space left")
     }
 
     fun delete(uri: Uri) {

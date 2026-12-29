@@ -6,12 +6,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,8 +26,10 @@ import com.mertcan.colorcanyy.data.NAME_LENGTH
 import com.mertcan.colorcanyy.data.USER_GROUP
 import com.mertcan.colorcanyy.data.typedName
 import com.mertcan.colorcanyy.engine.PresetInfo
+import com.mertcan.colorcanyy.ui.QuestionDialog
 import com.mertcan.colorcanyy.ui.Sheet
 import com.mertcan.colorcanyy.ui.isCramped
+import com.mertcan.colorcanyy.ui.rememberOnce
 import com.mertcan.colorcanyy.ui.theme.Spacing
 
 /** Asks for the name of a new preset, its group and what goes into it. */
@@ -49,12 +49,20 @@ fun SavePresetSheet(onSave: (name: String, group: String, parts: Set<CopyGroup>)
         return typedName(text)?.let { typed -> groups.entries.firstOrNull { it.value.equals(typed, ignoreCase = true) }?.key ?: typed }
     }
 
+    val once = rememberOnce()
+    fun done() {
+        val typed = typedName(name) ?: return
+        val into = groupTyped() ?: return
+        once {
+            onSave(typed, into, parts)
+            onClose()
+            true
+        }
+    }
+
     val save: @Composable () -> Unit = {
         Button(
-            onClick = {
-                onSave(typedName(name) ?: return@Button, groupTyped() ?: return@Button, parts)
-                onClose()
-            },
+            onClick = ::done,
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.medium, vertical = Spacing.small),
             enabled = typedName(name) != null && groupTyped() != null && parts.isNotEmpty(),
         ) { Text(stringResource(R.string.save)) }
@@ -84,15 +92,10 @@ fun SavePresetSheet(onSave: (name: String, group: String, parts: Set<CopyGroup>)
 }
 
 @Composable
-fun DeletePresetDialog(preset: PresetInfo, onDelete: () -> Unit, onClose: () -> Unit) = AlertDialog(
-    onDismissRequest = onClose,
-    title = { Text(stringResource(R.string.preset_delete_question, preset.name)) },
-    text = { Text(stringResource(R.string.preset_delete_explanation)) },
-    confirmButton = {
-        TextButton({
-            onClose()
-            onDelete()
-        }) { Text(stringResource(R.string.retouch_delete)) }
-    },
-    dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
+fun DeletePresetDialog(preset: PresetInfo, onDelete: () -> Unit, onClose: () -> Unit) = QuestionDialog(
+    question = stringResource(R.string.preset_delete_question, preset.name),
+    explanation = stringResource(R.string.preset_delete_explanation),
+    action = R.string.retouch_delete,
+    onConfirm = onDelete,
+    onClose = onClose,
 )

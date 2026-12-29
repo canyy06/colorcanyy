@@ -3,6 +3,7 @@ package com.mertcan.colorcanyy
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.pm.PackageManager
+import android.database.sqlite.SQLiteFullException
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -44,6 +45,7 @@ import com.mertcan.colorcanyy.engine.ExportedFile
 import com.mertcan.colorcanyy.engine.PreviewRequest
 import com.mertcan.colorcanyy.ui.editor.EditorViewModel
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.OutputStream
 import java.util.UUID
@@ -180,6 +182,13 @@ class ExporterTest {
         val (inEngine, sameId) = exporter { failing(it, EditorException.StorageFull("full")) }
         assertEquals(ExportResult.Failed(ExportResult.Reason.StorageFull), inEngine.export(sameId, ExportTarget.Gallery))
         assertNothingLeft()
+
+        // what Android 15 throws when the disk is full before the copy starts: its answers come from another app, and have no cause
+        listOf(FileNotFoundException("open failed: ENOSPC (No space left on device)"), SQLiteFullException("database or disk is full (code 13 SQLITE_FULL)")).forEach { full ->
+            val (inGallery, photo) = exporter(Gallery(resolver) { throw full })
+            assertEquals("$full", ExportResult.Failed(ExportResult.Reason.StorageFull), inGallery.export(photo, ExportTarget.Gallery))
+            assertNothingLeft()
+        }
     }
 
     /** What the app suggests then has to work. */

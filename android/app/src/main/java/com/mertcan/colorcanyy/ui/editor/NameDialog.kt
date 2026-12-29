@@ -27,6 +27,7 @@ import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.NAME_LENGTH
 import com.mertcan.colorcanyy.data.typedName
 import com.mertcan.colorcanyy.ui.FollowHaptics
+import com.mertcan.colorcanyy.ui.rememberOnce
 
 /** Asks for another [name], or for one when that is empty, and stays open as long as [onDone] cannot take it. */
 @Composable
@@ -34,10 +35,11 @@ fun NameDialog(name: String, @StringRes label: Int, onDone: (String) -> Boolean,
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(name, TextRange(0, name.length))) }
     val focus = remember { FocusRequester() }
     val isValid = typedName(field.text) != null
+    val once = rememberOnce()
     fun done() {
         // what is typed now: the last key can have come after this was drawn
         val typed = typedName(field.text) ?: return
-        if (typed == name || onDone(typed)) onClose()
+        once { (typed == name || onDone(typed)).also { if (it) onClose() } }
     }
 
     LaunchedEffect(Unit) { focus.requestFocus() }
