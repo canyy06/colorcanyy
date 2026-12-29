@@ -1,6 +1,6 @@
 # ColorCanyy privacy policy
 
-Last updated: 27 December 2026 · [Türkçe](gizlilik-politikasi.md)
+Last updated: 28 December 2026 · [Türkçe](gizlilik-politikasi.md)
 
 This policy covers **ColorCanyy: Photo Editor**, the Android app (package name `com.mertcan.colorcanyy`) developed by Mert Can Yıldırım and Enes Küçükşahin.
 
@@ -18,7 +18,7 @@ Everything below is processed only on your phone. None of it is sent to us or to
 
 | Information | What for | Where it is kept |
 | --- | --- | --- |
-| Copies of the photos you pick | To open and edit them | The app’s private folder |
+| Copies of the photos you pick, and their file names | To open and edit them, and to name the exported file | The app’s private folder |
 | Details inside the photo: capture date, camera and lens, and any location, title, description, keywords, rating, photographer’s name and copyright | To show the photo correctly and, if you want, to write them into the exported file | The app’s private folder |
 | Your edits, history, favorites, albums and presets | To let you continue where you left off | The app’s private folder |
 | Small previews | To open the library quickly | The app’s private folder |
@@ -71,7 +71,7 @@ You do not need to send us photos. If you attach one to explain a bug, make sure
 
 ## Deleting your data
 
-- **One photo:** When you remove it in the app, the app’s copy is deleted for good and the photo does not come back. The original in your gallery is not touched. Its small preview and records such as its file name, its edits and any location may stay in the private folder for a while. To delete them right away, use the next option.
+- **One photo:** When you remove it in the app, the app’s copy, its small previews and records such as its file name, its edits and any location are deleted for good, and the photo does not come back. If the deletion cannot be saved (for example because storage is full), the app tells you; if the photo comes back, delete it again. The original in your gallery is not touched.
 - **Everything:** Clear the app’s data in Android settings, or uninstall the app. Everything in the app’s private folder is deleted.
 - **What you exported:** Photos you saved to your gallery stay there until you delete them.
 
