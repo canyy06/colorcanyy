@@ -8,6 +8,7 @@ import com.mertcan.colorcanyy.data.BRUSH_FEATHER
 import com.mertcan.colorcanyy.data.BRUSH_FLOW
 import com.mertcan.colorcanyy.data.BRUSH_SIZE
 import com.mertcan.colorcanyy.data.CROP_ANGLE
+import com.mertcan.colorcanyy.data.CurveChannel
 import com.mertcan.colorcanyy.data.EYE_DARKEN
 import com.mertcan.colorcanyy.data.EYE_PUPIL
 import com.mertcan.colorcanyy.data.MASK_FEATHER
@@ -65,13 +66,16 @@ enum class Section(@StringRes val label: Int, vararg val groups: SliderGroup, va
     ),
     Curve(
         R.string.section_curve,
-        SliderGroup(
-            null,
-            SliderEntry("curve.highlights", R.string.control_highlights),
-            SliderEntry("curve.lights", R.string.control_lights),
-            SliderEntry("curve.darks", R.string.control_darks),
-            SliderEntry("curve.shadows", R.string.control_shadows),
-        ),
+        // the others have points instead of sliders, see CurvePanel
+        choices = listOf(
+            SliderGroup(
+                R.string.curve_parametric,
+                SliderEntry("curve.highlights", R.string.control_highlights),
+                SliderEntry("curve.lights", R.string.control_lights),
+                SliderEntry("curve.darks", R.string.control_darks),
+                SliderEntry("curve.shadows", R.string.control_shadows),
+            ),
+        ) + CurveChannel.entries.map { SliderGroup(it.title) },
     ),
     Color(
         R.string.section_basic,

@@ -46,6 +46,7 @@ import com.mertcan.colorcanyy.data.SOURCE_Y
 import com.mertcan.colorcanyy.data.TREATMENT_LABEL
 import com.mertcan.colorcanyy.data.editLabel
 import com.mertcan.colorcanyy.data.readCropLabel
+import com.mertcan.colorcanyy.data.readCurveLabel
 import com.mertcan.colorcanyy.data.readEditLabel
 import com.mertcan.colorcanyy.data.readMaskLabel
 import com.mertcan.colorcanyy.data.readPresetLabel
@@ -128,6 +129,10 @@ private fun stepName(label: String): Pair<String, String?> {
             CropEdit.Straighten -> R.string.control_straighten
         }
         return stringResource(name) to stringResource(R.string.tool_crop)
+    }
+    readCurveLabel(label)?.let { (channel, reset) ->
+        val name = stringResource(channel.title)
+        return (if (reset) stringResource(R.string.region_reset, name) else name) to "${stringResource(R.string.tool_light)} · ${stringResource(R.string.section_curve)}"
     }
     readRetouchLabel(label)?.let { return stringResource(it.title) to stringResource(R.string.tool_retouch) }
     readMaskLabel(label)?.let { (kind, op) ->

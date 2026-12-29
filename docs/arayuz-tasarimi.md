@@ -321,13 +321,17 @@ Köprü sözleşmesi `docs/android.md` 6.2 "Presetler (Faz 5)"dedir; ayrıldıkl
 
 **Eğri:** üstte kanal çipleri, metinle: Parametrik / RGB / Kırmızı / Yeşil / Mavi.
 
-- Parametrik: eğri önizlemesi ve dört slider: Açık tonlar, Açıklar, Koyular, Gölgeler (`curve.highlights`, `curve.lights`, `curve.darks`,
-  `curve.shadows`).
-- Nokta eğrisi: kare düzenleme alanı (panel yüksekliğine göre en az 160dp; sığmazsa panel kayar), köşegen taban çizgisi, ızgara.
-  Boş yere dokunmak nokta ekler; nokta sürüklenir; noktaya çift dokunmak ya da kutunun dışına sürüklemek siler. Seçili noktanın giriş
-  ve çıkış değeri sayı olarak yazılır. "Eğriyi sıfırla" düğmesi.
-- Köprü eğrinin noktalarını ve çizimini henüz vermiyor (2026-12-24). O gelene kadar yalnızca dört parametrik slider görünür; kanal
-  çipleri, eğri resmi ve nokta eğrisi görünmez.
+- Parametrik: yalnızca dört slider: Açık tonlar, Açıklar, Koyular, Gölgeler (`curve.highlights`, `curve.lights`, `curve.darks`,
+  `curve.shadows`). Eğri resmi yoktur (karar, 2026-12-29).
+- Nokta eğrisi (RGB, Kırmızı, Yeşil, Mavi): kare düzenleme alanı (160-184dp; panele sığmazsa panel kayar), köşegen taban çizgisi, ızgara.
+  Boş yere dokunmak nokta ekler; nokta sürüklenir; noktaya çift dokunmak ya da kutunun 24dp dışına sürüklemek siler, parmak kalkmadan
+  geri dönünce nokta da geri gelir. Uçtaki iki nokta silinmez ama taşınır. Boş yerden başlayan sürükleme nokta eklemez, paneli kaydırır.
+- Karenin yanında seçili noktanın giriş ve çıkış değeri 0-255 arasında yazılır, seçili nokta yokken kısa bir yardım durur. Altında
+  "Eğriyi sıfırla" düğmesi: yalnızca o kanalı sıfırlar, sıfırlanacak bir şey yokken pasiftir.
+- Bir sürükleme, ekleme, silme ya da sıfırlama Geçmiş'te tek adımdır; adımın adı kanaldır, yeri "Işık · Eğri".
+- Çizilen eğri motorunkidir: hesap `crates/color/src/spline.rs`'ten `ToneCurve.kt`'ye taşındı, orası değişirse burası da değişmeli.
+- Klavye: oklar seçili noktayı bir adım taşır, gidecek yer kalmayınca sonraki düğmeye geçer; Enter sonraki noktayı seçer, + en geniş
+  aralığa nokta ekler, Sil noktayı siler. TalkBack'te aynı işler eylem olarak var; oradaki taşıma beşer adımdır.
 
 ### 4.4 Renk
 

@@ -82,7 +82,7 @@ fun EditorInterface.sliders(photoId: ULong): Map<String, Control> = controls(pho
 }.withBrightness()
 
 /** Then the engine mixes the greys from the photo's colors, and leaves out the color mixer. */
-fun EditorInterface.isBlackAndWhite(photoId: ULong) = JSONObject(execute(photoId, "develop.get", "{}")).getString("treatment") == "bw"
+fun EditorInterface.isBlackAndWhite(photoId: ULong) = looks(photoId).blackAndWhite
 
 fun EditorInterface.setBlackAndWhite(photoId: ULong, on: Boolean) {
     execute(photoId, "develop.treatment", JSONObject().put("bw", on).toString())

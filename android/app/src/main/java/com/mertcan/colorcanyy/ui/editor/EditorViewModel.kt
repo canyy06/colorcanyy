@@ -11,6 +11,7 @@ import com.mertcan.colorcanyy.data.Control
 import com.mertcan.colorcanyy.data.Crop
 import com.mertcan.colorcanyy.data.CropEdit
 import com.mertcan.colorcanyy.data.CropRect
+import com.mertcan.colorcanyy.data.CurveChannel
 import com.mertcan.colorcanyy.data.EditQueue
 import com.mertcan.colorcanyy.data.EditorHost
 import com.mertcan.colorcanyy.data.History
@@ -37,6 +38,7 @@ import com.mertcan.colorcanyy.data.Stamp
 import com.mertcan.colorcanyy.data.StampOnPhoto
 import com.mertcan.colorcanyy.data.StampStore
 import com.mertcan.colorcanyy.data.Thumbnails
+import com.mertcan.colorcanyy.data.ToneCurve
 import com.mertcan.colorcanyy.data.addEye
 import com.mertcan.colorcanyy.data.addMask
 import com.mertcan.colorcanyy.data.addPart
@@ -44,6 +46,7 @@ import com.mertcan.colorcanyy.data.addSpot
 import com.mertcan.colorcanyy.data.beginDrag
 import com.mertcan.colorcanyy.data.copySettings
 import com.mertcan.colorcanyy.data.crop
+import com.mertcan.colorcanyy.data.curveLabel
 import com.mertcan.colorcanyy.data.deleteEye
 import com.mertcan.colorcanyy.data.deleteMask
 import com.mertcan.colorcanyy.data.deletePart
@@ -55,11 +58,11 @@ import com.mertcan.colorcanyy.data.engineControls
 import com.mertcan.colorcanyy.data.engineValues
 import com.mertcan.colorcanyy.data.flip
 import com.mertcan.colorcanyy.data.history
-import com.mertcan.colorcanyy.data.isBlackAndWhite
 import com.mertcan.colorcanyy.data.isLocal
 import com.mertcan.colorcanyy.data.isOfStamp
 import com.mertcan.colorcanyy.data.isOfMask
 import com.mertcan.colorcanyy.data.levelAngle
+import com.mertcan.colorcanyy.data.looks
 import com.mertcan.colorcanyy.data.masks
 import com.mertcan.colorcanyy.data.mirrored
 import com.mertcan.colorcanyy.data.newShape
@@ -75,6 +78,7 @@ import com.mertcan.colorcanyy.data.rotate
 import com.mertcan.colorcanyy.data.setBlackAndWhite
 import com.mertcan.colorcanyy.data.setControls
 import com.mertcan.colorcanyy.data.setCrop
+import com.mertcan.colorcanyy.data.setCurve
 import com.mertcan.colorcanyy.data.setFavorite
 import com.mertcan.colorcanyy.data.setShape
 import com.mertcan.colorcanyy.data.setSpotMode
@@ -134,6 +138,8 @@ data class EditorState(
     /** The adjustments by their id, empty until the photo is there. A drag shows here before the engine has it. */
     val controls: Map<String, Control> = emptyMap(),
     val blackAndWhite: Boolean = false,
+    /** The curves with points, as empty and as early as the [controls]. */
+    val curves: Map<CurveChannel, ToneCurve> = emptyMap(),
     /** What is applied, as long as nothing else was changed after it. Its amount shows here before the photo has it, as with the sliders. */
     val preset: PresetAmount? = null,
     /** A preset is on its way to the photo, which can take long. */
@@ -508,6 +514,25 @@ class EditorViewModel(
 
     fun endDrag(control: String) = endDrag(setOf(control))
 
+    /** A finger or key changes the [curve] of a [channel]. All of it up to [endCurve] is one step in the history. */
+    fun moveCurve(channel: CurveChannel, curve: ToneCurve, label: String = curveLabel(channel)): Boolean {
+        if (cut == CurveOnly || replacing.get() > 0 || channel !in state.value.curves) return false
+        val drag = hold(CurveOnly) ?: return false
+        move(drag, label, { _state.update { it.copy(curves = it.curves + (channel to curve)) } }) { editor, number ->
+            editor.setCurve(photoId, channel, curve, number)
+        }
+        return true
+    }
+
+    fun endCurve() = endDrag(CurveOnly)
+
+    /** The same in one step. False while something is held. */
+    fun setCurve(channel: CurveChannel, curve: ToneCurve, reset: Boolean = false): Boolean {
+        if (drag != null || !moveCurve(channel, curve, curveLabel(channel, reset))) return false
+        endCurve()
+        return true
+    }
+
     /** Before a command that changes what is held. */
     private fun cutDrag() {
         (drag?.controls ?: AmountOnly.takeIf { amountHeld } ?: setOf(CROP_ANGLE).takeIf { cropDrag?.edit == CropEdit.Straighten })?.let { cut = it }
@@ -801,10 +826,10 @@ class EditorViewModel(
         try {
             val (photo, history, preset) = editor.call { Triple(it.photo(photoId), it.history(photoId), it.appliedPreset(photoId)) }
             // with more edits to come the engine's values are old already; the last of them brings the sliders back
-            val (controls, blackAndWhite, marks) = if (astray && waiting.get() == 1) {
-                editor.call { Triple(it.sliders(photoId), it.isBlackAndWhite(photoId), it.marks()) }
+            val (controls, looks, marks) = if (astray && waiting.get() == 1) {
+                editor.call { Triple(it.sliders(photoId), it.looks(photoId), it.marks()) }
             } else {
-                Triple(null, false, null)
+                Triple(null, null, null)
             }
             var isBack = false
             _state.update {
@@ -815,8 +840,9 @@ class EditorViewModel(
                 it.copy(
                     photo = photo, canUndo = history.canUndo, canRedo = history.canRedo,
                     controls = if (current == null) it.controls else (current + held).withBrightness(),
-                    blackAndWhite = if (current == null) it.blackAndWhite else blackAndWhite,
+                    blackAndWhite = if (current == null || looks == null) it.blackAndWhite else looks.blackAndWhite,
                     // what a finger holds stays as it shows, like the sliders
+                    curves = if (current == null || looks == null || drag?.controls == CurveOnly) it.curves else looks.curves,
                 ).run { if (current == null || marks == null || drag?.isLocal == true) this else marks(this) }.withCropAngle().withLocal()
                     // with others on their way this one is not the last
                     .withPreset(if (waiting.get() == 1 && !amountHeld) preset else it.preset).copy(version = Any())
@@ -1244,6 +1270,9 @@ class EditorViewModel(
         val Shape = setOf(MASK_SHAPE)
 
         val AmountOnly = setOf(PRESET_AMOUNT)
+
+        /** No slider: it is only told apart by this from what else can be held. */
+        val CurveOnly = setOf("curve.points")
     }
 
     private fun Int.dividedBy(scale: Int) = ((this + scale - 1) / scale).toUInt()
@@ -1254,10 +1283,12 @@ class EditorViewModel(
         val photo = editor.call { it.photo(photoId) }
         val stamp = StampOnPhoto(stamps.of(photoId), photo.capturedAt?.toCaptureDate(), language)
         _state.update { it.copy(photo = photo, stamp = stamp, image = it.image ?: thumbnails.cached(photo)) }
-        val (controls, history, blackAndWhite) = editor.call { Triple(it.sliders(photoId), it.history(photoId), it.isBlackAndWhite(photoId)) }
+        val (controls, history, looks) = editor.call { Triple(it.sliders(photoId), it.history(photoId), it.looks(photoId)) }
         val preset = editor.call { it.appliedPreset(photoId) }
         _state.update {
-            it.copy(controls = controls, blackAndWhite = blackAndWhite, canUndo = history.canUndo, canRedo = history.canRedo, version = Any()).withLocal().withPreset(preset)
+            it.copy(
+                controls = controls, blackAndWhite = looks.blackAndWhite, curves = looks.curves, canUndo = history.canUndo, canRedo = history.canRedo, version = Any(),
+            ).withLocal().withPreset(preset)
         }
         loaded = true
         if (marksMissed) marking?.let(::readMarks)

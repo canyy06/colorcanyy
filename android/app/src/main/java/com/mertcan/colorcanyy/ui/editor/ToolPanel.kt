@@ -128,7 +128,7 @@ fun ToolPanel(
                 if (choice != null) {
                     GroupPicker(section.choices, BandColors.takeIf { section == Section.Mixer }, chosen, onChosen)
                     val region = stringResource(checkNotNull(choice.title))
-                    val (hue, saturation) = choice.sliders.map { controls[it.id] }
+                    val (hue, saturation) = List(2) { index -> choice.sliders.getOrNull(index)?.let { controls[it.id] } }
                     if (section == Section.Grading && hue != null && saturation != null) {
                         val actionsForAll = announcing(resources.getString(R.string.region_reset, region))
                         val all = choice.sliders.map { it.id }.toSet()
@@ -174,7 +174,8 @@ fun ToolPanel(
 @Composable
 internal fun fullName(slider: SliderEntry, group: SliderGroup): String {
     val name = stringResource(slider.name)
-    return group.title?.let { "$name, ${stringResource(it)}" } ?: name
+    // the curve's sliders are the only ones of their section
+    return group.title?.takeIf { it != R.string.curve_parametric }?.let { "$name, ${stringResource(it)}" } ?: name
 }
 
 /** Asks for the value of a slider as a number. */
