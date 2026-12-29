@@ -97,7 +97,7 @@ class SlidersTest {
         source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         id = runBlocking { host.call { it.importPhoto(source.path) } }.photo.id
         val edits = EditQueue(scope)
-        viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits)
+        viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits, emptyStamps())
         presets = presetsOf(id, host, edits)
         exports = ExportViewModel(id, Exporter(scope, host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) })
         scenario = ActivityScenario.launch(MainActivity::class.java)

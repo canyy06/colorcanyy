@@ -66,6 +66,7 @@ import com.mertcan.colorcanyy.data.ExportResult
 import com.mertcan.colorcanyy.data.ExportState
 import com.mertcan.colorcanyy.data.ExportStep
 import com.mertcan.colorcanyy.data.ExportTarget
+import com.mertcan.colorcanyy.engine.DateStamp
 import com.mertcan.colorcanyy.engine.ExportFormat
 import com.mertcan.colorcanyy.engine.PhotoInfo
 import com.mertcan.colorcanyy.ui.FollowHaptics
@@ -79,7 +80,7 @@ import kotlin.math.max
 /** Every opening starts from the defaults in the settings; turning the phone keeps what was set. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExportSheet(photo: PhotoInfo, limit: SizeLimit, exports: ExportState, viewModel: ExportViewModel, onClose: () -> Unit) {
+fun ExportSheet(photo: PhotoInfo, limit: SizeLimit, exports: ExportState, viewModel: ExportViewModel, stamp: DateStamp?, onClose: () -> Unit) {
     val running = (exports as? ExportState.Running)?.takeIf { it.photoId == photo.id }
     val failure = ((exports as? ExportState.Done)?.takeIf { it.photoId == photo.id }?.result as? ExportResult.Failed)?.reason
     val defaults = LocalSettings.current.export
@@ -93,7 +94,7 @@ fun ExportSheet(photo: PhotoInfo, limit: SizeLimit, exports: ExportState, viewMo
     fun export(to: ExportTarget) {
         target = to
         denied = false
-        sizes.settings(choice)?.let { viewModel.start(it, to) }
+        sizes.settings(choice)?.let { viewModel.start(it.copy(stamp = stamp), to) }
     }
     val save = rememberSaveToGallery(onAllowed = { export(ExportTarget.Gallery) }, onDenied = { denied = true })
 
@@ -114,7 +115,7 @@ fun ExportSheet(photo: PhotoInfo, limit: SizeLimit, exports: ExportState, viewMo
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         FollowHaptics()
-        Options(photo, choice, sizes, enabled = running == null, scroll, sizeHeading, onChange = { choice = it })
+        Options(photo, choice, sizes, stamp, enabled = running == null, scroll, sizeHeading, onChange = { choice = it })
         Column(
             Modifier.fillMaxWidth().padding(horizontal = Spacing.medium, vertical = Spacing.small),
             verticalArrangement = Arrangement.spacedBy(Spacing.small),
@@ -175,6 +176,7 @@ private fun ColumnScope.Options(
     photo: PhotoInfo,
     choice: ExportChoice,
     sizes: ExportSizes,
+    stamp: DateStamp?,
     enabled: Boolean,
     scroll: ScrollState,
     sizeHeading: FocusRequester,
@@ -185,6 +187,8 @@ private fun ColumnScope.Options(
         verticalArrangement = Arrangement.spacedBy(Spacing.small),
     ) {
         Text(stringResource(R.string.export), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+        // here and not at the switches below: it has to be seen without scrolling
+        if (stamp != null) Note(stringResource(R.string.export_stamp, stamp.text))
 
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             ExportFormat.entries.forEachIndexed { index, format ->

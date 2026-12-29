@@ -33,6 +33,9 @@ import com.mertcan.colorcanyy.data.RedEye
 import com.mertcan.colorcanyy.data.Retouch
 import com.mertcan.colorcanyy.data.RetouchMode
 import com.mertcan.colorcanyy.data.Spot
+import com.mertcan.colorcanyy.data.Stamp
+import com.mertcan.colorcanyy.data.StampOnPhoto
+import com.mertcan.colorcanyy.data.StampStore
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.data.addEye
 import com.mertcan.colorcanyy.data.addMask
@@ -54,6 +57,7 @@ import com.mertcan.colorcanyy.data.flip
 import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.isBlackAndWhite
 import com.mertcan.colorcanyy.data.isLocal
+import com.mertcan.colorcanyy.data.isOfStamp
 import com.mertcan.colorcanyy.data.isOfMask
 import com.mertcan.colorcanyy.data.levelAngle
 import com.mertcan.colorcanyy.data.masks
@@ -76,6 +80,7 @@ import com.mertcan.colorcanyy.data.setShape
 import com.mertcan.colorcanyy.data.setSpotMode
 import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.data.toBitmap
+import com.mertcan.colorcanyy.data.toCaptureDate
 import com.mertcan.colorcanyy.data.turned
 import com.mertcan.colorcanyy.data.uncropped
 import com.mertcan.colorcanyy.data.undo
@@ -86,6 +91,7 @@ import com.mertcan.colorcanyy.engine.PhotoInfo
 import com.mertcan.colorcanyy.engine.PresetAmount
 import com.mertcan.colorcanyy.engine.PreviewRequest
 import com.mertcan.colorcanyy.engine.RegionRequest
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
@@ -151,9 +157,12 @@ data class EditorState(
     val masks: Masks = Masks(),
     /** A finger is on a slider for the size of the next stroke. */
     val sizing: Boolean = false,
+    /** Null until the photo is there. */
+    val stamp: StampOnPhoto? = null,
 ) {
-    /** With the sliders of what is selected on the photo. */
-    fun withLocal() = copy(controls = controls.filterKeys { !isLocal(it) } + retouch.controls + masks.controls)
+    /** With the sliders of what is selected on the photo, and those of the stamp. */
+    fun withLocal() =
+        copy(controls = controls.filterKeys { !isLocal(it) && !isOfStamp(it) } + retouch.controls + masks.controls + stamp?.controls.orEmpty())
 
     /** With the slider for the amount of this [preset]. */
     fun withPreset(preset: PresetAmount?) = copy(
@@ -203,6 +212,7 @@ class EditorViewModel(
     private val editor: EditorHost,
     private val thumbnails: Thumbnails,
     private val edits: EditQueue,
+    private val stamps: StampStore,
     /** The engine has copied settings: from any photo, until the app ends. */
     private val copied: MutableStateFlow<Boolean> = MutableStateFlow(false),
 ) : ViewModel() {
@@ -285,6 +295,11 @@ class EditorViewModel(
     @Volatile
     private var amountHeld = false
 
+    /** One of the stamp's sliders is held: it is kept when that is let go. */
+    private var stampHeld = false
+
+    private var language = Locale.ENGLISH
+
     /** Of the edits that are [waiting], those that put a preset on the photo: that slider need not wait for them. */
     private val applying = AtomicInteger()
 
@@ -354,7 +369,10 @@ class EditorViewModel(
         withContext(NonCancellable) {
             _state.update { it.copy(detailing = true) }
             try {
-                val size = RegionRequest(photoId, part.left, part.top, part.right, part.bottom, part.width.toUInt(), part.height.toUInt(), before, maskOverlay = overlay.takeUnless { before })
+                val size = RegionRequest(
+                    photoId, part.left, part.top, part.right, part.bottom, part.width.toUInt(), part.height.toUInt(), before,
+                    maskOverlay = overlay.takeUnless { before }, stamp = state.value.stamp?.drawn.takeUnless { before },
+                )
                 val detail = editor.call { it.renderRegion(size).run { Detail(image.toBitmap(), left, top, right, bottom, reduced, part, request.edit) } }
                 _state.update {
                     when {
@@ -423,6 +441,7 @@ class EditorViewModel(
     fun drag(values: Map<String, Double>, label: String = editLabel(values.keys)): Boolean {
         if (values.keys == cut) return false
         values[PRESET_AMOUNT]?.let { return moveAmount(it) }
+        if (values.keys.all(::isOfStamp)) return moveStamp(values)
         if (CROP_ANGLE in values) return moveCrop(CropEdit.Straighten) { it.straightened(values.getValue(CROP_ANGLE), size(it)) }
         if (drag == null && forNextSpot(values)) {
             _state.update { it.copy(sizing = values.keys.any(::isOfTip)) }
@@ -476,6 +495,7 @@ class EditorViewModel(
         if (controls == null || controls.any(::isOfTip)) _state.update { it.copy(sizing = false) }
         if (controls != null && controls == cut) cut = null
         if (controls == null || controls == AmountOnly) endAmount()
+        if (controls == null || controls.all(::isOfStamp)) endStamp()
         if (controls == null) endCrop() else if (controls == setOf(CROP_ANGLE)) endCrop(CropEdit.Straighten)
         val drag = drag?.takeIf { controls == null || it.controls == controls } ?: return
         this.drag = null
@@ -495,6 +515,7 @@ class EditorViewModel(
     }
 
     fun set(control: String, value: Double) {
+        if (isOfStamp(control)) return changeStamp { it.with(mapOf(control to value)) }
         when (control) {
             CROP_ANGLE -> changeCrop(CropEdit.Straighten) { it.straightened(value, size(it)) }
             PRESET_AMOUNT -> setAmount(value)
@@ -508,6 +529,10 @@ class EditorViewModel(
         if (controls == AmountOnly) return setAmount(PresetAmountSpec.default)
         if (drag != null || isHeld(controls)) return false
         val defaults = controls.associateWith { state.value.controls[it]?.spec?.default ?: return false }
+        if (controls.all(::isOfStamp)) {
+            changeStamp { it.with(defaults) }
+            return true
+        }
         change(defaults, editLabel(controls, reset = true))
         return true
     }
@@ -586,6 +611,44 @@ class EditorViewModel(
         val preset = state.value.preset?.takeIf { !amountHeld && canSetAmount() } ?: return false
         preset.presetId.withAmount(amount).let { if (it != preset) put(it) }
         return true
+    }
+
+    /** The month in a stamp is in this one. */
+    fun speak(language: Locale) {
+        this.language = language
+        state.value.stamp?.let { if (it.language != language) show(it.copy(language = language)) }
+    }
+
+    /** It is no edit: there is no step for it in the history, and the photo's other settings need not be there yet. */
+    fun changeStamp(change: (Stamp) -> Stamp) {
+        endDrag()
+        val stamp = state.value.stamp ?: return
+        val changed = change(stamp.stamp)
+        show(stamp.copy(stamp = changed))
+        stamps.save(photoId, changed, before = stamp.stamp)
+    }
+
+    private fun moveStamp(values: Map<String, Double>): Boolean {
+        val stamp = state.value.stamp?.takeIf { drag == null } ?: return false
+        stampHeld = true
+        show(stamp.copy(stamp = stamp.stamp.with(values)), draft = true)
+        return true
+    }
+
+    private fun endStamp() {
+        if (!stampHeld) return
+        stampHeld = false
+        val stamp = state.value.stamp?.stamp ?: return
+        stamps.save(photoId, stamp, before = stamps.of(photoId))
+        preview(draft = false)
+    }
+
+    private fun show(stamp: StampOnPhoto, draft: Boolean = false) {
+        val before = state.value.stamp?.drawn
+        _state.update { it.copy(stamp = stamp).withLocal() }
+        if (stamp.drawn == before) return
+        endCompare()
+        preview(draft)
     }
 
     /** The preset can have been deleted meanwhile. */
@@ -1147,7 +1210,10 @@ class EditorViewModel(
             if (cropping && renderCrop(request)) return
             // half the size is enough for what moves
             val scale = if (request.draft) 2 else 1
-            val size = PreviewRequest(photoId, request.width.dividedBy(scale), request.height.dividedBy(scale), request.draft, maskOverlay = overlay, preset = trying)
+            val size = PreviewRequest(
+                photoId, request.width.dividedBy(scale), request.height.dividedBy(scale), request.draft,
+                maskOverlay = overlay, preset = trying, stamp = state.value.stamp?.drawn,
+            )
             // other previews are asked for by an edit; this one can come while the photo is without its crop
             if (trying != null) edits.awaitEarlier()
             val (image, photo) = editor.call { it.renderPreview(size).toBitmap() to it.photo(photoId) }
@@ -1186,7 +1252,8 @@ class EditorViewModel(
         // the last edit from before this photo was left can still be on its way
         edits.awaitEarlier()
         val photo = editor.call { it.photo(photoId) }
-        _state.update { it.copy(photo = photo, image = it.image ?: thumbnails.cached(photo)) }
+        val stamp = StampOnPhoto(stamps.of(photoId), photo.capturedAt?.toCaptureDate(), language)
+        _state.update { it.copy(photo = photo, stamp = stamp, image = it.image ?: thumbnails.cached(photo)) }
         val (controls, history, blackAndWhite) = editor.call { Triple(it.sliders(photoId), it.history(photoId), it.isBlackAndWhite(photoId)) }
         val preset = editor.call { it.appliedPreset(photoId) }
         _state.update {

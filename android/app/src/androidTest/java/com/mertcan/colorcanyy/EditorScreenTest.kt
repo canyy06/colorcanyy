@@ -75,7 +75,7 @@ class EditorScreenTest {
         val id = runBlocking { host.call { it.importPhoto(source.path) } }.photo.id
         val edits = EditQueue(CoroutineScope(SupervisorJob()))
         val exporter = Exporter(CoroutineScope(SupervisorJob()), host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) }
-        val viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits)
+        val viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits, emptyStamps())
         val exports = ExportViewModel(id, exporter)
         val presets = presetsOf(id, host, edits)
         scenario = ActivityScenario.launch(MainActivity::class.java).onActivity {

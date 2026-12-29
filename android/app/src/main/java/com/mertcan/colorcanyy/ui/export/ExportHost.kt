@@ -17,11 +17,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.ExportResult
 import com.mertcan.colorcanyy.data.ExportState
+import com.mertcan.colorcanyy.engine.DateStamp
 import com.mertcan.colorcanyy.engine.PhotoInfo
 
 /** The export sheet while it is [open], and what follows when an export ends: a message, or Android's share menu. */
 @Composable
-fun ExportHost(photo: PhotoInfo, viewModel: ExportViewModel, open: Boolean, snackbars: SnackbarHostState, onClose: () -> Unit) {
+fun ExportHost(
+    photo: PhotoInfo,
+    viewModel: ExportViewModel,
+    open: Boolean,
+    snackbars: SnackbarHostState,
+    onClose: () -> Unit,
+    /** Is drawn on the photo as it shows. */
+    stamp: DateStamp? = null,
+) {
     val exports by viewModel.exports.collectAsStateWithLifecycle()
     val limit by viewModel.limit.collectAsStateWithLifecycle()
     val done = exports as? ExportState.Done
@@ -34,7 +43,7 @@ fun ExportHost(photo: PhotoInfo, viewModel: ExportViewModel, open: Boolean, snac
 
     if (open) {
         LaunchedEffect(viewModel) { viewModel.loadLimit() }
-        if (result == null || result is ExportResult.Failed) ExportSheet(photo, limit, exports, viewModel, ::close)
+        if (result == null || result is ExportResult.Failed) ExportSheet(photo, limit, exports, viewModel, stamp, ::close)
     }
 
     val context = LocalContext.current

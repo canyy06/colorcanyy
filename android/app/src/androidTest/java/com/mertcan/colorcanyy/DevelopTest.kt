@@ -7,15 +7,19 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.data.Control
 import com.mertcan.colorcanyy.data.ControlSpec
 import com.mertcan.colorcanyy.data.Masks
-import com.mertcan.colorcanyy.data.Painted
 import com.mertcan.colorcanyy.data.PRESET_AMOUNT
+import com.mertcan.colorcanyy.data.Painted
 import com.mertcan.colorcanyy.data.PhotoPoint
 import com.mertcan.colorcanyy.data.PresetAmountSpec
 import com.mertcan.colorcanyy.data.RadialGradient
 import com.mertcan.colorcanyy.data.RedEye
 import com.mertcan.colorcanyy.data.Retouch
 import com.mertcan.colorcanyy.data.RetouchMode
+import com.mertcan.colorcanyy.data.Stamp
+import com.mertcan.colorcanyy.data.StampOnPhoto
+import com.mertcan.colorcanyy.data.StampStyle
 import com.mertcan.colorcanyy.data.isLocal
+import com.mertcan.colorcanyy.data.isOfStamp
 import com.mertcan.colorcanyy.data.sliders
 import com.mertcan.colorcanyy.engine.Editor
 import com.mertcan.colorcanyy.ui.editor.Section
@@ -110,11 +114,13 @@ class DevelopTest {
             val brush = Masks().plus(Painted())
             val radial = Masks().plus(RadialGradient(PhotoPoint(0.5, 0.5), 0.1, 0.1, 0.0, 50.0))
             val selected = eye.controls + spot.controls + radial.controls + brush.controls
+            val stamp = StampOnPhoto(Stamp(on = true, style = StampStyle().withOwnColor()), capturedAt = null, Locale.ENGLISH).controls
             for (slider in Section.entries.flatMap { it.allGroups }.flatMap { it.sliders.asList() }) {
-                // these come with what is selected on the photo, and one with the preset it has
+                // these come with what is selected on the photo, with its stamp, and one with the preset it has
                 val control = when {
                     slider.id == PRESET_AMOUNT -> Control(PresetAmountSpec, 100.0)
                     isLocal(slider.id) -> selected[slider.id]
+                    isOfStamp(slider.id) -> stamp[slider.id]
                     else -> controls[slider.id]
                 }
                 assertNotNull(slider.id, control)

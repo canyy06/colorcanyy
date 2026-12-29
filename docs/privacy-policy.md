@@ -22,6 +22,7 @@ Everything below is processed only on your phone. None of it is sent to us or to
 | Details inside the photo: capture date, camera and lens, and any location, title, description, keywords, rating, photographer’s name and copyright | To show the photo correctly and, if you want, to write them into the exported file | The app’s private folder |
 | Your edits, history, favorites, albums and presets | To let you continue where you left off | The app’s private folder |
 | Small previews | To open the library quickly | The app’s private folder |
+| Your date stamp settings: whether it is on, its text, date and look | To show the stamp on each photo as you left it | The app’s private folder |
 | Your settings (theme, export options) | To remember your choices | The app’s private folder |
 | The app language you chose | To open the app in that language | Android 13 and later: your phone’s settings. Earlier versions: the app’s private folder |
 
@@ -43,6 +44,7 @@ A photo leaves the app only when you tell it to.
 - **Share:** The photo is handed to the app you choose. From then on, that app’s privacy policy applies.
 - **Location:** “Remove location” is on from the start. If you turn it off and the photo has a location, the location is written into the exported file.
 - **Other details:** The capture date, the camera and any title, description, keywords, rating, photographer’s name and copyright stay in the file. The name ColorCanyy is written into it too. When exporting, you can remove the camera details only, or all details.
+- **Date stamp:** Off from the start. If you turn it on, the date or the text you typed is written on the photo. The stamp is part of the picture: it shows even if you remove all details.
 
 The source code and privacy policy links in the app open in your phone’s browser, where that site’s own policy applies. If a photo you pick is stored in a cloud, it is downloaded by the app that stores it (such as Google Photos), not by ColorCanyy.
 

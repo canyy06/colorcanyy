@@ -1,5 +1,6 @@
 package com.mertcan.colorcanyy
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -10,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.core.content.edit
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mertcan.colorcanyy.data.EditQueue
@@ -19,6 +21,7 @@ import com.mertcan.colorcanyy.data.Gallery
 import com.mertcan.colorcanyy.data.PickedFiles
 import com.mertcan.colorcanyy.data.PresetImporter
 import com.mertcan.colorcanyy.data.PresetPictures
+import com.mertcan.colorcanyy.data.StampStore
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.data.history
 import com.mertcan.colorcanyy.data.sliders
@@ -52,6 +55,11 @@ fun presetImporterOf(host: EditorHost, beforeFile: (Uri) -> Unit = {}): PresetIm
     val picked = PickedFiles(context.contentResolver, File(context.cacheDir, "preset-test"), read = { uri -> beforeFile(uri).let { context.contentResolver.openInputStream(uri) } })
     return PresetImporter(picked, host, CoroutineScope(SupervisorJob() + Dispatchers.Default))
 }
+
+/** No photo of an earlier test has a stamp in it: they all have the same numbers. */
+fun emptyStamps() = StampStore(
+    InstrumentationRegistry.getInstrumentation().targetContext.getSharedPreferences("test-stamps", Context.MODE_PRIVATE).apply { edit { clear() } },
+)
 
 /** The presets as the app has them, on the photo with this [id]. */
 fun presetsOf(id: ULong, host: EditorHost, edits: EditQueue, importer: PresetImporter = presetImporterOf(host)) =
@@ -105,6 +113,7 @@ abstract class EditorOnScreen {
     /** Holds an export until it is counted down. */
     @Volatile
     protected var exportGoesOn: CountDownLatch? = null
+    protected var beforeExport: (ExportSettings) -> Unit = {}
     protected val host = EditorHost {
         object : EditorInterface by engine {
             override fun renderRegion(request: RegionRequest): RegionImage {
@@ -128,6 +137,7 @@ abstract class EditorOnScreen {
 
             override fun exportPhoto(photoId: ULong, settings: ExportSettings, outputDir: String, listener: ExportListener): ExportedFile {
                 exportGoesOn?.await()
+                beforeExport(settings)
                 return engine.exportPhoto(photoId, settings, outputDir, listener)
             }
         }
@@ -135,6 +145,7 @@ abstract class EditorOnScreen {
     protected val density = context.resources.displayMetrics.density
     protected val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     protected val edits = EditQueue(scope)
+    protected val stamps = emptyStamps()
     protected var scenario: ActivityScenario<MainActivity>? = null
     protected var sections by mutableStateOf(emptyList<Section>())
     protected var id = 0uL
@@ -166,14 +177,14 @@ abstract class EditorOnScreen {
 
     protected fun openRaw(section: Section, photo: ByteArray, prepare: () -> Unit = {}) = open(section, File(dir, "photo.dng").apply { writeBytes(photo) }, prepare = prepare)
 
-    private fun open(section: Section, source: File, textSize: Float = 1f, thumbnail: Boolean = false, prepare: () -> Unit) {
+    protected fun open(section: Section, source: File, textSize: Float = 1f, thumbnail: Boolean = false, prepare: () -> Unit) {
         sections = listOf(section)
         id = runBlocking { host.call { it.importPhoto(source.path) } }.photo.id
         prepare()
         scenario = ActivityScenario.launch(MainActivity::class.java)
         val thumbnails = Thumbnails(host, edits)
         if (thumbnail) runBlocking { thumbnails.load(engine.photo(id)) }
-        viewModel = EditorViewModel(id, host, thumbnails, edits)
+        viewModel = EditorViewModel(id, host, thumbnails, edits, stamps)
         presets = presetsOf(id, host, edits, importer)
         show(textSize, opened = !thumbnail)
     }

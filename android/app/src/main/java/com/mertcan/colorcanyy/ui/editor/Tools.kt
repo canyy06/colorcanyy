@@ -15,6 +15,10 @@ import com.mertcan.colorcanyy.data.PRESET_AMOUNT
 import com.mertcan.colorcanyy.data.SPOT_FEATHER
 import com.mertcan.colorcanyy.data.SPOT_OPACITY
 import com.mertcan.colorcanyy.data.SPOT_SIZE
+import com.mertcan.colorcanyy.data.STAMP_BRIGHTNESS
+import com.mertcan.colorcanyy.data.STAMP_HUE
+import com.mertcan.colorcanyy.data.STAMP_SATURATION
+import com.mertcan.colorcanyy.data.STAMP_SIZE
 import com.mertcan.colorcanyy.data.TEMPERATURE
 import com.mertcan.colorcanyy.data.TINT
 
@@ -218,6 +222,16 @@ enum class Section(@StringRes val label: Int, vararg val groups: SliderGroup, va
             SliderEntry("mask.sharpness", R.string.section_sharpening),
             SliderEntry("mask.noise", R.string.section_noise),
         ),
+    ),
+    Stamp(
+        R.string.tool_stamp,
+        SliderGroup(
+            null,
+            SliderEntry(STAMP_HUE, R.string.control_hue),
+            SliderEntry(STAMP_SATURATION, R.string.control_saturation),
+            SliderEntry(STAMP_BRIGHTNESS, R.string.control_brightness),
+            SliderEntry(STAMP_SIZE, R.string.control_size),
+        ),
     );
 
     val allGroups get() = choices + listOfNotNull(greys) + groups
@@ -233,6 +247,7 @@ enum class Tool(@StringRes val label: Int, @DrawableRes val icon: Int, vararg va
     Detail(R.string.tool_detail, R.drawable.ic_details, Section.Sharpening, Section.Noise),
     Mask(R.string.tool_masks, R.drawable.ic_ink_highlighter, Section.MaskShape, Section.MaskAdjust),
     Retouch(R.string.tool_retouch, R.drawable.ic_healing, Section.Retouch),
+    Stamp(R.string.tool_stamp, R.drawable.ic_approval, Section.Stamp),
 }
 
 val Section.tool get() = Tool.entries.first { this in it.sections }

@@ -79,7 +79,7 @@ class EditorMenuTest {
     }
 
     private fun open(id: ULong) {
-        viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits, copied)
+        viewModel = EditorViewModel(id, host, Thumbnails(host, edits), edits, emptyStamps(), copied)
         val exports = ExportViewModel(id, Exporter(CoroutineScope(Dispatchers.Default), host, edits, Gallery(context.contentResolver), File(dir, "work"), File(dir, "shared")) { Uri.fromFile(it) })
         val presets = presetsOf(id, host, edits)
         if (scenario == null) scenario = ActivityScenario.launch(MainActivity::class.java)

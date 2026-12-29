@@ -12,6 +12,7 @@ import com.mertcan.colorcanyy.data.PhotoImporter
 import com.mertcan.colorcanyy.data.PickedFiles
 import com.mertcan.colorcanyy.data.PresetImporter
 import com.mertcan.colorcanyy.data.PresetPictures
+import com.mertcan.colorcanyy.data.StampStore
 import com.mertcan.colorcanyy.data.Thumbnails
 import com.mertcan.colorcanyy.data.readLicenses
 import com.mertcan.colorcanyy.engine.Editor
@@ -59,9 +60,16 @@ class ColorCanyyApplication : Application() {
     val presetPictures = PresetPictures(editor, edits)
 
     val settings by lazy { SettingsStore(getSharedPreferences("settings", MODE_PRIVATE)) }
+    val stamps by lazy { StampStore(getSharedPreferences("stamps", MODE_PRIVATE)) }
 
     /** Reading them takes a moment, so not on the UI thread. */
     val licenses by lazy { readLicenses(resources, packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(), engineVersion()) }
+
+    /** Photos have left the library, and so does what is kept of them outside of it. */
+    fun photosRemoved(ids: Collection<ULong>) {
+        exporter.photosRemoved(ids)
+        stamps.remove(ids)
+    }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)

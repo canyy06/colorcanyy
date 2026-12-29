@@ -189,6 +189,8 @@ androidComponents {
             texts = mapOf(
                 "license_apache" to "LICENSE-APACHE", "license_mit" to "LICENSE-MIT", "notice" to "NOTICE",
                 "license_inter" to "assets/fonts/OFL-Inter.txt", "license_libffi" to "android/licenses/libffi.txt",
+                "license_dseg" to "apps/colorcanyy-ffi/fonts/OFL-DSEG.txt", "license_vt323" to "apps/colorcanyy-ffi/fonts/OFL-VT323.txt",
+                "license_press_start" to "apps/colorcanyy-ffi/fonts/OFL-PressStart2P.txt",
             ).mapValues { repositoryDir.file(it.value).asFile }
         }
         variant.sources.res?.addGeneratedSourceDirectory(licenseTexts, LicenseTextsTask::outputDir)

@@ -140,7 +140,7 @@ class EditingTest {
     private fun steps(id: ULong) = (JSONObject(engine.execute(id, "history.list", "{}")).getJSONArray("history").length() - 1).coerceAtLeast(0)
 
     private fun open(id: ULong): EditorViewModel {
-        val viewModel = onUi { EditorViewModel(id, host, Thumbnails(host, edits), edits).also { it.fit(60, 40) } }
+        val viewModel = onUi { EditorViewModel(id, host, Thumbnails(host, edits), edits, emptyStamps()).also { it.fit(60, 40) } }
         viewModel.awaitState("the photo") { it.opened && it.controls.isNotEmpty() }
         return viewModel
     }
@@ -328,7 +328,7 @@ class EditingTest {
                 }
             }
         }
-        val unsaved = onUi { EditorViewModel(id, host, Thumbnails(host, edits), edits).also { it.fit(60, 40) } }
+        val unsaved = onUi { EditorViewModel(id, host, Thumbnails(host, edits), edits, emptyStamps()).also { it.fit(60, 40) } }
         unsaved.awaitState("the photo") { it.controls.isNotEmpty() }
         onUi { unsaved.set(EXPOSURE, 1.5) }
         val state = unsaved.awaitState("the message") { it.notice is EditorException.NotSaved }
@@ -527,7 +527,7 @@ class EditingTest {
         before = { if (it == "develop.set") go.await() }
         onUi { first.set(EXPOSURE, 1.0) }
         leave(first)
-        val again = onUi { EditorViewModel(id, host, Thumbnails(host, edits), edits).also { it.fit(60, 40) } }
+        val again = onUi { EditorViewModel(id, host, Thumbnails(host, edits), edits, emptyStamps()).also { it.fit(60, 40) } }
         Thread.sleep(300)
         go.countDown()
         assertEquals(1.0, again.awaitState("the photo") { it.opened }.shown(EXPOSURE), 0.0)
