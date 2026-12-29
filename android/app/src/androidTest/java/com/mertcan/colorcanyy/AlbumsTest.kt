@@ -267,6 +267,8 @@ class AlbumsTest {
         Screen.await("Remove 1 photo from ColorCanyy?")
         Screen.await("Its edits are deleted too, and this can't be undone. The original in your gallery is not touched.")
         Screen.click("Remove")
+        // while the question is still open, the screen behind it can't be found and looks as if the photo were gone
+        Screen.awaitThat("the photo is removed") { true.takeIf { engine { it.photos() }.size == 2 } }
         Screen.awaitGone("one.png, Edited")
         assertEquals(listOf("three.png", "two.png"), photosOf("Trip"))
         assertEquals(listOf("three.png", "two.png"), engine { it.photos() }.map { it.fileName })
