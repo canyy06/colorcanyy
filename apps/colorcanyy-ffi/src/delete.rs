@@ -1,12 +1,50 @@
-//! Permanent deletion of library photos and their copies under `Originals`.
+//! Permanent deletion of library photos, their copies under `Originals` and what else the library keeps of them.
 
 use crate::{Editor, EditorError, catch};
 use lightcraft_engine::Session;
+use lightcraft_engine::catalog::journal::LOG;
 use lightcraft_engine::catalog::{PhotoId, Source};
 use serde_json::json;
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::PoisonError;
+
+/// The size of the pictures in the app's library. Others are drawn again when they are asked for.
+const LIBRARY_THUMBNAIL: usize = 512;
+
+/// Whether the log still holds the removal of a photo, and with it the records from before.
+pub(crate) fn has_traces(library: &Path) -> bool {
+    const REMOVAL: &[u8] = br#""op":"removePhoto""#;
+    std::fs::read(library.join(LOG)).is_ok_and(|log| log.windows(REMOVAL.len()).any(|at| at == REMOVAL))
+}
+
+/// Remove what the library keeps of deleted photos besides their copies: small pictures, and the records in the log
+/// (file name, edits, location). The log comes last: until it is compacted, the next start finds the removal in it and
+/// does this again, so nothing here has to be reported.
+pub(crate) fn remove_traces(session: &mut Session) {
+    if let Some(thumbs) = session.media.rendered.disk().map(|disk| disk.dir().to_path_buf()) {
+        // The pictures are named after content and settings, not after photos: only what the remaining photos show in
+        // the library and the editor stays.
+        let ids: Vec<PhotoId> = session.catalog.photos().map(|p| p.id).collect();
+        let mut kept = HashSet::new();
+        for id in ids {
+            let in_library = session.thumb_job(id, LIBRARY_THUMBNAIL).and_then(|job| job.cache);
+            let in_editor = session.loupe_job(id, 1, 1, true).and_then(|job| job.view_cache);
+            kept.extend([in_library, in_editor].into_iter().flatten().map(|(_, key)| key.to_string()));
+        }
+        // A render that still runs holds the cache this replaces, and can no longer write a deleted photo's picture.
+        let bytes = session.cache_bytes();
+        session.media.attach_disk_cache(&thumbs, bytes, None);
+        let shards = std::fs::read_dir(&thumbs).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir()));
+        for file in shards.filter_map(|shard| std::fs::read_dir(shard.path()).ok()).flatten().flatten() {
+            let path = file.path();
+            if !path.file_stem().and_then(|stem| stem.to_str()).is_some_and(|key| kept.contains(key)) {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+    let _ = session.compact_library();
+}
 
 impl Editor {
     /// Remove the `waiting` copies of deleted photos, once their records have left the disk; until then they keep waiting.
@@ -38,13 +76,14 @@ impl Editor {
                 let _ = std::fs::remove_dir(parent);
             }
         }
+        remove_traces(session);
         Ok(())
     }
 }
 
 #[uniffi::export]
 impl Editor {
-    /// Permanently delete the named photos and their copies under `Originals`.
+    /// Permanently delete the named photos, their copies under `Originals`, their small pictures and their records.
     pub fn delete_photos(&self, photo_ids: Vec<u64>) -> Result<(), EditorError> {
         catch("Editor::delete_photos", || {
             if photo_ids.is_empty() {

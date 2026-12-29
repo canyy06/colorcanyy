@@ -19,6 +19,7 @@ mod points;
 mod presets;
 mod preview;
 mod region;
+mod spots;
 mod stamp;
 
 pub use albums::AlbumInfo;
@@ -127,12 +128,17 @@ impl Editor {
             // before the library opens: it keeps which of the built-in ones are favorites
             session.presets.extend(digital::presets());
             let library_dir = dir.join("library");
+            // the app was closed, or the disk was full, before a delete was done
+            let has_traces = delete::has_traces(&library_dir);
             session.open_library(library_dir.clone(), false)?;
             // A GPU driver crash cannot be caught; disable the GPU before any render can happen.
             lightcraft_engine::gpu::set_enabled(false);
             // Setting it writes the preferences: only when it changes, so that a full disk does not stop the next start.
             if session.cache_mb != limits::DISK_CACHE_MB {
                 session.set_cache_mb(limits::DISK_CACHE_MB)?;
+            }
+            if has_traces {
+                delete::remove_traces(&mut session);
             }
             Ok(Arc::new(Self {
                 session: Mutex::new(session),
@@ -218,6 +224,7 @@ impl Editor {
                 params.insert("ids".into(), json!(changed));
             }
             let (command, params) = controls::for_engine(&session, command, params);
+            let (command, params) = spots::for_engine(&mut session, command, params);
             let mut answer = if nothing_to_paste {
                 json!({ "changed": 0 })
             } else if is_history_step && !commands::has_step(&session, &command) {
@@ -287,6 +294,8 @@ mod preview_tests;
 mod region_tests;
 #[cfg(test)]
 mod security_tests;
+#[cfg(test)]
+mod spots_tests;
 #[cfg(test)]
 mod stamp_tests;
 #[cfg(test)]

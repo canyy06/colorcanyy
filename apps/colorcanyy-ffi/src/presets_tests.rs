@@ -176,6 +176,100 @@ fn an_untouched_photo_gets_the_settings_the_engines_own_command_gives() {
     }
 }
 
+/// The amount makes a preset's colour stronger or weaker, never another colour.
+#[test]
+fn the_amount_scales_the_grading_and_leaves_its_hue() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let a = import(&editor, &dir, "a.png", 1);
+    let wheels =
+        json!({"shadows": {"hue": 215.0, "sat": 20.0, "lum": -10.0}, "midtones": {"hue": 30, "sat": 8.0}, "global": {"hue": 400.0, "sat": 5.0}});
+    let file = json!([{"id": "", "name": "Blue", "group": "", "settings": {"grading": wheels}}]).to_string();
+    let from_file = import_file(&editor, &dir, "blue.lcpreset", file.as_bytes()).unwrap().imported[0].id.clone();
+    apply(&editor, a, &from_file, 100);
+    let own = create(&editor, a, json!({"name": "Mine", "groups": ["colorGrading"]}));
+    undo(&editor, a);
+
+    // the photo's own colours: one in a region the presets name, one that only the user's own names
+    set(&editor, a, "grading.midtones.lum", 12.0);
+    set(&editor, a, "grading.highlights.hue", 90.0);
+    let before = develop(&editor, a);
+    for (amount, sat, lum) in [(1, 0.2, -0.1), (50, 10.0, -5.0), (100, 20.0, -10.0), (200, 40.0, -20.0)] {
+        for preset in [&from_file, &own] {
+            apply(&editor, a, preset, amount);
+            let g = develop(&editor, a).grading;
+            assert_eq!((g.shadows.hue, g.midtones.hue, g.global.hue % 360.0), (215.0, 30.0, 0.0), "{amount}");
+            assert!((g.shadows.sat - sat).abs() < 1e-9 && (g.shadows.lum - lum).abs() < 1e-9, "{amount}: {:?}", g.shadows);
+            assert_eq!(applied(&editor, a), Some((preset.clone(), amount)));
+            let shown = preview(&editor, a, false, None).unwrap();
+            undo(&editor, a);
+            assert_eq!(preview(&editor, a, false, some(preset, amount)).unwrap().rgba, shown.rgba);
+        }
+        apply(&editor, a, &from_file, amount);
+        let g = develop(&editor, a).grading;
+        assert_eq!((g.highlights, g.midtones.lum), (before.grading.highlights, 12.0), "not named");
+        undo(&editor, a);
+    }
+    apply(&editor, a, &from_file, 0);
+    assert_eq!(develop(&editor, a), before);
+}
+
+/// A preset file that grades the shadows with one colour.
+fn import_shadows(editor: &Editor, dir: &Scratch, hue: f64, sat: f64) -> String {
+    let file = json!([{"id": "", "name": "Shadows", "group": "", "settings": {"grading": {"shadows": {"hue": hue, "sat": sat}}}}]).to_string();
+    import_file(editor, dir, "shadows.lcpreset", file.as_bytes()).unwrap().imported[0].id.clone()
+}
+
+/// Up to 100 % the photo's colour and the preset's are mixed, above it the preset's gets stronger.
+#[test]
+fn a_presets_colour_mixes_with_the_photos_own() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let a = import(&editor, &dir, "a.png", 1);
+    set(&editor, a, "grading.shadows.hue", 40.0);
+    set(&editor, a, "grading.shadows.sat", 30.0);
+    let before = develop(&editor, a);
+    let blue = import_shadows(&editor, &dir, 215.0, 20.0);
+    let opposite = import_shadows(&editor, &dir, 220.0, 30.0);
+    let strong = import_shadows(&editor, &dir, 215.0, 80.0);
+    for (preset, amount, hue, sat) in [
+        (&blue, 1, 40.03385, 29.50077),
+        (&blue, 50, 49.81474, 5.11288),
+        (&blue, 100, 215.0, 20.0),
+        (&blue, 150, 215.0, 30.0),
+        (&blue, 200, 215.0, 40.0),
+        (&opposite, 50, 220.0, 0.0),
+        (&strong, 200, 215.0, 100.0),
+    ] {
+        apply(&editor, a, preset, amount);
+        let shadows = develop(&editor, a).grading.shadows;
+        assert!((shadows.hue - hue).abs() < 1e-4 && (shadows.sat - sat).abs() < 1e-4, "{amount}: {shadows:?}, not {hue} and {sat}");
+        assert_eq!(applied(&editor, a), Some((preset.clone(), amount)));
+    }
+    apply(&editor, a, &blue, 0);
+    assert_eq!(develop(&editor, a), before);
+}
+
+/// A preset the user saved has hue 0 and no saturation where it has no colour: that is no red.
+#[test]
+fn a_region_without_colour_in_a_saved_preset_only_weakens_the_photos_colour() {
+    let dir = Scratch::new();
+    let editor = dir.open();
+    let a = import(&editor, &dir, "a.png", 1);
+    let b = import(&editor, &dir, "b.png", 2);
+    set(&editor, a, "grading.highlights.hue", 215.0);
+    set(&editor, a, "grading.highlights.sat", 20.0);
+    let own = create(&editor, a, json!({"name": "Mine", "groups": ["colorGrading"]}));
+    set(&editor, b, "grading.shadows.hue", 40.0);
+    set(&editor, b, "grading.shadows.sat", 30.0);
+    for (amount, sat) in [(1, 29.7), (50, 15.0), (99, 0.3), (100, 0.0), (200, 0.0)] {
+        apply(&editor, b, &own, amount);
+        let g = develop(&editor, b).grading;
+        assert!((g.shadows.sat - sat).abs() < 1e-6 && (sat == 0.0 || (g.shadows.hue - 40.0).abs() < 1e-4), "{amount}: {:?}", g.shadows);
+        assert_eq!(g.highlights.hue, 215.0, "{amount}");
+    }
+}
+
 /// A preset file whose white balance names only one of its two numbers: the other one is the photo's.
 fn import_warmer(editor: &Editor, dir: &Scratch) -> String {
     let file = json!([{"id": "", "name": "Warmer", "group": "", "settings": {"wb": {"temp": 7600.0}}}]).to_string();
