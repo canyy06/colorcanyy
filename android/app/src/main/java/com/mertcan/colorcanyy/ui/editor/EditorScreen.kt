@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -68,6 +69,7 @@ import com.mertcan.colorcanyy.R
 import com.mertcan.colorcanyy.data.CROP_ANGLE
 import com.mertcan.colorcanyy.data.CropEdit
 import com.mertcan.colorcanyy.data.CropRect
+import com.mertcan.colorcanyy.data.CurveChannel
 import com.mertcan.colorcanyy.data.inGroups
 import com.mertcan.colorcanyy.engine.EditorException
 import com.mertcan.colorcanyy.engine.PresetInfo
@@ -277,6 +279,9 @@ fun EditorScreen(
                     }
                 },
                 below = {
+                    if (section == Section.Curve) CurveChannel.entries.getOrNull((chosen[section] ?: 0) - 1)?.let { channel ->
+                        state.curves[channel]?.let { key(channel) { CurvePanel(channel, it, viewModel, say) } }
+                    }
                     // beside it in the strip, so that it is clear which one they are about
                     if (section == Section.Presets) presetGroups?.get(presetGroup)?.firstOrNull { it.id == state.preset?.presetId }?.let { PresetButtons(it, onPreset) }
                     if (section == Section.Crop) CropButtons(state.crop, viewModel, say, guides, onGuides = { guides = it })

@@ -109,6 +109,9 @@ object Screen {
         /** The row or button a text belongs to. */
         fun control(): Node = generateSequence(info) { it.parent }.firstOrNull { it.isClickable || it.isCheckable || it.isSelected || it.className == "android.widget.Button" }?.let(::Node) ?: this
 
+        /** Scrolls as little as shows all of it. */
+        fun show() = info.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+
         fun click() = control().info.performAction(AccessibilityNodeInfo.ACTION_CLICK)
 
         /** Before Android 11 it is where only screen readers that know of it look, as TalkBack does. */
