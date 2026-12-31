@@ -265,6 +265,8 @@ mod albums_tests;
 #[cfg(test)]
 mod controls_tests;
 #[cfg(test)]
+mod curve_tests;
+#[cfg(test)]
 mod delete_security_tests;
 #[cfg(test)]
 mod digital_tests;
